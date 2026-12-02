@@ -130,7 +130,7 @@ export function surfaceAttrs({
     if (isMaterialFor(tier, material)) {
       resolvedMaterial = material;
     } else {
-      fail(`material "${material}" is not allowed on tier "${tier}".`);
+      reportSurfaceFailure(`material "${material}" is not allowed on tier "${tier}".`);
       resolvedMaterial = fallback.material;
     }
   }
@@ -155,11 +155,12 @@ export interface SurfacePlacement {
   owner?: string;
 }
 
-const IS_PRODUCTION = process.env.NODE_ENV === "production";
-
-/** Legibility hints: dev throws so the call site gets fixed, prod warns instead of blanking the app. */
-function fail(message: string): void {
-  if (IS_PRODUCTION) {
+/**
+ * Legibility hints: dev throws so the call site gets fixed, prod warns instead of blanking the app.
+ * Read through Vite (`import.meta.env`) because a browser bundle has no `process.env`.
+ */
+export function reportSurfaceFailure(message: string, isProduction = import.meta.env.PROD): void {
+  if (isProduction) {
     console.warn(`[surface] ${message}`);
     return;
   }
@@ -184,17 +185,19 @@ export function assertSurfacePlacement(
   if (variant === "identity") return;
 
   if (tier === "scrim" && ancestors.some((ancestor) => ancestor.tier === "scrim")) {
-    fail(`tier "scrim"${at(owner)} is nested inside another "scrim": one scrim per stack.`);
+    reportSurfaceFailure(
+      `tier "scrim"${at(owner)} is nested inside another "scrim": one scrim per stack.`,
+    );
   }
 
   if (variant === "clear") {
     if (!overMedia) {
-      fail(
+      reportSurfaceFailure(
         `variant "clear"${at(owner)} requires overMedia: it is only legible over media-rich backdrops.`,
       );
     }
     if (GLASS_TIERS.has(tier) && !dim) {
-      fail(
+      reportSurfaceFailure(
         `variant "clear" on tier "${tier}"${at(owner)} requires dim: Apple prescribes a 35% dimming layer.`,
       );
     }

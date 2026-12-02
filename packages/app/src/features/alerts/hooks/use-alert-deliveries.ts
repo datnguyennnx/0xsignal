@@ -7,11 +7,13 @@ import {
   listAlertDeliveries,
   markAlertDeliveriesSeen,
 } from "@/services/api/alerts";
+import { useAuthStore } from "@/stores/use-auth-store";
 
-function deliveriesQueryOptions() {
+function deliveriesQueryOptions(isAuthenticated: boolean) {
   return {
     queryKey: queryKeys.alerts.deliveries(),
     queryFn: () => listAlertDeliveries(),
+    enabled: isAuthenticated,
     staleTime: 30_000,
     refetchInterval: 60_000,
     refetchOnWindowFocus: false,
@@ -19,9 +21,11 @@ function deliveriesQueryOptions() {
 }
 
 export function useAlertDeliveries() {
-  const result = useQuery(deliveriesQueryOptions());
+  const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
+  const result = useQuery(deliveriesQueryOptions(isAuthenticated));
 
   const state = toAsyncState({
+    enabled: isAuthenticated,
     isPending: result.isPending,
     isFetching: result.isFetching,
     isError: result.isError,

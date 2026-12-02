@@ -9,38 +9,49 @@ import { isAborted } from "@/pages/auth-callback-utils";
 
 const TRADE_ROUTE = "/trade/BTC";
 
-/** One owner for the exchange → token → profile → wallet sequence, initial and retry. */
-async function completeSignIn(code: string, signal?: AbortSignal): Promise<boolean> {
-  const data = await api.exchangeCode(code);
-  if (isAborted(signal)) return false;
-  if (!data.accessToken) throw new Error("Sign-in response did not include an access token.");
+function readCode(): string | null {
+  const code = new URLSearchParams(window.location.search).get("code");
+  return code === null || code === "" ? null : code;
+}
 
-  useAuthStore.getState().setToken(data.accessToken);
+/** Loads the profile the stored token belongs to; a rejection must reach the page. */
+async function loadProfile(signal?: AbortSignal): Promise<void> {
+  const profile = await api.getAuthMe();
+  if (isAborted(signal)) return;
+  useAuthStore.getState().setUser({
+    userId: profile.userId,
+    provider: profile.provider,
+    avatarUrl: profile.avatarUrl,
+    displayName: profile.displayName,
+  });
+  await useAuthStore.getState().refreshWalletStatus();
+}
 
-  try {
-    const profile = await api.getAuthMe();
+/**
+ * One owner for the exchange → token → profile → wallet sequence.
+ * `code` is null on retry: the token is stored, so only the profile step re-runs.
+ */
+async function completeSignIn(code: string | null, signal?: AbortSignal): Promise<boolean> {
+  if (code !== null) {
+    const data = await api.exchangeCode(code);
     if (isAborted(signal)) return false;
-    useAuthStore.getState().setUser({
-      userId: profile.userId,
-      provider: profile.provider,
-      avatarUrl: profile.avatarUrl,
-      displayName: profile.displayName,
-    });
-    await useAuthStore.getState().refreshWalletStatus();
-  } catch (err) {
-    console.error("[Auth] Failed to fetch profile after login:", err);
+    if (!data.accessToken) throw new Error("Sign-in response did not include an access token.");
+
+    useAuthStore.getState().setToken(data.accessToken);
   }
 
-  return true;
+  await loadProfile(signal);
+  return !isAborted(signal);
 }
 
 export function AuthCallbackPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const controllerRef = useRef<AbortController | null>(null);
+  const hasSession = useAuthStore((state) => state.token !== null);
 
   const { mutate, error, reset } = useMutation({
-    mutationFn: (code: string) => {
+    mutationFn: (code: string | null) => {
       controllerRef.current?.abort();
       const controller = new AbortController();
       controllerRef.current = controller;
@@ -55,13 +66,22 @@ export function AuthCallbackPage() {
   });
 
   const run = useCallback(() => {
-    const code = new URLSearchParams(window.location.search).get("code");
-    if (code === null || code === "") {
+    const code = readCode();
+    if (code === null) {
       void navigate(TRADE_ROUTE, { replace: true });
       return;
     }
     mutate(code);
   }, [navigate, mutate]);
+
+  const retry = useCallback(() => {
+    reset();
+    if (useAuthStore.getState().token !== null) {
+      mutate(null);
+      return;
+    }
+    run();
+  }, [mutate, reset, run]);
 
   useEffect(() => {
     run();
@@ -72,14 +92,18 @@ export function AuthCallbackPage() {
 
   if (error === null) return null;
 
-  return (
+  return hasSession ? (
+    <ErrorState
+      title="Profile unavailable"
+      description="You are signed in, but your profile did not load. Retry to finish signing in."
+      retryAction={retry}
+      className="min-h-dvh"
+    />
+  ) : (
     <ErrorState
       title="Authentication failed"
       description="Unable to complete sign-in. Try again."
-      retryAction={() => {
-        reset();
-        run();
-      }}
+      retryAction={retry}
       className="min-h-dvh"
     />
   );

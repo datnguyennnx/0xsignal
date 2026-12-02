@@ -2,19 +2,32 @@
 import { afterAll, describe, expect, mock, test } from "bun:test";
 import type { ReactElement } from "react";
 
+import type { AsyncState } from "@/lib/async-state";
 import type { AlertChannels, ChannelRow } from "@/services/api/alerts";
 
 import { hasDom, renderMarkup } from "../../../../test/render";
 
-let channelResponse: AlertChannels = {
-  channels: [],
-  available: { telegram: true },
-};
+let channelData: AlertChannels | undefined;
+let channelState: AsyncState<AlertChannels> = { status: "idle" };
+
+/** Mirrors the hook: data absent with no request in flight is idle, never loading. */
+function setChannels(response: AlertChannels): void {
+  channelData = response;
+  channelState =
+    response.channels.length === 0
+      ? { status: "empty", reason: "first-use" }
+      : { status: "ready", data: response, stale: false };
+}
 
 const noopMutation = () => ({ mutate: () => {}, isPending: false, variables: undefined });
 
 mock.module("../hooks/use-channels", () => ({
-  useAlertChannels: () => ({ data: channelResponse, isError: false, refetch: () => {} }),
+  useAlertChannels: () => ({
+    data: channelData,
+    isError: false,
+    refetch: () => {},
+    state: channelState,
+  }),
   useCreateChannelLink: noopMutation,
   useDeleteAlertChannel: noopMutation,
   useTestAlertChannel: noopMutation,
@@ -56,19 +69,19 @@ const rowHandlers = {
 
 describe.skipIf(!hasDom)("DeliveryPanel", () => {
   test("shows a not-configured row when the server has no adapter", () => {
-    channelResponse = {
+    setChannels({
       channels: [],
       available: { telegram: false },
-    };
+    });
 
     expect(textOf(<DeliveryPanel />)).toContain("Not configured on this server");
   });
 
   test("shows the connected label and the Test action", () => {
-    channelResponse = {
+    setChannels({
       channels: [connectedRow()],
       available: { telegram: true },
-    };
+    });
 
     const text = textOf(<DeliveryPanel />);
 
@@ -100,14 +113,24 @@ describe.skipIf(!hasDom)("DeliveryPanel", () => {
   });
 
   test("renders the last error and its retry action", () => {
-    channelResponse = {
+    setChannels({
       channels: [connectedRow({ lastError: "Chat not found" })],
       available: { telegram: true },
-    };
+    });
 
     const text = textOf(<DeliveryPanel />);
 
     expect(text).toContain("Chat not found");
     expect(text).toContain("Retry");
+  });
+
+  test("no data and an idle query paint no skeleton", () => {
+    channelData = undefined;
+    channelState = { status: "idle" };
+
+    const markup = renderMarkup(<DeliveryPanel />);
+
+    expect(markup).not.toContain('aria-busy="true"');
+    expect(markup).not.toContain("Loading");
   });
 });

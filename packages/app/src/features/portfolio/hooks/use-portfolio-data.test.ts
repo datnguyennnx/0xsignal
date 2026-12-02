@@ -1,11 +1,12 @@
 /// <reference types="bun-types" />
 import { afterEach, describe, expect, test } from "bun:test";
 
-import { whaleClearinghouseStateQuery } from "./use-portfolio-data";
+import { isOwnAccountQueryEnabled, whaleClearinghouseStateQuery } from "./use-portfolio-data";
 
 import { HL_INFO_URL, stubFetch } from "../../../test/fixtures";
 
 const WHALE = "0x0000000000000000000000000000000000000002";
+const OWN = "0x0000000000000000000000000000000000000001";
 const realFetch = globalThis.fetch;
 
 const emptyState = {
@@ -43,5 +44,20 @@ describe("whale clearinghouse query", () => {
     expect(calls[0]?.url.startsWith(HL_INFO_URL)).toBe(true);
     expect(calls[0]?.authorization).toBeNull();
     expect(calls.some((call) => call.url.includes("/api/user/"))).toBe(false);
+  });
+});
+
+describe("own account query gate", () => {
+  test("does not fetch before sign-in", () => {
+    expect(isOwnAccountQueryEnabled(true, OWN, false)).toBe(false);
+  });
+
+  test("fetches once signed in with a wallet address", () => {
+    expect(isOwnAccountQueryEnabled(true, OWN, true)).toBe(true);
+  });
+
+  test("still requires a wallet address and caller permission", () => {
+    expect(isOwnAccountQueryEnabled(true, undefined, true)).toBe(false);
+    expect(isOwnAccountQueryEnabled(false, OWN, true)).toBe(false);
   });
 });

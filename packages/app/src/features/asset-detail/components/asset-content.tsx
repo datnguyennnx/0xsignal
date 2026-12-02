@@ -1,6 +1,8 @@
-import { useState, useMemo, memo, useLayoutEffect, useRef } from "react";
+import { useState, useMemo, memo, useLayoutEffect, useRef, useCallback } from "react";
 
+import { Button } from "@/components/ui/button";
 import type { MarketPrice } from "@/services/api";
+import { DEFAULT_INTERVAL } from "@/features/chart/utils/constants";
 import { TradeDropdown } from "@/features/trade/components/trade-dropdown";
 import { useMidPrice } from "@/features/trade/hooks/use-all-mids";
 import { useHyperliquidSymbolLogo } from "@/features/trade/hooks/use-hyperliquid-symbol-logo";
@@ -24,8 +26,9 @@ export interface AssetViewModel {
 interface AssetContentProps {
   readonly asset: AssetViewModel;
   readonly symbol: string;
-  readonly interval: string;
-  readonly onIntervalChange: (interval: string) => void;
+  /** The ticker failed while the route still identifies the market, so only the price slot degrades. */
+  readonly priceError?: boolean;
+  readonly onRetryPrice?: (() => void) | undefined;
 }
 
 interface LiveMarketHeaderProps {
@@ -120,14 +123,41 @@ const LiveMarketHeader = memo(function LiveMarketHeader({
 
 const TradingGrid = memo(AssetTradingGrid);
 
+function PriceHeaderError({
+  isSpot,
+  onRetry,
+}: {
+  readonly isSpot: boolean;
+  readonly onRetry: (() => void) | undefined;
+}) {
+  return (
+    <div role="alert" className="flex flex-wrap items-center gap-x-4 gap-y-2">
+      <MetricItem label={isSpot ? "Price" : "Mark"} value="--" />
+      <span className="type-label text-muted-foreground">Couldn&apos;t load the price.</span>
+      {onRetry !== undefined && (
+        <Button variant="outline" onClick={onRetry}>
+          Retry
+        </Button>
+      )}
+    </div>
+  );
+}
+
 export const AssetContent = memo(function AssetContent({
   asset,
   symbol,
-  interval,
-  onIntervalChange,
+  priceError = false,
+  onRetryPrice,
 }: AssetContentProps) {
   const price = asset.price;
   const isSpot = symbol.includes("/");
+
+  // The chart is keyed by symbol, so the interval lives here: a symbol switch
+  // remounts the chart but keeps the interval the reader chose.
+  const [interval, setChartInterval] = useState<string>(DEFAULT_INTERVAL);
+  const handleIntervalChange = useCallback((newInterval: string) => {
+    setChartInterval(newInterval);
+  }, []);
 
   const regionRef = useRef<HTMLDivElement>(null);
   const headerRef = useRef<HTMLElement>(null);
@@ -175,7 +205,6 @@ export const AssetContent = memo(function AssetContent({
   const displayName = isNonEmpty(annotationName) ? annotationName : symbol.toUpperCase();
   const description = annotation?.description;
 
-  // Resolve trade asset from aggregated list by matching rawCoin (case-insensitive)
   const tradeAsset = useMemo(
     () => tradeList?.assets.find((a) => a.rawCoin.toLowerCase() === symbol.toLowerCase()),
     [tradeList, symbol],
@@ -195,7 +224,16 @@ export const AssetContent = memo(function AssetContent({
               setMarketsIntent(true);
             }}
           />
-          <LiveMarketHeader symbol={symbol} isSpot={isSpot} price={price} tradeAsset={tradeAsset} />
+          {priceError ? (
+            <PriceHeaderError isSpot={isSpot} onRetry={onRetryPrice} />
+          ) : (
+            <LiveMarketHeader
+              symbol={symbol}
+              isSpot={isSpot}
+              price={price}
+              tradeAsset={tradeAsset}
+            />
+          )}
           {isNonEmpty(description) && (
             <p className="basis-full text-right type-label text-muted-foreground leading-relaxed line-clamp-2 @[80rem]:grow @[80rem]:basis-[clamp(18rem,20vw,26rem)] @[80rem]:min-w-[clamp(18rem,20vw,26rem)] @[80rem]:ml-6">
               {description}
@@ -207,7 +245,7 @@ export const AssetContent = memo(function AssetContent({
       <TradingGrid
         symbol={symbol}
         interval={interval}
-        onIntervalChange={onIntervalChange}
+        onIntervalChange={handleIntervalChange}
         markPrice={
           price.quote == null
             ? 0

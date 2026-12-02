@@ -19,7 +19,7 @@ const resolveApiBase = (rawApiUrl: string | undefined, isDevMode: boolean): stri
 /** The only read of the build-time origin; every caller imports this constant instead. */
 export const API_BASE = resolveApiBase(import.meta.env.VITE_API_URL?.trim(), import.meta.env.DEV);
 
-const AUTHED_PREFIXES = ["/exchange", "/auth/me", "/wallets", "/user"];
+const AUTHED_PREFIXES = ["/exchange", "/auth/me", "/wallets", "/user", "/alerts"];
 
 /** Checks /exchange and /api/exchange patterns to handle relative dev URLs and absolute production URLs. */
 function matchAuthedPrefix(url: string): boolean {
@@ -33,6 +33,17 @@ function matchAuthedPrefix(url: string): boolean {
       path.startsWith(`/api${normalizedPrefix}/`)
     );
   });
+}
+
+const REFRESH_PATH = "/auth/refresh";
+
+/**
+ * A 401 signals a lost session only for a URL that carries the bearer token. The
+ * refresh call is the recovery path itself: a 401 there means the session is gone.
+ */
+export function isAuthScopedUrl(url: string): boolean {
+  const path = url.startsWith("http") ? new URL(url).pathname : url;
+  return !path.endsWith(REFRESH_PATH) && matchAuthedPrefix(url);
 }
 
 export function apiFetch(url: string, options?: RequestInit): Promise<Response> {

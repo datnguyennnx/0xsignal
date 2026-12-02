@@ -1,8 +1,9 @@
 /// <reference types="bun-types" />
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 
 import {
   assertSurfacePlacement,
+  reportSurfaceFailure,
   surfaceAttrs,
   type SurfaceAttrsInput,
   type SurfaceFrame,
@@ -25,7 +26,11 @@ describe("SurfaceAttrsInput", () => {
     const solid: Expect<Rejected<{ tier: "solid"; material: "glass" }, SurfaceAttrsInput>> = true;
     const surface: Expect<Rejected<{ tier: "content"; material: "glass" }, SurfaceProps>> = true;
     const frost: SurfaceAttrsInput = { tier: "content", material: "frost" };
-    expect([content, solid, surface, frost]).toHaveLength(4);
+
+    void content;
+    void solid;
+    void surface;
+    void frost;
   });
 
   test("clamps an illegal material forced past the types", () => {
@@ -72,6 +77,21 @@ describe("surfaceAttrs", () => {
     const tiers: readonly Tier[] = ["solid", "content", "control", "floating", "scrim"];
     const glass = tiers.filter((tier) => surfaceAttrs({ tier })["data-material"] === "glass");
     expect(glass).toEqual(["floating"]);
+  });
+});
+
+describe("reportSurfaceFailure", () => {
+  test("production warns instead of throwing so one bad surface cannot blank the app", () => {
+    const warn = spyOn(console, "warn").mockImplementation(() => {});
+
+    expect(() => reportSurfaceFailure("bad placement", true)).not.toThrow();
+    expect(warn).toHaveBeenCalledWith("[surface] bad placement");
+
+    warn.mockRestore();
+  });
+
+  test("development throws so the call site gets fixed", () => {
+    expect(() => reportSurfaceFailure("bad placement", false)).toThrow("bad placement");
   });
 });
 

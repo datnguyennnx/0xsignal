@@ -4,13 +4,21 @@ import { Plus } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { AlertSheet } from "@/features/alerts/components/alert-sheet";
-import { AlertsManager } from "@/features/alerts/components/alerts-manager";
+import {
+  AlertsAuthLoading,
+  AlertsManager,
+  AlertsSignedOut,
+} from "@/features/alerts/components/alerts-manager";
 import { DeliveryPanel } from "@/features/alerts/components/delivery-panel";
 import {
   useAlertDeliveries,
   useMarkDeliveriesSeen,
 } from "@/features/alerts/hooks/use-alert-deliveries";
 import { queryKeys } from "@/lib/query-keys";
+import { useAuthStore } from "@/stores/use-auth-store";
+
+const PAGE_FRAME =
+  "mx-auto flex w-full max-w-[46rem] flex-col gap-[1.5rem] rounded-panel border bg-(--surface-raised) p-6";
 
 export function AlertsPage() {
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -19,6 +27,8 @@ export function AlertsPage() {
   const { state } = useAlertDeliveries();
   const unread = state.status === "ready" ? state.data.unread : 0;
   const seenRequested = useRef(false);
+  const isAuthenticated = useAuthStore((store) => store.isAuthenticated);
+  const authLoading = useAuthStore((store) => store.isLoading);
 
   useEffect(() => {
     if (unread === 0 || seenRequested.current) return;
@@ -30,8 +40,24 @@ export function AlertsPage() {
     });
   }, [unread, markSeen, queryClient]);
 
+  if (authLoading) {
+    return (
+      <div className={PAGE_FRAME}>
+        <AlertsAuthLoading />
+      </div>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return (
+      <div className={PAGE_FRAME}>
+        <AlertsSignedOut />
+      </div>
+    );
+  }
+
   return (
-    <div className="mx-auto flex w-full max-w-[46rem] flex-col gap-[1.5rem] rounded-panel border bg-(--surface-raised) p-6">
+    <div className={PAGE_FRAME}>
       <div className="flex flex-col gap-2">
         <div className="flex items-baseline justify-between gap-4">
           <h1 className="text-xl font-semibold tracking-tight text-balance">Alerts</h1>

@@ -6,8 +6,17 @@ import { listWallets } from "@/services/api/credentials";
 import type { AuthMeResponse } from "@0xsignal/shared";
 import { ApiError } from "@/lib/api-error";
 import { registerAuthTokenBridge } from "@/lib/auth-token";
-import { clearPrivateQueries } from "@/lib/private-query-cache";
-import { isAuthExemptPath } from "@/lib/routes";
+import { clearPrivateQueries, clearUserQueries } from "@/lib/private-query-cache";
+
+/**
+ * The sign-in handshake owns its own session. Every other route, `/alerts` included,
+ * must restore the memory-only token on boot or a hard reload stays signed out.
+ */
+const BOOTSTRAP_SKIP_PATHS: ReadonlySet<string> = new Set(["/login", "/auth/callback"]);
+
+function skipsBootstrap(pathname: string): boolean {
+  return BOOTSTRAP_SKIP_PATHS.has(pathname);
+}
 
 export interface PersistedAuthState {
   user: AuthMeResponse | null;
@@ -98,9 +107,10 @@ export const useAuthStore = create<AuthStoreState>()(
         signOut: async () => {
           try {
             await logout();
-          } catch (err) {
-            console.error("[Auth] Logout error:", err);
-            toast.error("Sign out failed", { description: "Try again to sign out." });
+          } catch {
+            toast.error("Sign out failed", {
+              description: "Your local session was cleared; try again to end the server session.",
+            });
           }
           clearPrivateQueries();
           set({
@@ -130,8 +140,7 @@ export const useAuthStore = create<AuthStoreState>()(
           let cancelled = false;
 
           void (async () => {
-            // Skip refresh on callback/login pages
-            if (typeof window !== "undefined" && isAuthExemptPath(window.location.pathname)) {
+            if (typeof window !== "undefined" && skipsBootstrap(window.location.pathname)) {
               if (!cancelled) set({ isLoading: false });
               return;
             }
@@ -158,7 +167,7 @@ export const useAuthStore = create<AuthStoreState>()(
                   set({ user });
                 }
               } else if (!cancelled) {
-                clearPrivateQueries();
+                clearUserQueries();
                 set({
                   token: null,
                   isAuthenticated: false,
@@ -176,7 +185,7 @@ export const useAuthStore = create<AuthStoreState>()(
                 });
               }
 
-              clearPrivateQueries();
+              clearUserQueries();
               set({
                 token: null,
                 isAuthenticated: false,

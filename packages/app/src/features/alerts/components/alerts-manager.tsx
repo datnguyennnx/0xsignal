@@ -1,4 +1,8 @@
+import { Link } from "react-router";
+
+import { EmptyState } from "@/components/empty-state";
 import { ErrorState } from "@/components/error-state";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { ApiRule } from "@/services/api/alerts";
 
@@ -25,6 +29,30 @@ function AlertsSkeleton() {
         </div>
       ))}
     </div>
+  );
+}
+
+/** The boot refresh decides the session before any alert query is enabled. */
+export function AlertsAuthLoading() {
+  return (
+    <output aria-busy="true" aria-label="Loading alerts" className="flex flex-col gap-[1.5rem]">
+      <Skeleton className="h-7 w-28" />
+      <Skeleton className="h-[15rem] w-full" />
+    </output>
+  );
+}
+
+export function AlertsSignedOut() {
+  return (
+    <EmptyState
+      title="Sign in to view your alerts"
+      description="Sign in to create alert rules and choose where they're delivered."
+      action={
+        <Button render={<Link to="/login" />} nativeButton={false} variant="outline">
+          Sign In
+        </Button>
+      }
+    />
   );
 }
 
@@ -97,7 +125,7 @@ export function AlertsManager() {
       </p>
 
       <div className="mt-[0.75rem]">
-        {state.status === "idle" || state.status === "loading" ? (
+        {state.status === "loading" ? (
           <AlertsSkeleton />
         ) : state.status === "error" ? (
           <ErrorState
@@ -107,10 +135,11 @@ export function AlertsManager() {
               void refetch();
             }}
           />
-        ) : state.status === "empty" ? (
-          <AlertsEmpty />
-        ) : (
+        ) : state.status === "ready" ? (
           <AlertList alerts={state.data} />
+        ) : (
+          // Idle waits on sign-in, on nothing this section loaded; it is not loading.
+          <AlertsEmpty />
         )}
       </div>
     </section>

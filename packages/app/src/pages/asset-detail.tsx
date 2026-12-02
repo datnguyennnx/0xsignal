@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback, useEffect, useLayoutEffect } from "react";
+import { useMemo, useCallback, useEffect, useLayoutEffect } from "react";
 import { useParams, useNavigate, useLocation } from "react-router";
 import { toast } from "sonner";
 import { useAssetPrice } from "@/features/asset-detail/hooks/use-asset-price";
@@ -9,7 +9,6 @@ import {
   AssetContent,
   type AssetViewModel,
 } from "@/features/asset-detail/components/asset-content";
-import { AssetDetailError } from "@/components/asset-detail-skeleton";
 import { resolveAssetView, resolveCanonicalRoute } from "./asset-detail-view";
 
 function nonZeroPrice(value: number | null | undefined): number | undefined {
@@ -39,12 +38,6 @@ export function AssetDetail() {
   // created, only calls Zustand set() once.
   useLayoutEffect(() => {
     useMarketDataStore.getState().initializeStreamClient();
-  }, []);
-
-  const [interval, setInterval] = useState("1h");
-
-  const handleIntervalChange = useCallback((newInterval: string) => {
-    setInterval(newInterval);
   }, []);
 
   const {
@@ -85,15 +78,6 @@ export function AssetDetail() {
   // until the canonical redirect lands.
   if (asset === null) return null;
 
-  if (priceState.status === "error") {
-    return (
-      <AssetDetailError
-        title={`Couldn't load ${symbol?.toUpperCase() ?? "this asset"}. Check your connection and try again.`}
-        onRetry={handleRetry}
-      />
-    );
-  }
-
   return (
     <>
       <h1 className="sr-only">{asset.symbol.toUpperCase()}</h1>
@@ -101,8 +85,8 @@ export function AssetDetail() {
         <AssetContent
           asset={asset}
           symbol={rawCoin}
-          interval={interval}
-          onIntervalChange={handleIntervalChange}
+          priceError={priceState.status === "error"}
+          onRetryPrice={handleRetry}
         />
       </ErrorBoundary>
     </>

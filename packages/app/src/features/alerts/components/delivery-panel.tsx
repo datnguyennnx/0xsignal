@@ -283,7 +283,7 @@ function DeliverySkeleton() {
 
 export function DeliveryPanel() {
   const [pending, setPending] = useState<PendingLink | null>(null);
-  const { data, isError, refetch } = useAlertChannels({ poll: pending !== null });
+  const { data, isError, refetch, state } = useAlertChannels({ poll: pending !== null });
   const createLink = useCreateChannelLink();
   const deleteChannel = useDeleteAlertChannel();
   const testChannel = useTestAlertChannel();
@@ -381,8 +381,12 @@ export function DeliveryPanel() {
               Retry
             </Button>
           </div>
-        ) : data === undefined ? (
+        ) : state.status === "loading" ? (
           <DeliverySkeleton />
+        ) : data === undefined ? (
+          <div className="rounded-panel border border-border/40 p-panel">
+            <p className="type-label text-muted-foreground">No delivery channels loaded.</p>
+          </div>
         ) : (
           <ul
             aria-label="Delivery channels"

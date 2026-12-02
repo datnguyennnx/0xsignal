@@ -1,5 +1,8 @@
 /// <reference types="bun-types" />
-import { describe, expect, test } from "bun:test";
+import "../../test/setup";
+import { afterAll, afterEach, describe, expect, mock, test } from "bun:test";
+import { createElement } from "react";
+import { MemoryRouter, Route, Routes } from "react-router";
 
 import type { MarketPrice } from "@/services/api";
 
@@ -17,6 +20,122 @@ const ticker = (overrides: Partial<MarketPrice>): MarketPrice => ({
   prevDayPx: 0,
   timestamp: new Date(0),
   ...overrides,
+});
+
+// 401/500 answer with no ticker data: the shape that used to replace the whole
+// page with the error screen.
+let priceStatus: 401 | 500 = 401;
+let priceRefetches = 0;
+
+const retryPrice = (): Promise<void> => {
+  priceRefetches += 1;
+  return Promise.resolve();
+};
+
+// The real namespaces are snapshotted before their mocks register: bun keeps one
+// module registry per run, so a partial mock would erase exports other files use.
+const realAssetPrice = { ...(await import("@/features/asset-detail/hooks/use-asset-price")) };
+const realAnnotations = { ...(await import("@/features/trade/hooks/use-trade-annotation")) };
+const realLogo = { ...(await import("@/features/trade/hooks/use-hyperliquid-symbol-logo")) };
+const realTradeList = { ...(await import("@/features/trade/hooks/use-trade-list")) };
+const realStore = { ...(await import("@/stores/use-market-data-store")) };
+const realStoreApi = realStore.useMarketDataStore;
+type MarketDataState = ReturnType<typeof realStoreApi.getState>;
+
+// The page only asks the store for a client. Handing it the existing one keeps
+// the real factory from binding its tab-lifetime resume probe to this document.
+const readStoreState = (): MarketDataState => {
+  const state = realStoreApi.getState();
+  return {
+    ...state,
+    initializeStreamClient: () =>
+      state.marketStreamClient as NonNullable<MarketDataState["marketStreamClient"]>,
+  };
+};
+
+const mockedStoreApi = Object.assign(
+  (selector: (state: MarketDataState) => unknown) => realStoreApi(selector),
+  realStoreApi,
+  { getState: readStoreState },
+);
+
+const answerPriceQuery = () => {
+  const error = new Error(`Request failed with status ${priceStatus}`);
+  return {
+    data: undefined,
+    error,
+    refetch: retryPrice,
+    state: { status: "error" as const, error },
+  };
+};
+
+// The grid owns chart/orderbook/trades; it is stubbed so the assertion is about
+// "is the grid still mounted", not about canvas or wallet wiring.
+const TradingGridStub = ({ symbol }: { readonly symbol: string }) =>
+  createElement(
+    "div",
+    { id: "trading-grid" },
+    createElement("span", null, symbol),
+    createElement("div", { id: "chart" }),
+    createElement("div", { id: "orderbook" }),
+    createElement("div", { id: "trades" }),
+  );
+
+const TradeDropdownStub = ({ currentSymbol }: { readonly currentSymbol: string }) =>
+  createElement("span", { id: "trade-dropdown" }, currentSymbol);
+
+mock.module("@/features/asset-detail/components/asset-trading-grid", () => ({
+  AssetTradingGrid: TradingGridStub,
+}));
+
+mock.module("@/features/trade/components/trade-dropdown", () => ({
+  TradeDropdown: TradeDropdownStub,
+}));
+
+mock.module("@/features/asset-detail/hooks/use-asset-price", () => ({
+  ...realAssetPrice,
+  useAssetPrice: answerPriceQuery,
+}));
+
+mock.module("@/features/trade/hooks/use-trade-annotation", () => ({
+  ...realAnnotations,
+  useTradeAnnotation: () => ({ data: undefined }),
+}));
+
+mock.module("@/features/trade/hooks/use-hyperliquid-symbol-logo", () => ({
+  ...realLogo,
+  useHyperliquidSymbolLogo: () => ({ data: undefined }),
+}));
+
+mock.module("@/features/trade/hooks/use-trade-list", () => ({
+  ...realTradeList,
+  useTradeList: () => ({ data: undefined }),
+}));
+
+mock.module("@/stores/use-market-data-store", () => ({
+  ...realStore,
+  useMarketDataStore: mockedStoreApi,
+}));
+
+const { AssetDetail } = await import("./asset-detail");
+const { cleanup, fireEvent, renderDom } = await import("../../test/render");
+
+function renderAssetRoute() {
+  return renderDom(
+    createElement(
+      MemoryRouter,
+      { initialEntries: ["/trade/BTC"] },
+      createElement(
+        Routes,
+        null,
+        createElement(Route, { path: "/trade/:symbol", element: createElement(AssetDetail) }),
+      ),
+    ),
+  );
+}
+
+afterAll(() => {
+  mock.restore();
 });
 
 // A pending ticker yields `undefined` data; that must not become the skeleton or
@@ -41,5 +160,48 @@ describe("asset-detail render guard", () => {
   test("still reports no view when the route carries no symbol", () => {
     expect(resolveAssetView("")).toBeNull();
     expect(resolveAssetView("", ticker({}))).toBeNull();
+  });
+});
+
+describe("asset-detail ticker failure scoping", () => {
+  afterEach(() => {
+    cleanup();
+    priceStatus = 401;
+    priceRefetches = 0;
+  });
+
+  test("a 401 ticker failure keeps the chart, orderbook and trades mounted", () => {
+    priceStatus = 401;
+    const view = renderAssetRoute();
+
+    const alerts = view.getAllByRole("alert");
+    expect(alerts).toHaveLength(1);
+    const priceRegion = alerts[0]!;
+    expect(priceRegion.textContent).toContain("Couldn't load the price");
+    expect(priceRegion.closest("header")).not.toBeNull();
+
+    expect(view.container.querySelector("#chart")).not.toBeNull();
+    expect(view.container.querySelector("#orderbook")).not.toBeNull();
+    expect(view.container.querySelector("#trades")).not.toBeNull();
+
+    const text = view.container.textContent ?? "";
+    expect(text).not.toContain("Unable to load data");
+    expect(text).not.toContain("Check your connection and try again");
+
+    fireEvent.click(view.getByRole("button", { name: "Retry" }));
+    expect(priceRefetches).toBe(1);
+  });
+
+  test("a 500 ticker failure shows the same scoped retry", () => {
+    priceStatus = 500;
+    const view = renderAssetRoute();
+
+    const alerts = view.getAllByRole("alert");
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]!.textContent).toContain("Couldn't load the price");
+    view.getByRole("button", { name: "Retry" });
+
+    expect(view.container.querySelector("#trading-grid")).not.toBeNull();
+    expect(view.container.textContent ?? "").not.toContain("Check your connection and try again");
   });
 });

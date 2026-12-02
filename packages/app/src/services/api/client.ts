@@ -1,7 +1,7 @@
-import type { ApiErrorBody } from "@0xsignal/shared";
+import { isApiErrorCode, type ApiErrorBody, type ApiErrorCode } from "@0xsignal/shared";
 import { readAuthToken, writeAuthToken } from "@/lib/auth-token";
 import { ApiError, NetworkError } from "@/lib/api-error";
-import { API_BASE, apiFetch, UnauthenticatedError } from "@/lib/api-base";
+import { API_BASE, apiFetch, isAuthScopedUrl, UnauthenticatedError } from "@/lib/api-base";
 
 /** Callers import `API_BASE` from this module; the value is owned by `lib/api-base`. */
 export { API_BASE };
@@ -28,23 +28,20 @@ async function readPayload(response: Response): Promise<unknown> {
   return isRecord(body) && "data" in body ? body.data : body;
 }
 
+/** Unknown codes are dropped, not surfaced: callers branch on names, not on wire strings. */
+function knownErrorCode(value: unknown): ApiErrorCode | undefined {
+  return isApiErrorCode(value) ? value : undefined;
+}
+
 async function parseErrorBody(response: Response): Promise<ApiErrorBody | null> {
   try {
     const body = await readPayload(response);
     if (!isRecord(body) || typeof body.error !== "string") return null;
-    return typeof body.code === "string"
-      ? { error: body.error, code: body.code }
-      : { error: body.error };
+    const code = knownErrorCode(body.code);
+    return code === undefined ? { error: body.error } : { error: body.error, code };
   } catch {
     return null;
   }
-}
-
-const REFRESH_ENDPOINT = "/auth/refresh";
-
-function isRefreshEndpoint(url: string): boolean {
-  const path = url.startsWith("http") ? new URL(url).pathname : url.split("?")[0];
-  return path === REFRESH_ENDPOINT || path.endsWith(REFRESH_ENDPOINT);
 }
 
 interface SilentRefreshDecision {
@@ -55,8 +52,9 @@ interface SilentRefreshDecision {
 }
 
 /**
- * A silent refresh is only meaningful for a non-refresh request that had a token and
- * has not already been replayed. Without a token there is no session hint to recover.
+ * A silent refresh is only meaningful for an auth-scoped request that had a token and
+ * has not already been replayed. A 401 from public data is that data's answer, not a
+ * session signal, so it never refreshes and never touches the token or caches.
  */
 export function shouldAttemptSilentRefresh({
   url,
@@ -65,7 +63,7 @@ export function shouldAttemptSilentRefresh({
   authToken,
 }: SilentRefreshDecision): boolean {
   if (status !== 401 || isRetry) return false;
-  if (isRefreshEndpoint(url)) return false;
+  if (!isAuthScopedUrl(url)) return false;
   return authToken !== null && authToken !== "";
 }
 

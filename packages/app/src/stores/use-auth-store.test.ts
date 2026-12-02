@@ -65,22 +65,37 @@ function resetStore(): void {
   });
 }
 
-const WAIT_TIMEOUT_MS = 2_000;
+/** `initialize()` reads only the pathname; a minimal window keeps the route under test. */
+function stubPathname(pathname: string): () => void {
+  const previousWindow = globalThis.window;
+  Object.defineProperty(globalThis, "window", {
+    configurable: true,
+    writable: true,
+    value: { location: { pathname } },
+  });
+  return () => {
+    Object.defineProperty(globalThis, "window", {
+      configurable: true,
+      writable: true,
+      value: previousWindow,
+    });
+  };
+}
 
-function waitFor(predicate: () => boolean, timeoutMs = WAIT_TIMEOUT_MS): Promise<void> {
-  return new Promise<void>((resolve, reject) => {
-    const deadline = Date.now() + timeoutMs;
-    const interval = setInterval(() => {
-      if (predicate()) {
-        clearInterval(interval);
+function waitForLoaded(): Promise<void> {
+  return new Promise((resolve) => {
+    if (!useAuthStore.getState().isLoading) {
+      resolve();
+      return;
+    }
+    const unsubscribe = useAuthStore.subscribe(
+      (state) => state.isLoading,
+      (loading) => {
+        if (loading) return;
+        unsubscribe();
         resolve();
-        return;
-      }
-      if (Date.now() >= deadline) {
-        clearInterval(interval);
-        reject(new Error(`waitFor timed out after ${timeoutMs}ms`));
-      }
-    }, 5);
+      },
+    );
   });
 }
 
@@ -133,7 +148,7 @@ describe("auth store token handling", () => {
     });
 
     const cancel = useAuthStore.getState().initialize();
-    await waitFor(() => !useAuthStore.getState().isLoading);
+    await waitForLoaded();
     cancel();
 
     expect(refreshCalls).toHaveLength(1);
@@ -143,7 +158,45 @@ describe("auth store token handling", () => {
     expect(useAuthStore.getState().user?.userId).toBe("user-1");
   });
 
-  test("a failed refresh signs out without an error toast", async () => {
+  test("a direct /alerts load refreshes the session on boot", async () => {
+    const refreshCalls: string[] = [];
+    const restoreWindow = stubPathname("/alerts");
+    globalThis.fetch = successFetch(refreshCalls, () => {});
+
+    try {
+      const cancel = useAuthStore.getState().initialize();
+      await waitForLoaded();
+      cancel();
+
+      expect(refreshCalls).toHaveLength(1);
+      expect(useAuthStore.getState().isAuthenticated).toBe(true);
+      expect(useAuthStore.getState().token).toBe("fresh-token");
+    } finally {
+      restoreWindow();
+    }
+  });
+
+  test("the sign-in handshake routes skip the boot refresh", async () => {
+    for (const pathname of ["/login", "/auth/callback"]) {
+      const refreshCalls: string[] = [];
+      const restoreWindow = stubPathname(pathname);
+      resetStore();
+      globalThis.fetch = successFetch(refreshCalls, () => {});
+
+      try {
+        const cancel = useAuthStore.getState().initialize();
+        await waitForLoaded();
+        cancel();
+
+        expect(refreshCalls).toHaveLength(0);
+        expect(useAuthStore.getState().isAuthenticated).toBe(false);
+      } finally {
+        restoreWindow();
+      }
+    }
+  });
+
+  test("a failed refresh keeps public whale and market caches", async () => {
     const toastError = spyOn(toast, "error");
     const removeQueries = spyOn(queryClient, "removeQueries");
     globalThis.fetch = Object.assign(failingRefreshFetch, {
@@ -151,7 +204,7 @@ describe("auth store token handling", () => {
     });
 
     const cancel = useAuthStore.getState().initialize();
-    await waitFor(() => !useAuthStore.getState().isLoading);
+    await waitForLoaded();
     cancel();
 
     expect(useAuthStore.getState().token).toBeNull();
@@ -162,13 +215,15 @@ describe("auth store token handling", () => {
       (call) => (call[0] as { queryKey?: readonly string[] } | undefined)?.queryKey,
     );
     expect(clearedRoots).toContainEqual(["user"]);
-    expect(clearedRoots).toContainEqual(["whales"]);
+    expect(clearedRoots).toContainEqual(["alerts"]);
+    expect(clearedRoots).not.toContainEqual(["whales"]);
+    expect(clearedRoots).not.toContainEqual(["market"]);
 
     removeQueries.mockRestore();
     toastError.mockRestore();
   });
 
-  test("signOut drops the user and whales query caches", async () => {
+  test("signOut drops the user, alerts, and whales query caches", async () => {
     const removeQueries = spyOn(queryClient, "removeQueries");
     globalThis.fetch = Object.assign(() => Promise.resolve(Response.json({})), {
       preconnect: (_url: string | URL) => {},
@@ -180,10 +235,48 @@ describe("auth store token handling", () => {
       (call) => (call[0] as { queryKey?: readonly string[] } | undefined)?.queryKey,
     );
     expect(clearedRoots).toContainEqual(["user"]);
+    expect(clearedRoots).toContainEqual(["alerts"]);
     expect(clearedRoots).toContainEqual(["whales"]);
+    expect(clearedRoots).not.toContainEqual(["market"]);
     expect(useAuthStore.getState().token).toBeNull();
     expect(useAuthStore.getState().user).toBeNull();
 
     removeQueries.mockRestore();
+  });
+
+  test("a failed signOut is surfaced to the UI and still clears the local session", async () => {
+    const toastError = spyOn(toast, "error");
+    const consoleError = spyOn(console, "error").mockImplementation(() => {});
+    globalThis.fetch = Object.assign(
+      () =>
+        Promise.resolve(
+          new Response(JSON.stringify({ error: "logout unavailable" }), {
+            status: 503,
+            headers: { "Content-Type": "application/json" },
+          }),
+        ),
+      { preconnect: (_url: string | URL) => {} },
+    );
+    useAuthStore.setState({
+      token: "live-token",
+      isAuthenticated: true,
+      user: { userId: "user-1", provider: "google", avatarUrl: null, displayName: "Ada" },
+      hasLinkedWallet: true,
+    });
+
+    await useAuthStore.getState().signOut();
+
+    expect(toastError).toHaveBeenCalledTimes(1);
+    expect(toastError).toHaveBeenCalledWith(
+      "Sign out failed",
+      expect.objectContaining({ description: expect.stringContaining("local session") }),
+    );
+    expect(consoleError).not.toHaveBeenCalled();
+    expect(useAuthStore.getState().token).toBeNull();
+    expect(useAuthStore.getState().isAuthenticated).toBe(false);
+    expect(useAuthStore.getState().user).toBeNull();
+
+    toastError.mockRestore();
+    consoleError.mockRestore();
   });
 });

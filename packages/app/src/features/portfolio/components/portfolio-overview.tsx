@@ -1,12 +1,13 @@
-import { lazy, Suspense, useMemo, useState } from "react";
-import { useLocation } from "react-router";
-import type { PortfolioResponse } from "@0xsignal/shared";
+import { lazy, Suspense, useMemo, useState, type ComponentProps } from "react";
+import { Link, useLocation } from "react-router";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { Region } from "@/components/region";
 import { Surface } from "@/components/surface/surface";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useOwnAddress } from "@/hooks/use-effective-address";
 import { toAsyncState, type AsyncState } from "@/lib/async-state";
+import { useAuthStore } from "@/stores/use-auth-store";
 import { PortfolioSummaryCard } from "@/features/portfolio/components/portfolio-summary-card";
 import { usePortfolio, useWhalePortfolio } from "@/features/portfolio/hooks/use-portfolio-data";
 import { preloadPnlChart } from "@/features/portfolio/lib/preload-pnl-chart";
@@ -16,12 +17,14 @@ import {
   type PortfolioPeriod,
 } from "@/features/portfolio/utils/constants";
 
-import type { ChartView } from "./portfolio-pnl-chart";
 import { SURFACE } from "./portfolio-summary.constants";
 
 const PortfolioPnLChart = lazy(() =>
   preloadPnlChart().then((m) => ({ default: m.PortfolioPnLChart })),
 );
+
+type ChartView = ComponentProps<typeof PortfolioPnLChart>["chartView"];
+type PortfolioData = NonNullable<ReturnType<typeof usePortfolio>["data"]>;
 
 const CHART_MIN_HEIGHT = "min-h-(--panel-state-min-h)";
 
@@ -46,7 +49,7 @@ function ChartSkeleton() {
 
 /** The plotted series the empty decision is made from, so it never needs chart code. */
 function pnlValues(
-  portfolio: PortfolioResponse | undefined,
+  portfolio: PortfolioData | undefined,
   chartView: ChartView,
   timePeriod: PortfolioPeriod,
 ): [number, number][] | null {
@@ -78,6 +81,7 @@ export function PortfolioOverview({ readOnlyAddress }: PortfolioOverviewProps) {
   const { pathname } = useLocation();
   const [period, setPeriod] = useState<PortfolioPeriod>("month");
   const [chartView, setChartView] = useState<ChartView>("account-value");
+  const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
 
   const isOwn = readOnlyAddress === undefined;
   const ownAddress = useOwnAddress();
@@ -90,8 +94,33 @@ export function PortfolioOverview({ readOnlyAddress }: PortfolioOverviewProps) {
     [portfolio, chartView, period],
   );
 
+  const needsSignIn = isOwn && ownAddress !== undefined && !isAuthenticated;
+
+  if (needsSignIn) {
+    return (
+      <Surface tier="content" className={SURFACE}>
+        <Region
+          state={{ status: "empty", reason: "first-use" }}
+          label="Portfolio sign-in"
+          className="flex min-h-0 flex-1 flex-col gap-stack"
+          empty={{
+            title: "Sign in to view your portfolio",
+            description: "Sign in to see your balances, positions, and PnL history.",
+            action: (
+              <Button render={<Link to="/login" />} nativeButton={false} variant="outline">
+                Sign In
+              </Button>
+            ),
+          }}
+        >
+          {() => null}
+        </Region>
+      </Surface>
+    );
+  }
+
   const hasWallet = !isOwn || ownAddress !== undefined;
-  const state: AsyncState<PortfolioResponse> = hasWallet
+  const state: AsyncState<PortfolioData> = hasWallet
     ? toAsyncState({
         isPending: isLoading,
         isError,

@@ -1,9 +1,10 @@
 import { lazy, Suspense, useState } from "react";
-import { cn } from "cn";
 import { Surface } from "@/components/surface/surface";
+import { Button } from "@/components/ui/button";
 import { Tabs, TabsList } from "@/components/ui/tabs";
 import { useOwnAddress } from "@/hooks/use-effective-address";
 import { useAppStore } from "@/stores/use-app-store";
+import { useAuthStore } from "@/stores/use-auth-store";
 import { PositionManagementPanels, PositionTabTriggers } from "./position-management-panels";
 import { PositionManagementModals } from "./position-management-modals";
 import { SigningDisabledNotice, PositionManagementScrollEdge } from "./position-management-chrome";
@@ -36,7 +37,7 @@ function PositionManagementEmpty() {
   const isConnectOpen = useAppStore((s) => s.connectWalletOpen[CONNECT_KEY] ?? false);
 
   return (
-    <Surface tier="content" radius="panel" className={cn(ROOT_CLASS.flow, "min-h-(--empty-min-h)")}>
+    <Surface tier="content" radius="panel" className={`${ROOT_CLASS.flow} min-h-(--empty-min-h)`}>
       <BalanceTable
         isChLoading={false}
         marginSummary={null}
@@ -57,6 +58,34 @@ function PositionManagementEmpty() {
           />
         </Suspense>
       )}
+    </Surface>
+  );
+}
+
+/** A connected wallet without a session: the position reads are auth-gated, so ask for sign-in. */
+function PositionManagementSignIn({ variant }: { variant: "fill" | "flow" }) {
+  return (
+    <Surface
+      tier="content"
+      radius="panel"
+      className={`${ROOT_CLASS[variant]} min-h-(--empty-min-h)`}
+    >
+      <div className="flex flex-1 flex-col items-center justify-center gap-1 p-panel text-center">
+        <h3 className="type-control font-medium text-muted-foreground">
+          Sign in to view your positions
+        </h3>
+        <p className="type-body max-w-(--measure-form) text-muted-foreground">
+          Sign in to see your balances, positions, and open orders.
+        </p>
+        <Button
+          render={<a href="/login" aria-label="Sign In" />}
+          nativeButton={false}
+          variant="outline"
+          className="mt-2"
+        >
+          Sign In
+        </Button>
+      </div>
     </Surface>
   );
 }
@@ -162,9 +191,14 @@ export function PositionManagement({
   variant?: "fill" | "flow";
 }) {
   const ownAddress = useOwnAddress();
+  const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
 
   if (readOnlyAddress === undefined && ownAddress === undefined) {
     return <PositionManagementEmpty />;
+  }
+
+  if (readOnlyAddress === undefined && !isAuthenticated) {
+    return <PositionManagementSignIn variant={variant} />;
   }
 
   return <PositionManagementConnected readOnlyAddress={readOnlyAddress} variant={variant} />;

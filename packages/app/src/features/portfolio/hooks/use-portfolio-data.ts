@@ -23,6 +23,7 @@ import {
 import { queryKeys } from "@/lib/query-keys";
 import { useOwnAddress } from "@/hooks/use-effective-address";
 import { isPageHidden } from "@/lib/page-visibility";
+import { useAuthStore } from "@/stores/use-auth-store";
 import { useWhaleAccountStream } from "./use-whale-account-stream";
 
 /** Pace of the public REST read while the whale stream is not confirmed. */
@@ -106,12 +107,22 @@ export function useWhaleStreamBridge(address?: string): void {
   }, [user, chLive, chRest, spotLive, spotRest, ordersLive, ordersRest, fillsLive, fillsRest]);
 }
 
+/** Own-account reads are wallet-scoped and auth-scoped; either half missing means no request. */
+export function isOwnAccountQueryEnabled(
+  enabled: boolean,
+  ownAddress: string | undefined,
+  isAuthenticated: boolean,
+): boolean {
+  return enabled && isAuthenticated && ownAddress !== undefined;
+}
+
 export function usePortfolio(enabled: boolean = true) {
   const ownAddress = useOwnAddress();
+  const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   return useQuery({
     queryKey: queryKeys.user.portfolio(ownAddress ?? ""),
     queryFn: () => getPortfolio(ownAddress ?? ""),
-    enabled: enabled && ownAddress !== undefined,
+    enabled: isOwnAccountQueryEnabled(enabled, ownAddress, isAuthenticated),
     staleTime: 30 * 1000,
     refetchOnWindowFocus: true,
   });
@@ -119,10 +130,11 @@ export function usePortfolio(enabled: boolean = true) {
 
 export function useUserVaultEquities(enabled: boolean = true) {
   const ownAddress = useOwnAddress();
+  const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   return useQuery({
     queryKey: queryKeys.user.vaultEquities(ownAddress ?? ""),
     queryFn: () => getUserVaultEquities(ownAddress ?? ""),
-    enabled: enabled && ownAddress !== undefined,
+    enabled: isOwnAccountQueryEnabled(enabled, ownAddress, isAuthenticated),
     staleTime: 2 * 60 * 1000,
     refetchOnWindowFocus: false,
   });

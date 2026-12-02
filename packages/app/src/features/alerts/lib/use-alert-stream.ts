@@ -4,6 +4,7 @@ import { toast } from "sonner";
 
 import { API_BASE } from "@/lib/api-base";
 import { queryKeys } from "@/lib/query-keys";
+import { useAuthStore } from "@/stores/use-auth-store";
 
 const ALERT_STREAM_PATH = "/ws/alerts";
 const RECONNECT_BASE_DELAY_MS = 1000;
@@ -22,7 +23,7 @@ export interface AlertNotice {
   payload: Record<string, unknown>;
 }
 
-export type AlertStreamFrame =
+type AlertStreamFrame =
   | { kind: "hello"; subject: string }
   | { kind: "notice"; notice: AlertNotice }
   | { kind: "other" };
@@ -74,7 +75,7 @@ export function decodeAlertFrame(data: unknown): AlertStreamFrame {
   return { kind: "other" };
 }
 
-export interface NoticeLedger {
+interface NoticeLedger {
   accept: (notice: AlertNotice) => boolean;
 }
 
@@ -145,8 +146,11 @@ function presentNotice(notice: AlertNotice): void {
 export function useAlertStream(): { connected: boolean } {
   const [connected, setConnected] = useState(false);
   const queryClient = useQueryClient();
+  const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
 
   useEffect(() => {
+    if (!isAuthenticated) return () => {};
+
     let socket: WebSocket | null = null;
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
     let attempt = 0;
@@ -200,6 +204,7 @@ export function useAlertStream(): { connected: boolean } {
 
     return () => {
       disposed = true;
+      setConnected(false);
       if (reconnectTimer !== null) {
         clearTimeout(reconnectTimer);
         reconnectTimer = null;
@@ -208,7 +213,7 @@ export function useAlertStream(): { connected: boolean } {
       socket = null;
       active?.close();
     };
-  }, [queryClient]);
+  }, [queryClient, isAuthenticated]);
 
-  return { connected };
+  return { connected: isAuthenticated && connected };
 }

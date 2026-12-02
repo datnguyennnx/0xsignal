@@ -9,6 +9,7 @@ import {
   listAlertChannels,
   testAlertChannel,
 } from "@/services/api/alerts";
+import { useAuthStore } from "@/stores/use-auth-store";
 
 async function cancelAndInvalidateChannels(queryClient: QueryClient): Promise<void> {
   await queryClient.cancelQueries({ queryKey: queryKeys.alerts.channels() });
@@ -24,15 +25,18 @@ interface AlertChannelsOptions {
 }
 
 export function useAlertChannels(options: AlertChannelsOptions = {}) {
+  const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const result = useQuery({
     queryKey: queryKeys.alerts.channels(),
     queryFn: () => listAlertChannels(),
+    enabled: isAuthenticated,
     staleTime: 15_000,
     refetchOnWindowFocus: false,
     refetchInterval: options.poll === true ? 5_000 : false,
   });
 
   const state = toAsyncState({
+    enabled: isAuthenticated,
     isPending: result.isPending,
     isFetching: result.isFetching,
     isError: result.isError,
