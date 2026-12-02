@@ -30,7 +30,7 @@
     "db:up": "docker compose -f deploy/dev/docker-compose.yml up -d",
     "db:down": "docker compose -f deploy/dev/docker-compose.yml down",
     "db:logs": "docker compose -f deploy/dev/docker-compose.yml logs -f postgres",
-    "check": "bun run lint:strict && bun run typecheck && bun run knip && bun test",
+    "check": "bun run lint:strict && bun run typecheck && bun run knip && bun run test",
     "clean:all": "rm -rf node_modules packages/*/node_modules packages/*/dist",
     "prepare": "husky",
     "doctor": "react-doctor --scope changed --blocking warning --no-score --include-untracked",
