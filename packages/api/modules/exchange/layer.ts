@@ -1,6 +1,5 @@
 import { Layer } from "effect";
-import { OrderIntentService } from "./index";
-import { makeOrderIntentService } from "./intent-service";
+import { makeOrderIntentService, OrderIntentService } from "./intent-service";
 import { OrderIntentRepoLayer } from "./intent-repo.pg";
 import { OrderIntentRetentionLayer } from "./retention";
 

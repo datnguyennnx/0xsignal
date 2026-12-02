@@ -1,6 +1,7 @@
 import { Effect } from "effect";
-import { MarketDataService } from "./index";
+import type { MarketDataService } from "./service";
 import type { HttpError } from "../../platform/http/error-response";
+import type { RouteHandler } from "../../platform/http/route-handler";
 import {
   DEFAULT_EXCHANGE,
   parseMarketCandlesQuery,
@@ -16,12 +17,6 @@ type MarketDataHttpService = {
   readonly getTradeAnnotation: (typeof MarketDataService.Service)["getTradeAnnotation"];
 };
 
-type RouteHandler = (
-  request: Request,
-  url: URL,
-  marketData: MarketDataHttpService,
-) => Effect.Effect<Response, HttpError>;
-
 type BuildMarketDataRoutesParams = {
   readonly json: (body: unknown, status?: number, headers?: Record<string, string>) => Response;
   readonly mapServiceError: (error: unknown) => HttpError;
@@ -33,7 +28,7 @@ export const buildMarketDataRoutes = ({
 }: BuildMarketDataRoutesParams): Array<{
   method: string;
   path: string;
-  handler: RouteHandler;
+  handler: RouteHandler<MarketDataHttpService>;
 }> => [
   {
     method: "GET",

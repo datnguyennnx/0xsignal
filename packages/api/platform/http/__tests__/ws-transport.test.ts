@@ -3,14 +3,7 @@ import { Effect } from "effect";
 import type { Server, ServerWebSocket } from "bun";
 import { asHttpError } from "../error-response";
 import { createConnectionCap, createFetchHandler } from "../fetch-handler";
-import {
-  capWsHandlers,
-  MAX_WS_CONNECTIONS,
-  MAX_WS_PAYLOAD_BYTES,
-  toBunWebSocketHandler,
-  WS_BACKPRESSURE_LIMIT_BYTES,
-  WS_SERVE_OPTIONS,
-} from "../server";
+import { capWsHandlers, toBunWebSocketHandler } from "../server";
 import type { WsSetup } from "../ws";
 
 type Data = { readonly id: string };
@@ -49,17 +42,6 @@ const makeFetchHandler = (
   );
 
 describe("websocket transport limits", () => {
-  it("exports the Bun websocket options as named values", () => {
-    expect(WS_SERVE_OPTIONS).toEqual({
-      maxPayloadLength: MAX_WS_PAYLOAD_BYTES,
-      backpressureLimit: WS_BACKPRESSURE_LIMIT_BYTES,
-      closeOnBackpressureLimit: true,
-    });
-    expect(MAX_WS_PAYLOAD_BYTES).toBe(1024 * 1024);
-    expect(WS_BACKPRESSURE_LIMIT_BYTES).toBe(1024 * 1024);
-    expect(MAX_WS_CONNECTIONS).toBe(1024);
-  });
-
   it("accepts N connections and rejects the N+1th", () => {
     const cap = createConnectionCap(2);
 

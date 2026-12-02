@@ -10,17 +10,14 @@ import type { WsEventHandlers, WsSetup } from "./ws";
 import type { AlertsWsConnectionData, WsUpgradeServer } from "./ws/upgrade";
 
 /** Matches the largest frame the app sends and bounds one inbound message. */
-export const MAX_WS_PAYLOAD_BYTES = 1024 * 1024;
+const MAX_WS_PAYLOAD_BYTES = 1024 * 1024;
 /** A peer that queues this much outbound data is closed instead of buffered. */
-export const WS_BACKPRESSURE_LIMIT_BYTES = 1024 * 1024;
+const WS_BACKPRESSURE_LIMIT_BYTES = 1024 * 1024;
 /** Conservative ceiling: one process must not serve unbounded sockets. */
-export const MAX_WS_CONNECTIONS = 1024;
+const MAX_WS_CONNECTIONS = 1024;
 
-/**
- * The Bun `websocket` option fragment that caps frame size and backpressure.
- * Exported so the transport limits are asserted directly in tests.
- */
-export const WS_SERVE_OPTIONS = {
+/** The Bun `websocket` option fragment that caps frame size and backpressure. */
+const WS_SERVE_OPTIONS = {
   maxPayloadLength: MAX_WS_PAYLOAD_BYTES,
   backpressureLimit: WS_BACKPRESSURE_LIMIT_BYTES,
   closeOnBackpressureLimit: true,

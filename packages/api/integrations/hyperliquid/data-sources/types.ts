@@ -17,8 +17,6 @@ import type { HyperliquidError } from "./errors";
 
 export type { Candle, MarketTicker as TickerPayload };
 
-// Perp/spot discriminated union types
-
 /** Narrowed to the only venue this data source serves; the rest is the shared contract. */
 interface BaseTradeAsset extends AggregatedMarket {
   readonly dex: "HYPERLIQUID";

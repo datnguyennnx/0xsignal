@@ -1,17 +1,12 @@
 import { Clock, Effect } from "effect";
-import { CalendarService } from "./index";
+import type { CalendarService } from "./service";
 import type { HttpError } from "../../platform/http/error-response";
+import type { RouteHandler } from "../../platform/http/route-handler";
 import { parseCalendarQuery } from "./query";
 
 type CalendarHttpService = {
   readonly query: (typeof CalendarService.Service)["query"];
 };
-
-type RouteHandler = (
-  request: Request,
-  url: URL,
-  calendar: CalendarHttpService,
-) => Effect.Effect<Response, HttpError>;
 
 type BuildCalendarRoutesParams = {
   readonly json: (body: unknown, status?: number, headers?: Record<string, string>) => Response;
@@ -24,7 +19,7 @@ export const buildCalendarRoutes = ({
 }: BuildCalendarRoutesParams): Array<{
   method: string;
   path: string;
-  handler: RouteHandler;
+  handler: RouteHandler<CalendarHttpService>;
 }> => [
   {
     method: "GET",

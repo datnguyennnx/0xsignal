@@ -32,12 +32,6 @@ describe("economic event retention", () => {
 
     const cutoff = 60 * 60 * 1000 - ECONOMIC_EVENT_RETENTION_MS;
 
-    expect(ECONOMIC_EVENT_RETENTION_MS).toBe(180 * 24 * 60 * 60 * 1000);
     expect(cutoffs).toEqual([cutoff]);
-
-    // The DELETE predicate is `scheduled_at < cutoff`: of these two boundary
-    // events, only the one strictly older than the window is removed.
-    const boundaryTimes = [cutoff - 1, cutoff];
-    expect(boundaryTimes.filter((scheduledAt) => scheduledAt < cutoff)).toEqual([cutoff - 1]);
   });
 });

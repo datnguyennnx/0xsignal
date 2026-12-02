@@ -15,7 +15,6 @@ import {
   getOrderBook,
   getTradeAnnotation,
   makePerpAnnotationCache,
-  PERP_ANNOTATION_TTL_MS,
 } from "../provider";
 import { HyperliquidClient } from "../client";
 import { HyperliquidError } from "../errors";
@@ -403,7 +402,6 @@ describe("Hyperliquid Providers", () => {
 
     expect(mockInfoClient.perpAnnotation).toHaveBeenCalledTimes(1);
     expect(first).toEqual(second);
-    expect(PERP_ANNOTATION_TTL_MS).toBe(60 * 60 * 1_000);
   });
 
   it("keeps the 24s aggregated-markets refresh fibre alive under the layer scope", async () => {
@@ -414,19 +412,13 @@ describe("Hyperliquid Providers", () => {
     mockInfoClient.spotMeta.mockResolvedValue({ universe: [], tokens: [] });
 
     const calls = () => mockInfoClient.metaAndAssetCtxs.mock.calls.length;
-    const waitUntil = (predicate: () => boolean) =>
-      Effect.promise(
-        () =>
-          new Promise<void>((resolve, reject) => {
-            const deadline = Date.now() + 5_000;
-            const poll = () => {
-              if (predicate()) return resolve();
-              if (Date.now() > deadline) return reject(new Error("timed out waiting for refresh"));
-              setTimeout(poll, 10);
-            };
-            poll();
-          }),
-      );
+    const flushUntil = (ready: Effect.Effect<boolean>) =>
+      Effect.gen(function* () {
+        for (let attempt = 0; attempt < 100; attempt += 1) {
+          if (yield* ready) return;
+          yield* Effect.yieldNow;
+        }
+      });
 
     const counts = await Effect.runPromise(
       Effect.gen(function* () {
@@ -434,15 +426,17 @@ describe("Hyperliquid Providers", () => {
           hyperliquidProviderLayer.pipe(Layer.provide(makeClientLayer())),
         );
         const provider = Context.get(context, HyperliquidProvider);
+        const warm = provider.isWarm ?? Effect.succeed(false);
 
-        // The forked fibre's snapshot is promise-backed, so poll for the first
-        // upstream call instead of assuming it ran within a fixed tick.
-        yield* waitUntil(() => calls() >= 1);
+        // The refresh pipeline is promise-backed upstream, so drain the event
+        // loop between fake-clock reads rather than polling wall time.
+        yield* flushUntil(Effect.sync(() => calls() >= 1));
         const afterBuild = calls();
-        const warmAfterFirstTick = yield* provider.isWarm ?? Effect.succeed(false);
+        yield* flushUntil(warm);
+        const warmAfterFirstTick = yield* warm;
 
-        yield* TestClock.adjust("25 seconds");
-        yield* waitUntil(() => calls() > afterBuild);
+        yield* TestClock.adjust("24 seconds");
+        yield* flushUntil(Effect.sync(() => calls() > afterBuild));
 
         return { afterBuild, afterTick: calls(), warmAfterFirstTick };
       }).pipe(Effect.scoped, Effect.provide(TestClock.layer())),

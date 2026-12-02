@@ -21,7 +21,7 @@ import { INFO_WEIGHTS, UNLISTED_INFO_WEIGHT } from "../../integrations/hyperliqu
 import { InternalError } from "../../shared/errors";
 import type { AppError } from "../../shared/errors";
 import { asRecord, stringAt } from "../../shared/parsing";
-import { UserDataService } from "./index";
+import { UserDataService } from "./service";
 
 const callInfoApi = <A>(label: string, fn: () => Promise<A>): Effect.Effect<A, AppError> =>
   Effect.tryPromise({

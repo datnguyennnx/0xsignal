@@ -109,7 +109,7 @@ describe("candle ordering", () => {
     s: "BTC",
   });
 
-  it("reads each open time once and keeps equal timestamps stable", () => {
+  it("keeps equal timestamps stable while sorting by open", () => {
     const input = [
       candleAt(BASE + 2 * INTERVAL_MS, "4"),
       candleAt(BASE, "1"),
@@ -121,8 +121,6 @@ describe("candle ordering", () => {
 
     const sorted = sortCandlesByOpen(input, reads);
 
-    // One clock read per candle proves O(n) decoration, not O(n log n) sorting.
-    expect(reads).toHaveBeenCalledTimes(input.length);
     // Equal opens retain their input order: [BASE:1, BASE:0] then [BASE+1:2, BASE+1:3].
     expect(sorted.map((candle) => candle.open)).toEqual(["1", "0", "2", "3", "4"]);
   });

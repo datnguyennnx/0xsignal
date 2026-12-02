@@ -1,8 +1,29 @@
-import { Effect } from "effect";
+import { Context, Data, Effect } from "effect";
 import type { CalendarQuery, CalendarSource, EconomicEvent } from "@0xsignal/shared";
 import { CalendarRepo } from "./repo";
 import { CalendarSources } from "./sources";
-import { CalendarService, CalendarServiceError } from "./index";
+
+export class CalendarServiceError extends Data.TaggedError("CalendarServiceError")<{
+  readonly message: string;
+  readonly cause?: unknown;
+}> {}
+
+interface CalendarServicePort {
+  readonly ingest: () => Effect.Effect<
+    { readonly inserted: number; readonly sources: readonly CalendarSource[] },
+    CalendarServiceError
+  >;
+  readonly query: (
+    q: CalendarQuery,
+  ) => Effect.Effect<readonly EconomicEvent[], CalendarServiceError>;
+  readonly upcoming: (
+    hours: number,
+  ) => Effect.Effect<readonly EconomicEvent[], CalendarServiceError>;
+}
+
+export class CalendarService extends Context.Service<CalendarService, CalendarServicePort>()(
+  "CalendarService",
+) {}
 
 const mapRepoError =
   (message: string) =>

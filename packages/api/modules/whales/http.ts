@@ -1,17 +1,12 @@
 import { Clock, Effect } from "effect";
-import { WhaleService } from "./index";
+import type { WhaleService } from "./service";
 import type { HttpError } from "../../platform/http/error-response";
+import type { RouteHandler } from "../../platform/http/route-handler";
 import { parseWhalePositionsQuery } from "./query";
 
 type WhaleHttpService = {
   readonly queryPositions: (typeof WhaleService.Service)["queryPositions"];
 };
-
-type RouteHandler = (
-  request: Request,
-  url: URL,
-  whale: WhaleHttpService,
-) => Effect.Effect<Response, HttpError>;
 
 type BuildWhaleRoutesParams = {
   readonly json: (body: unknown, status?: number, headers?: Record<string, string>) => Response;
@@ -24,7 +19,7 @@ export const buildWhaleRoutes = ({
 }: BuildWhaleRoutesParams): Array<{
   method: string;
   path: string;
-  handler: RouteHandler;
+  handler: RouteHandler<WhaleHttpService>;
 }> => [
   {
     method: "GET",

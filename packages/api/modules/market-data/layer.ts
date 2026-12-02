@@ -1,11 +1,8 @@
 import { Effect, Layer, Match } from "effect";
-import {
-  MarketCandleStore,
-  MarketDataService,
-  MarketProviderError,
-  MarketRemoteProvider,
-} from "./index";
-import { makeCandleStore } from "./market-candle-store";
+import { MarketDataService } from "./service";
+import { makeCandleStore, MarketCandleStore } from "./market-candle-store";
+import { MarketProviderError } from "./market-provider.error";
+import { MarketRemoteProvider } from "./market-remote-provider";
 import { makeMarketDataService } from "./service";
 import { hyperliquidProviderLayer } from "../../integrations/hyperliquid/data-sources/layer";
 import { HyperliquidProvider } from "../../integrations/hyperliquid/data-sources/types";

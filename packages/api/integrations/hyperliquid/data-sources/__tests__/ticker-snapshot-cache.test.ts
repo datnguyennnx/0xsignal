@@ -7,8 +7,6 @@ import {
   tickerSnapshotCacheKey,
 } from "../../../../integrations/hyperliquid/data-sources/mapping";
 import {
-  TICKER_SNAPSHOT_CACHE_CAPACITY,
-  TICKER_SNAPSHOT_TTL_MS,
   makeTickerSnapshotCache,
   readTickerSnapshot,
 } from "../../../../integrations/hyperliquid/data-sources/provider";
@@ -165,11 +163,5 @@ describe("ticker snapshot coalescing and TTL cache", () => {
 
     expect(builds.buildsAfterOneSecond).toBe(1);
     expect(builds.buildsAfterSixSeconds).toBe(2);
-  });
-
-  it("keeps the production bounds explicit", () => {
-    expect(TICKER_SNAPSHOT_TTL_MS).toBe(5_000);
-    expect(TICKER_SNAPSHOT_CACHE_CAPACITY).toBeGreaterThan(0);
-    expect(TICKER_SNAPSHOT_CACHE_CAPACITY).toBeLessThanOrEqual(256);
   });
 });

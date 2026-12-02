@@ -2,6 +2,7 @@ import { Clock, Effect, Match } from "effect";
 import { parseRule, type Rule } from "@0xsignal/shared/alerts";
 import { asRecord } from "../../shared/parsing";
 import { asHttpError, type HttpError } from "../../platform/http/error-response";
+import type { RouteHandler } from "../../platform/http/route-handler";
 import { errorMessage, type AlertsError } from "./errors";
 import { AlertsService } from "./service";
 import { AlertsIdentity } from "./subject";
@@ -12,12 +13,10 @@ type ApiRule = Rule & { readonly id: string; readonly createdAt: string };
 export interface AlertsRoute {
   readonly method: string;
   readonly path: string;
-  readonly handler: (
-    request: Request,
-    url: URL,
-    alerts: typeof AlertsService.Service,
-    identity: typeof AlertsIdentity.Service,
-  ) => Effect.Effect<Response, HttpError>;
+  readonly handler: RouteHandler<
+    typeof AlertsService.Service,
+    [identity: typeof AlertsIdentity.Service]
+  >;
 }
 
 export interface BuildAlertsRoutesParams {

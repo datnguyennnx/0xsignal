@@ -1,6 +1,6 @@
 import { Duration, Effect, Layer, Schedule } from "effect";
 import type { PostgresConnectionPool } from "@0xsignal/auth";
-import { CalendarService } from "./index";
+import { CalendarService } from "./service";
 import { makeCalendarService } from "./service";
 import { CalendarConfig, CalendarConfigLayer } from "./config";
 import { CalendarSourcesLayer } from "../../integrations/calendar-sources/layer";

@@ -1,5 +1,5 @@
 import { Effect, Layer } from "effect";
-import { WhaleService } from "./index";
+import { WhaleService } from "./service";
 import { makeWhaleService } from "./service";
 import { WhaleConfig, WhaleConfigLayer } from "./config";
 import type { WhaleRepo } from "./repo";

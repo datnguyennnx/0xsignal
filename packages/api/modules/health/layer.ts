@@ -1,5 +1,6 @@
 import { Clock, Effect, Layer } from "effect";
-import { HealthError, HealthService } from "./index";
+import { HealthService } from "./service";
+import { HealthError } from "../../shared/errors";
 import { PostgresConnectionPool } from "@0xsignal/auth";
 
 export const healthServiceLayer = Layer.effect(

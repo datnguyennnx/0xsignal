@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { Effect, Layer } from "effect";
 import { TestClock } from "effect/testing";
 import { OrderIntentRepo } from "../intent-repo";
-import { ORDER_INTENT_RETENTION_MS } from "../intent";
 import { pruneOnce } from "../retention";
 
 const makeRepoLayer = (cutoffs: number[]) =>
@@ -32,7 +31,8 @@ describe("order intent retention", () => {
       }).pipe(Effect.provide(makeRepoLayer(cutoffs)), Effect.provide(TestClock.layer())),
     );
 
-    expect(ORDER_INTENT_RETENTION_MS).toBe(30 * 24 * 60 * 60 * 1000);
-    expect(cutoffs).toEqual([60 * 60 * 1000 - ORDER_INTENT_RETENTION_MS]);
+    const cutoff = 60 * 60 * 1000 - 30 * 24 * 60 * 60 * 1000;
+
+    expect(cutoffs).toEqual([cutoff]);
   });
 });

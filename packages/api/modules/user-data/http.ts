@@ -1,6 +1,7 @@
 import { Effect, Schema } from "effect";
-import type { UserDataService } from "./index";
+import type { UserDataService } from "./service";
 import type { HttpError } from "../../platform/http/error-response";
+import type { RouteHandler } from "../../platform/http/route-handler";
 import { EVM_ADDRESS_RE } from "../../shared/schema";
 import { parseQuery } from "../../platform/http/utils/param-parsers";
 
@@ -14,13 +15,6 @@ type UserDataHttpService = {
   readonly getUserVaultEquities: (typeof UserDataService.Service)["getUserVaultEquities"];
   readonly getUserFunding: (typeof UserDataService.Service)["getUserFunding"];
 };
-
-type RouteHandler = (
-  request: Request,
-  url: URL,
-  userData: UserDataHttpService,
-  authorizeWallet: WalletAuthorizer,
-) => Effect.Effect<Response, HttpError>;
 
 /** Rejects a wallet that does not belong to the authenticated user. */
 export type WalletAuthorizer = (walletAddress: string) => Effect.Effect<void, HttpError>;
@@ -56,7 +50,7 @@ export const buildUserDataRoutes = ({
 }: BuildUserDataRoutesParams): Array<{
   method: string;
   path: string;
-  handler: RouteHandler;
+  handler: RouteHandler<UserDataHttpService, [authorizeWallet: WalletAuthorizer]>;
 }> => [
   {
     method: "GET",

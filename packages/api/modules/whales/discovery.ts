@@ -1,5 +1,5 @@
 import { Duration, Effect, Layer, Schedule } from "effect";
-import { WhaleService } from "./index";
+import { WhaleService } from "./service";
 import { WhaleConfig } from "./config";
 import { asRecord } from "../../shared/parsing";
 import { guardWithLeaderLock, WHALE_DISCOVERY_LOCK_KEY } from "../../platform/db/leader-lock";

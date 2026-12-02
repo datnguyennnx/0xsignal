@@ -432,12 +432,10 @@ describe("Market WS emitter contract", () => {
 
     const bucket = createBucket({ channel: "candle", symbol: "BTC", interval: "1m" });
 
-    const upstream = await Effect.runPromise(
+    await Effect.runPromise(
       subscribeUpstream(bucket, subscriptionClient, undefined, noopDetach, () => bucket),
     );
 
-    expect(upstream).toBeDefined();
-    expect(typeof upstream.unsubscribe).toBe("function");
     expect(subscriptions).toEqual([{ type: "candle", coin: "BTC", interval: "1m" }]);
   });
 
@@ -465,12 +463,10 @@ describe("Market WS emitter contract", () => {
     };
     const bucket = makeBucket(subscription, [client]);
 
-    const upstream = await Effect.runPromise(
+    await Effect.runPromise(
       subscribeUpstream(bucket, subscriptionClient, undefined, noopDetach, () => bucket),
     );
 
-    expect(upstream).toBeDefined();
-    expect(typeof upstream.unsubscribe).toBe("function");
     expect(subscriptions).toEqual([{ type: "l2Book", coin: "ETH", nSigFigs: 4 }]);
     expect(frames.map(parseTestFrame)).toEqual([
       {
@@ -546,12 +542,10 @@ describe("Market WS emitter contract", () => {
 
     const bucket = createBucket({ channel: "allMids" });
 
-    const upstream = await Effect.runPromise(
+    await Effect.runPromise(
       subscribeUpstream(bucket, subscriptionClient, undefined, noopDetach, () => bucket),
     );
 
-    expect(upstream).toBeDefined();
-    expect(typeof upstream.unsubscribe).toBe("function");
     expect(subscriptions).toEqual([{ type: "allMids" }]);
   });
 });

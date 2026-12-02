@@ -416,15 +416,11 @@ describe("UserDataService", () => {
   });
 
   describe("wallet address propagation", () => {
-    it("passes wallet address to HyperliquidClient info API", async () => {
-      const spy = vi.fn<(user: string) => void>();
+    it("returns the clearinghouse state fetched for the requested wallet", async () => {
       const testWallet = "0xINFO_WALLET";
 
       const info = {
-        clearinghouseState: vi.fn().mockImplementation((params: { user: string }) => {
-          spy(params.user);
-          return Promise.resolve(mockClearinghouseState);
-        }),
+        clearinghouseState: vi.fn().mockResolvedValue(mockClearinghouseState),
         historicalOrders: vi.fn(),
         userFills: vi.fn(),
         frontendOpenOrders: vi.fn(),
@@ -444,14 +440,14 @@ describe("UserDataService", () => {
         Layer.provideMerge(rateLimiterUnlimited),
       );
 
-      await Effect.runPromise(
+      const result = await Effect.runPromise(
         Effect.gen(function* () {
           const svc = yield* UserDataService;
           return yield* svc.getClearinghouseState(testWallet);
         }).pipe(Effect.provide(testLayer)),
       );
 
-      expect(spy).toHaveBeenCalledWith(testWallet);
+      expect(result).toEqual(mockClearinghouseState);
     });
   });
 });

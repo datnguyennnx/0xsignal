@@ -1,4 +1,5 @@
 import { Match } from "effect";
+import { API_ERROR_CODES, isApiErrorCode, type ApiErrorCode } from "@0xsignal/shared";
 import {
   NotFoundError,
   ConflictError,
@@ -34,11 +35,11 @@ import { asHttpError, type HttpError } from "../platform/http/error-response";
 
 type ErrorKind = {
   readonly status: number;
-  readonly code: string;
+  readonly code: ApiErrorCode;
   readonly retryable: boolean;
 };
 
-const UNKNOWN_KIND: ErrorKind = { status: 500, code: "INTERNAL_ERROR", retryable: false };
+const UNKNOWN_KIND: ErrorKind = { status: 500, code: API_ERROR_CODES.internal, retryable: false };
 
 /**
  * A 503 means the shared Hyperliquid budget is spent or the upstream is
@@ -48,38 +49,50 @@ const UNKNOWN_KIND: ErrorKind = { status: 500, code: "INTERNAL_ERROR", retryable
 const SERVICE_UNAVAILABLE_RETRY_AFTER_SECONDS = 60;
 
 const kinds: Record<string, ErrorKind> = {
-  ValidationError: { status: 400, code: "VALIDATION_ERROR", retryable: false },
-  HyperliquidValidationError: { status: 400, code: "VALIDATION_ERROR", retryable: false },
-  InsufficientMarginError: { status: 400, code: "INSUFFICIENT_MARGIN", retryable: false },
+  ValidationError: { status: 400, code: API_ERROR_CODES.validation, retryable: false },
+  HyperliquidValidationError: { status: 400, code: API_ERROR_CODES.validation, retryable: false },
+  InsufficientMarginError: {
+    status: 400,
+    code: API_ERROR_CODES.insufficientMargin,
+    retryable: false,
+  },
 
-  NotFoundError: { status: 404, code: "NOT_FOUND", retryable: false },
-  AccountNotFound: { status: 404, code: "NOT_FOUND", retryable: false },
+  NotFoundError: { status: 404, code: API_ERROR_CODES.notFound, retryable: false },
+  AccountNotFound: { status: 404, code: API_ERROR_CODES.notFound, retryable: false },
 
-  ConflictError: { status: 409, code: "CONFLICT", retryable: false },
-  DuplicateLabel: { status: 409, code: "CONFLICT", retryable: false },
-  WalletAddressClaimed: { status: 409, code: "CONFLICT", retryable: false },
+  ConflictError: { status: 409, code: API_ERROR_CODES.conflict, retryable: false },
+  DuplicateLabel: { status: 409, code: API_ERROR_CODES.conflict, retryable: false },
+  WalletAddressClaimed: { status: 409, code: API_ERROR_CODES.conflict, retryable: false },
 
-  WalletChallengeNotFound: { status: 400, code: "VALIDATION_ERROR", retryable: false },
-  WalletChallengeExpired: { status: 400, code: "VALIDATION_ERROR", retryable: false },
-  WalletChallengeUsed: { status: 400, code: "VALIDATION_ERROR", retryable: false },
-  WalletChallengeAddressMismatch: { status: 400, code: "VALIDATION_ERROR", retryable: false },
+  WalletChallengeNotFound: { status: 400, code: API_ERROR_CODES.validation, retryable: false },
+  WalletChallengeExpired: { status: 400, code: API_ERROR_CODES.validation, retryable: false },
+  WalletChallengeUsed: { status: 400, code: API_ERROR_CODES.validation, retryable: false },
+  WalletChallengeAddressMismatch: {
+    status: 400,
+    code: API_ERROR_CODES.validation,
+    retryable: false,
+  },
 
-  UserSuspended: { status: 403, code: "FORBIDDEN", retryable: false },
+  UserSuspended: { status: 403, code: API_ERROR_CODES.forbidden, retryable: false },
 
-  TokenExpired: { status: 401, code: "UNAUTHORIZED", retryable: false },
-  TokenInvalid: { status: 401, code: "UNAUTHORIZED", retryable: false },
-  TokenRevoked: { status: 401, code: "UNAUTHORIZED", retryable: false },
-  OAuthStateMismatch: { status: 401, code: "UNAUTHORIZED", retryable: false },
-  OAuthStateExpired: { status: 401, code: "UNAUTHORIZED", retryable: false },
-  OAuthCallbackFailed: { status: 401, code: "UNAUTHORIZED", retryable: false },
+  TokenExpired: { status: 401, code: API_ERROR_CODES.unauthorized, retryable: false },
+  TokenInvalid: { status: 401, code: API_ERROR_CODES.unauthorized, retryable: false },
+  TokenRevoked: { status: 401, code: API_ERROR_CODES.unauthorized, retryable: false },
+  OAuthStateMismatch: { status: 401, code: API_ERROR_CODES.unauthorized, retryable: false },
+  OAuthStateExpired: { status: 401, code: API_ERROR_CODES.unauthorized, retryable: false },
+  OAuthCallbackFailed: { status: 401, code: API_ERROR_CODES.unauthorized, retryable: false },
 
-  InternalError: { status: 502, code: "BAD_GATEWAY", retryable: true },
-  HyperliquidInternalError: { status: 502, code: "BAD_GATEWAY", retryable: true },
-  ServiceUnavailableError: { status: 503, code: "SERVICE_UNAVAILABLE", retryable: true },
+  InternalError: { status: 502, code: API_ERROR_CODES.badGateway, retryable: true },
+  HyperliquidInternalError: { status: 502, code: API_ERROR_CODES.badGateway, retryable: true },
+  ServiceUnavailableError: {
+    status: 503,
+    code: API_ERROR_CODES.serviceUnavailable,
+    retryable: true,
+  },
 
-  CalendarServiceError: { status: 500, code: "INTERNAL_ERROR", retryable: false },
-  WhaleServiceError: { status: 500, code: "INTERNAL_ERROR", retryable: false },
-  OrderIntentRepoError: { status: 500, code: "INTERNAL_ERROR", retryable: false },
+  CalendarServiceError: { status: 500, code: API_ERROR_CODES.internal, retryable: false },
+  WhaleServiceError: { status: 500, code: API_ERROR_CODES.internal, retryable: false },
+  OrderIntentRepoError: { status: 500, code: API_ERROR_CODES.internal, retryable: false },
 };
 
 const fromTag = (tag: string, message: string): HttpError => {
@@ -93,14 +106,19 @@ const fromTag = (tag: string, message: string): HttpError => {
   };
 };
 
+// An untrusted code reaches the wire only when the client knows how to act on
+// it; anything else is dropped instead of leaking an arbitrary upstream string.
+const asApiErrorCode = (code: unknown): ApiErrorCode | undefined =>
+  isApiErrorCode(code) ? code : undefined;
+
 // A raw SDK 429 is upstream overload, never a client-side 429. Surface 503 so
 // callers back off instead of treating the response as their own rate limit.
-const fromRawStatus = (status: number, message: string, code?: string): HttpError =>
+const fromRawStatus = (status: number, message: string, code?: ApiErrorCode): HttpError =>
   status === 429
     ? {
         status: 503,
         message,
-        code: "SERVICE_UNAVAILABLE",
+        code: API_ERROR_CODES.serviceUnavailable,
         retryable: true,
         retryAfterSeconds: SERVICE_UNAVAILABLE_RETRY_AFTER_SECONDS,
       }
@@ -147,9 +165,9 @@ const mapRemainingError = (error: unknown): HttpError =>
 
     // Plain objects with a message field
     Match.when(
-      (e: unknown): e is { message: string; status?: number; code?: string } =>
+      (e: unknown): e is { message: string; status?: number; code?: unknown } =>
         typeof e === "object" && e !== null && "message" in e,
-      (e) => fromRawStatus(e.status ?? 500, e.message, e.code ?? undefined),
+      (e) => fromRawStatus(e.status ?? 500, e.message, asApiErrorCode(e.code)),
     ),
 
     // Fallback for primitives, null, etc.

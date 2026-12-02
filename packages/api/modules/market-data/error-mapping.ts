@@ -1,5 +1,5 @@
 import { Match } from "effect";
-import { MarketProviderError } from "./index";
+import type { MarketProviderError } from "./market-provider.error";
 import {
   NotFoundError,
   ValidationError,

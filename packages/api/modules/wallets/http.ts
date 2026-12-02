@@ -7,6 +7,7 @@ import {
   type AgentRegistration,
 } from "@0xsignal/auth";
 import { asHttpError, type HttpError } from "../../platform/http/error-response";
+import type { RouteHandler } from "../../platform/http/route-handler";
 import { requireUserId } from "../../platform/http/require-user";
 import {
   LinkWalletSchema,
@@ -17,14 +18,6 @@ import {
 type AccountRepoService = typeof ExchangeAccountRepo.Service;
 type AgentRegistrationRepoService = Context.Service.Shape<typeof AgentRegistrationRepo>;
 type ChallengeRepoService = Context.Service.Shape<typeof WalletChallengeRepo>;
-
-// userId is optional only because the route table supplies the session user.
-type WalletRouteHandler = (
-  request: Request,
-  url: URL,
-  deps: WalletRouteDeps,
-  userId?: string,
-) => Effect.Effect<Response, HttpError>;
 
 export type WalletRouteDeps = {
   readonly accountRepo: AccountRepoService;
@@ -115,9 +108,8 @@ export const buildWalletRoutes = ({
 }: BuildWalletRoutesParams): Array<{
   method: string;
   path: string;
-  handler: WalletRouteHandler;
+  handler: RouteHandler<WalletRouteDeps, [userId?: string]>;
 }> => [
-  // POST /api/wallets/challenge
   {
     method: "POST",
     path: "/api/wallets/challenge",
@@ -158,7 +150,6 @@ export const buildWalletRoutes = ({
       }),
   },
 
-  // POST /api/wallets
   {
     method: "POST",
     path: "/api/wallets",
@@ -232,7 +223,6 @@ export const buildWalletRoutes = ({
       }),
   },
 
-  // GET /api/wallets
   {
     method: "GET",
     path: "/api/wallets",
@@ -252,7 +242,6 @@ export const buildWalletRoutes = ({
       }),
   },
 
-  // GET /api/wallets/agent-registrations
   {
     method: "GET",
     path: "/api/wallets/agent-registrations",

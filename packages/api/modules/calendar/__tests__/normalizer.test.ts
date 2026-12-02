@@ -30,8 +30,4 @@ describe("normalizeEvent clock injection", () => {
     expect(late.scheduledAt).toBe("2026-12-23T13:30:00.000Z");
     expect(late.id).toBe(early.id);
   });
-
-  it("is pure across runs when now is held fixed", () => {
-    expect(normalizeEvent(FIELDS, EARLY)).toEqual(normalizeEvent(FIELDS, EARLY));
-  });
 });

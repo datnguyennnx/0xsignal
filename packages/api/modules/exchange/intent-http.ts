@@ -1,18 +1,12 @@
 import { Effect, Schema, type Context } from "effect";
 import type { OrderIntentRequest, OrderIntentResultRequest } from "@0xsignal/shared";
 import { asHttpError, type HttpError } from "../../platform/http/error-response";
+import type { RouteHandler } from "../../platform/http/route-handler";
 import { requireUserId } from "../../platform/http/require-user";
 import { DecimalAmountSchema, NonNegativeDecimalSchema } from "./decimal-schema";
 import type { OrderIntentService } from "./intent-service";
 
 type OrderIntentHttpService = Context.Service.Shape<typeof OrderIntentService>;
-
-type RouteHandler = (
-  request: Request,
-  url: URL,
-  intents: OrderIntentHttpService,
-  userId?: string,
-) => Effect.Effect<Response, HttpError>;
 
 const TimeInForceSchema = Schema.Literals(["GTC", "IOC", "FOK", "Alo", "FrontendMarket"]);
 
@@ -78,7 +72,11 @@ export const buildIntentRoutes = ({
 }: {
   readonly json: (body: unknown, status?: number, headers?: Record<string, string>) => Response;
   readonly mapServiceError: (error: unknown) => HttpError;
-}): Array<{ method: string; path: string; handler: RouteHandler }> => [
+}): Array<{
+  method: string;
+  path: string;
+  handler: RouteHandler<OrderIntentHttpService, [userId?: string]>;
+}> => [
   {
     method: "POST",
     path: "/api/exchange/intent",

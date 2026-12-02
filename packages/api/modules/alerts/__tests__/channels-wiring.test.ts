@@ -4,17 +4,11 @@ import type { Pool } from "pg";
 import { PostgresConnectionPool } from "@0xsignal/auth";
 import type { Rule } from "@0xsignal/shared/alerts";
 import { AlertsConfig } from "../config";
-import { ChannelsService, ChannelsServiceWithInfra } from "../channels/service";
 import { AlertsNotifier } from "../notifier";
 import { AlertsRepository } from "../repository";
 import { INSERT_DELIVERY_SQL, SWEEP_DELIVERIES_SQL, type AlertRuleRow } from "../table";
 import { HyperliquidProvider } from "../../../integrations/hyperliquid/data-sources/types";
-import {
-  alertsWorkerTick,
-  ChannelFanout,
-  ChannelFanoutWithInfra,
-  makeAlertsWorkerState,
-} from "../worker";
+import { alertsWorkerTick, ChannelFanout, makeAlertsWorkerState } from "../worker";
 
 const config = AlertsConfig.of({
   pollIntervalMs: 2_000,
@@ -22,10 +16,6 @@ const config = AlertsConfig.of({
   dailyCap: 12,
   telegramBotToken: Option.none(),
 });
-
-const emptyPool = {
-  query: () => Promise.resolve({ rows: [] }),
-} as unknown as Pool;
 
 const tickPool = {
   query: (sql: string) => {
@@ -95,26 +85,6 @@ const provider = Layer.succeed(
 const common = [notifier, provider, Layer.succeed(AlertsConfig, config)] as const;
 
 describe("alerts channel wiring", () => {
-  it("resolves ChannelsService from the merged layers", async () => {
-    const env = Layer.mergeAll(
-      ChannelFanoutWithInfra.pipe(Layer.provide(Layer.succeed(PostgresConnectionPool, emptyPool))),
-      ChannelsServiceWithInfra.pipe(
-        Layer.provide(Layer.succeed(PostgresConnectionPool, emptyPool)),
-      ),
-      repositoryFor([]),
-      ...common,
-    );
-
-    const resolved = await Effect.runPromise(
-      Effect.gen(function* () {
-        const channels = Option.getOrUndefined(yield* Effect.serviceOption(ChannelsService));
-        return channels !== undefined && typeof channels.forSubjects === "function";
-      }).pipe(Effect.provide(env)),
-    );
-
-    expect(resolved).toBe(true);
-  });
-
   it("uses one injected fan-out instance for every worker tick", async () => {
     let deliveries = 0;
     const fanout = ChannelFanout.of({

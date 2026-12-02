@@ -1,5 +1,5 @@
 /// <reference lib="es2023.array" />
-import { Clock, Duration, Effect, Ref, Stream } from "effect";
+import { Clock, Context, Data, Duration, Effect, Ref, Stream } from "effect";
 import {
   WHALE_POSITIONS_LIMIT_MAX,
   type WhalePosition,
@@ -8,7 +8,26 @@ import {
 import { WhaleRepo, type WhalePositionKey } from "./repo";
 import { WhaleConfig } from "./config";
 import { WhaleSources, type WhaleSourceProvider } from "./sources";
-import { WhaleService, WhaleServiceError } from "./index";
+
+export class WhaleServiceError extends Data.TaggedError("WhaleServiceError")<{
+  readonly message: string;
+  readonly cause?: unknown;
+}> {}
+
+interface WhaleServicePort {
+  readonly discoverAndRefreshPositions: () => Effect.Effect<void, WhaleServiceError>;
+  readonly queryPositions: (q: WhalePositionsQuery) => Effect.Effect<
+    {
+      readonly positions: readonly WhalePosition[];
+      readonly nextCursor?: string | null;
+    },
+    WhaleServiceError
+  >;
+}
+
+export class WhaleService extends Context.Service<WhaleService, WhaleServicePort>()(
+  "WhaleService",
+) {}
 
 // A discovery tick samples the trade stream for at most this long, so the pass
 // stays finite even though the underlying stream never ends.

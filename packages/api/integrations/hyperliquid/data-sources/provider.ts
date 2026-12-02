@@ -52,14 +52,14 @@ const AGGREGATED_SNAPSHOT_DEDUP_KEY = "aggregated:snapshot";
  * WS `allMids` stream, so this only has to collapse a widget burst on mount.
  * A read that must not observe a pre-mutation book passes `{ fresh: true }`.
  */
-export const TICKER_SNAPSHOT_TTL_MS = 5_000;
+const TICKER_SNAPSHOT_TTL_MS = 5_000;
 
 /**
  * Keyed by upstream request set (all dexes, or one dex), so real cardinality is
  * the dex count plus one. The bound keeps arbitrary symbol prefixes from
  * growing the cache without limit.
  */
-export const TICKER_SNAPSHOT_CACHE_CAPACITY = 64;
+const TICKER_SNAPSHOT_CACHE_CAPACITY = 64;
 
 type TickerSnapshotReadOptions = {
   readonly fresh?: boolean | undefined;
@@ -111,7 +111,7 @@ const parseDepthToSigFigs = (depth: number | null | undefined): 2 | 3 | 4 | 5 | 
  * The frontend treats the annotation as 1-hour-stale, so a 1-hour TTL costs no
  * freshness. Keyed by the resolved coin, and Effect's Cache coalesces misses.
  */
-export const PERP_ANNOTATION_TTL_MS = 60 * 60 * 1_000;
+const PERP_ANNOTATION_TTL_MS = 60 * 60 * 1_000;
 const PERP_ANNOTATION_CACHE_CAPACITY = 512;
 
 /**
@@ -281,7 +281,6 @@ export const makeHyperliquidProvider = () =>
       lookup: () => fetchAggregatedMarkets(),
     });
 
-    // Periodic background refresh of aggregated markets + spot index
     const refreshPipeline = Effect.gen(function* () {
       const aggregatedMarkets = yield* fetchAggregatedMarkets();
 

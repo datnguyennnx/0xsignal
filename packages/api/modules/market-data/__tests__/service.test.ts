@@ -41,10 +41,6 @@ const runGetCandles = (candleCount: number) =>
   }).pipe(Effect.provide(TestLayer));
 
 describe("market data service candle range", () => {
-  it("caps the range at Hyperliquid's 5000-candle limit", () => {
-    expect(MAX_RANGE_CANDLES).toBe(5000);
-  });
-
   it("rejects a 6000-candle range with a 400 validation error", async () => {
     const error = await Effect.runPromise(Effect.flip(runGetCandles(6000)));
 

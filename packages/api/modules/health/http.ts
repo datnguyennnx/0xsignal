@@ -1,16 +1,11 @@
 import { Effect } from "effect";
-import { asHttpError, type HttpError } from "../../platform/http/error-response";
-import type { HealthService } from "./index";
+import { asHttpError } from "../../platform/http/error-response";
+import type { RouteHandler } from "../../platform/http/route-handler";
+import type { HealthService } from "./service";
 
 type HealthHttpService = {
   readonly check: (typeof HealthService.Service)["check"];
 };
-
-type RouteHandler = (
-  request: Request,
-  url: URL,
-  health: HealthHttpService,
-) => Effect.Effect<Response, HttpError>;
 
 type BuildHealthRoutesParams = {
   readonly json: (body: unknown, status?: number, headers?: Record<string, string>) => Response;
@@ -21,7 +16,7 @@ export const buildHealthRoutes = ({
 }: BuildHealthRoutesParams): Array<{
   method: string;
   path: string;
-  handler: RouteHandler;
+  handler: RouteHandler<HealthHttpService>;
 }> => [
   {
     method: "GET",
