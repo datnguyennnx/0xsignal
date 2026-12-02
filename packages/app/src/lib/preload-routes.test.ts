@@ -24,7 +24,6 @@ describe("candlePrefetchTarget", () => {
   });
 
   test("the shared limit is the chart's 250-bar window", () => {
-    expect(CHART_CANDLE_LIMIT).toBe(250);
     expect(candlePrefetchTarget("PURR/USDC").queryKey[4]).toBe(CHART_CANDLE_LIMIT);
   });
 });

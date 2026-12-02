@@ -14,8 +14,11 @@ export const ALL_INTERVALS = [
   { value: "1w", label: "1W" },
 ] as const;
 
+/** The widest pinned header interval is the page's opening interval. */
+export const DEFAULT_INTERVAL = "1h" as const;
+
 /** The pinned header intervals; the rest fall into the overflow menu. Derived from ALL_INTERVALS so the two cannot drift. */
-const DEFAULT_INTERVAL_VALUES: ReadonlySet<string> = new Set(["1m", "5m", "15m", "1h"]);
+const DEFAULT_INTERVAL_VALUES: ReadonlySet<string> = new Set(["1m", "5m", "15m", DEFAULT_INTERVAL]);
 
 export const DEFAULT_INTERVALS = ALL_INTERVALS.filter((interval) =>
   DEFAULT_INTERVAL_VALUES.has(interval.value),

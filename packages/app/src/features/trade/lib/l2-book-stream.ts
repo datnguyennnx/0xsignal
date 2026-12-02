@@ -1,3 +1,4 @@
+import { WS_MAINNET_URL } from "@0xsignal/sdk-hyperliquid";
 import {
   WsClient,
   mergeL2Book,
@@ -8,7 +9,6 @@ import {
 import { MAX_BOOK_DEPTH } from "@/core/utils/hyperliquid";
 import { readBookLeg, type BookLegFrame } from "./l2-book-merge";
 
-const HL_BOOK_WS_URL = "wss://api.hyperliquid.xyz/ws";
 const DEFAULT_SETTLE_MS = 120;
 
 interface BookParams {
@@ -164,7 +164,7 @@ const sameBook = (next: MergedBook, previous: MergedBook, depth: number): boolea
 };
 
 export function createBookStream(options: BookStreamOptions = {}): BookStream {
-  const url = options.url ?? HL_BOOK_WS_URL;
+  const url = options.url ?? WS_MAINNET_URL;
   const depth = options.depth ?? MAX_BOOK_DEPTH;
   const now = options.now ?? Date.now;
   const settleMs = options.settleMs ?? DEFAULT_SETTLE_MS;

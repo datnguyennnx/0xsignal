@@ -1,11 +1,8 @@
-import { WsClient } from "@0xsignal/sdk-hyperliquid";
+import { WS_MAINNET_URL, WsClient } from "@0xsignal/sdk-hyperliquid";
 import type { WsActiveAssetCtx, WsTrade } from "@0xsignal/sdk-hyperliquid/subscription";
 import type { DirectMarketSink } from "./hl-market-stream";
 import type { DirectHandle } from "./direct-stream-failure";
 import { createBookStream } from "./l2-book-stream";
-
-// Browser-direct market data; the backend hub is the fallback.
-const HL_MARKET_WS_URL = "wss://api.hyperliquid.xyz/ws";
 
 type SdkHandle = ReturnType<WsClient["subscribe"]>;
 
@@ -19,10 +16,11 @@ const toHandle = (handle: SdkHandle): DirectHandle => ({
   unsubscribe: () => handle.unsubscribeAsync(),
 });
 
+// Browser-direct market data; the backend hub is the fallback.
 let marketClient: WsClient | null = null;
 
 const sharedMarketClient = (): WsClient =>
-  (marketClient ??= new WsClient({ url: HL_MARKET_WS_URL, shouldReconnect: true }));
+  (marketClient ??= new WsClient({ url: WS_MAINNET_URL, shouldReconnect: true }));
 
 export function subscribeAssetCtx(
   coin: string,
@@ -64,7 +62,7 @@ type HyperliquidSink = DirectMarketSink & {
 
 export function createHyperliquidSink(): HyperliquidSink {
   const client = sharedMarketClient();
-  const books = createBookStream({ url: HL_MARKET_WS_URL });
+  const books = createBookStream({ url: WS_MAINNET_URL });
 
   return {
     allMids: (listener, onError) =>

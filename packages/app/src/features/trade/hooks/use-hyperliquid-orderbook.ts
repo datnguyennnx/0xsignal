@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { InfoClient, Transport } from "@0xsignal/sdk-hyperliquid";
+import {
+  HTTP_MAINNET_URL,
+  InfoClient,
+  REQUEST_TIMEOUT_MS,
+  Transport,
+} from "@0xsignal/sdk-hyperliquid";
 import { bookWriteMeta, useHyperliquidWs } from "./use-hyperliquid-ws";
 import { normalizeSymbol } from "../lib/symbol";
 import { useMarketDataStore, useOrderbookData } from "@/stores/use-market-data-store";
@@ -44,13 +49,11 @@ interface UseHyperliquidOrderbookOptions {
   controlledNSigFigs?: number | null;
 }
 
-const HL_INFO_URL = "https://api.hyperliquid.xyz";
-
 let orderbookClient: InfoClient | null = null;
 
 const getOrderbookClient = (): InfoClient => {
   orderbookClient ??= new InfoClient(
-    new Transport({ baseUrl: HL_INFO_URL, timeoutMs: 10_000, retries: 0 }),
+    new Transport({ baseUrl: HTTP_MAINNET_URL, timeoutMs: REQUEST_TIMEOUT_MS, retries: 0 }),
   );
   return orderbookClient;
 };

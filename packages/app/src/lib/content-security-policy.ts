@@ -1,9 +1,21 @@
+import { HTTP_MAINNET_URL, WS_MAINNET_URL } from "@0xsignal/sdk-hyperliquid/endpoints";
+
+/** CSP connect-src entries are origins; the websocket endpoint constant carries a `/ws` path. */
+function connectOrigin(url: string): string {
+  return new URL(url).origin;
+}
+
+/** Relay hosts reuse the sdk websocket scheme so the scheme has one source. */
+const WS_SCHEME = new URL(WS_MAINNET_URL).protocol;
+
+const wsOrigin = (host: string): string => `${WS_SCHEME}//${host}`;
+
 const STATIC_CONNECT_SOURCES = [
-  "https://api.hyperliquid.xyz",
-  "wss://api.hyperliquid.xyz",
+  connectOrigin(HTTP_MAINNET_URL),
+  connectOrigin(WS_MAINNET_URL),
   "https://rpc.walletconnect.com",
-  "wss://relay.walletconnect.com",
-  "wss://relay.walletconnect.org",
+  wsOrigin("relay.walletconnect.com"),
+  wsOrigin("relay.walletconnect.org"),
   "https://*.llamarpc.com",
   "https://arb1.arbitrum.io",
 ];

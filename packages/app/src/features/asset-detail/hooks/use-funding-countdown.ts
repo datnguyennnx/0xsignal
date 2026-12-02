@@ -1,6 +1,11 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { InfoClient, Transport } from "@0xsignal/sdk-hyperliquid";
+import {
+  HTTP_MAINNET_URL,
+  InfoClient,
+  REQUEST_TIMEOUT_MS,
+  Transport,
+} from "@0xsignal/sdk-hyperliquid";
 import type { PredictedFundingsInfoResponse } from "@0xsignal/sdk-hyperliquid/info";
 import { queryKeys } from "@/lib/query-keys";
 import { toCountdown } from "../utils/format";
@@ -8,8 +13,6 @@ import { toCountdown } from "../utils/format";
 const COUNTDOWN_TICK_MS = 1_000;
 const FUNDING_HOUR_MS = 3_600_000;
 const PREDICTED_FUNDINGS_REFRESH_MS = 60_000;
-const INFO_URL = "https://api.hyperliquid.xyz";
-const INFO_TIMEOUT_MS = 10_000;
 
 const formatCountdown = toCountdown;
 
@@ -42,7 +45,7 @@ let infoClient: InfoClient | null = null;
 
 const getInfoClient = (): InfoClient =>
   (infoClient ??= new InfoClient(
-    new Transport({ baseUrl: INFO_URL, timeoutMs: INFO_TIMEOUT_MS, retries: 0 }),
+    new Transport({ baseUrl: HTTP_MAINNET_URL, timeoutMs: REQUEST_TIMEOUT_MS, retries: 0 }),
   ));
 
 const nextFundingQueryKey = (coin: string) => queryKeys.asset.nextFunding(coin);

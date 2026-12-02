@@ -1,7 +1,9 @@
 import {
+  HTTP_MAINNET_URL,
   HttpError,
   HyperliquidError,
   InfoClient,
+  REQUEST_TIMEOUT_MS,
   Transport,
   TransportError,
   ValidationError,
@@ -40,16 +42,13 @@ import { backendReads, readWithFallback } from "./hl-fallback";
  * backend route as a fallback for transport failures only.
  */
 
-const HL_INFO_URL = "https://api.hyperliquid.xyz";
-const REQUEST_TIMEOUT_MS = 10_000;
-
 let infoClient: InfoClient | null = null;
 
 /** One client for the tab's lifetime: the SDK transport owns no per-call state. */
 function getInfoClient(): InfoClient {
   infoClient ??= new InfoClient(
     new Transport({
-      baseUrl: HL_INFO_URL,
+      baseUrl: HTTP_MAINNET_URL,
       timeoutMs: REQUEST_TIMEOUT_MS,
       retries: 0,
       fetchImpl: applicationErrorFetch,

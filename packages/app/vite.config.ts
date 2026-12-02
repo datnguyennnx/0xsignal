@@ -5,6 +5,7 @@ import react from "@vitejs/plugin-react";
 import { defineConfig, loadEnv, type Plugin } from "vite";
 import { visualizer } from "rollup-plugin-visualizer";
 import { buildContentSecurityPolicy } from "./src/lib/content-security-policy.ts";
+import { PRELOAD_PREFIXES } from "./src/lib/route-manifest.ts";
 
 function contentSecurityPolicy(policy: string): Plugin {
   return {
@@ -57,17 +58,6 @@ function preconnectHints(rawApiUrl: string | undefined): Plugin {
  * `asset-detail`, and the longest matching prefix wins (`/whales/:address` beats
  * `/whales`). A path that matches nothing gets no preload at all.
  */
-const ROUTE_PAGE_PREFIXES = {
-  "/trade/": "asset-detail",
-  "/auth/callback": "auth-callback",
-  "/portfolio": "portfolio",
-  "/whales/": "whale-detail",
-  "/whales": "whales",
-  "/calendar": "calendar",
-  "/settings": "settings",
-  "/login": "login",
-} as const;
-
 const PAGE_MODULE = /\/src\/pages\/([^/]+)\.tsx$/;
 
 /**
@@ -126,9 +116,9 @@ function routePreload(): Plugin {
         }
       }
 
-      const entries = Object.entries(ROUTE_PAGE_PREFIXES)
-        .map(([prefix, stem]) => [prefix, pageChunks.get(stem)] as const)
-        .filter((entry): entry is readonly [string, string] => entry[1] !== undefined);
+      const entries = PRELOAD_PREFIXES.map(
+        ({ prefix, page }) => [prefix, pageChunks.get(page)] as const,
+      ).filter((entry): entry is readonly [string, string] => entry[1] !== undefined);
       if (entries.length === 0) return;
 
       const html = Object.values(bundle).find(

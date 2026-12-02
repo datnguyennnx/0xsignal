@@ -1,7 +1,8 @@
+import { HTTP_MAINNET_URL } from "@0xsignal/sdk-hyperliquid";
 import type { AggregatedMarket, WhalePosition } from "@0xsignal/shared";
 
 /** The public Hyperliquid REST endpoint the browser reads directly. */
-export const HL_INFO_URL = "https://api.hyperliquid.xyz";
+export const HL_INFO_URL = HTTP_MAINNET_URL;
 
 export interface CapturedRequest {
   readonly url: string;

@@ -1,4 +1,5 @@
-import { WsClient, cast } from "@0xsignal/sdk-hyperliquid";
+import { WS_MAINNET_URL, WsClient, cast } from "@0xsignal/sdk-hyperliquid";
+import type { WsStatus } from "@0xsignal/sdk-hyperliquid/subscription";
 import type { ClearinghouseState, OpenOrder, UserFill } from "@0xsignal/shared";
 import type {
   SpotStateStreamEvent,
@@ -6,8 +7,6 @@ import type {
   UserStreamConnectionState,
   UserStreamUpstream,
 } from "./user-stream-types";
-
-const USER_STREAM_WS_URL = "wss://api.hyperliquid.xyz/ws";
 
 /**
  * A client that received nothing for this long is presumed half-open: after OS
@@ -40,7 +39,6 @@ type WireSpotBalance = {
 };
 
 type ClearinghouseEvent = { readonly clearinghouseState: ClearinghouseState };
-type WsStatus = "connecting" | "open" | "closed" | "reconnecting";
 
 const toSpotBalances = (
   balances: readonly WireSpotBalance[],
@@ -66,7 +64,7 @@ export function createHyperliquidUpstream(
   options: CreateHyperliquidUpstreamOptions = {},
 ): UserStreamUpstream {
   const client =
-    options.createClient?.() ?? new WsClient({ url: USER_STREAM_WS_URL, shouldReconnect: true });
+    options.createClient?.() ?? new WsClient({ url: WS_MAINNET_URL, shouldReconnect: true });
 
   let state: UserStreamConnectionState = "connecting";
   let disposed = false;
