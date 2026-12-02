@@ -6,7 +6,6 @@
  * so the validator cannot drift from it.
  */
 
-// Auth Me Response
 // Response shape for the GET /api/auth/me endpoint.
 
 export interface AuthMeResponse {

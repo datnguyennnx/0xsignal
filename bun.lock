@@ -110,10 +110,8 @@
     "packages/shared": {
       "name": "@0xsignal/shared",
       "version": "0.0.0",
-      "dependencies": {
-        "@0xsignal/sdk-hyperliquid": "workspace:*",
-      },
       "devDependencies": {
+        "@0xsignal/sdk-hyperliquid": "workspace:*",
         "@types/node": "^26.2.0",
         "bun-types": "^1.3.3",
         "typescript": "^7.0.2",

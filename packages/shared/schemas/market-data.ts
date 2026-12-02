@@ -6,8 +6,6 @@
 import type { DecimalString } from "@0xsignal/sdk-hyperliquid";
 import type { CandleInterval } from "@0xsignal/sdk-hyperliquid/info";
 
-// Candle
-
 /**
  * A single OHLCV candle. `t` is the candle's open time in epoch milliseconds;
  * the provider normalizer emits this one shape.
@@ -25,8 +23,6 @@ export interface Candle {
   readonly s: string;
 }
 
-// Market Ticker
-
 export interface MarketTicker {
   readonly symbol: string;
   readonly mid: DecimalString | null;
@@ -37,8 +33,6 @@ export interface MarketTicker {
   readonly openInterest: DecimalString | null;
   readonly funding: DecimalString | null;
 }
-
-// Order Book
 
 /** Single L2 orderbook level as it appears on the wire. */
 export interface OrderBookLevel {
@@ -55,16 +49,12 @@ export interface OrderBook {
   };
 }
 
-// Market Type (Perp / Spot)
-
 export type MarketTypeCategory = "perp" | "spot";
 
 export interface EvmContractDescriptor {
   readonly address: string;
   readonly evm_extra_wei_decimals: number;
 }
-
-// Aggregated Market
 
 export interface AggregatedMarket {
   readonly coin: string;
@@ -95,8 +85,6 @@ export interface AggregatedMarket {
   readonly evmContract?: string | undefined;
 }
 
-// Coverage
-
 export interface CoverageWindow {
   readonly start: Date;
   readonly end: Date;
@@ -110,19 +98,13 @@ export interface CoverageResult {
   readonly missingWindows: CoverageWindow[];
 }
 
-// Candle Response
-
 export interface CandleResponse {
   readonly candles: Candle[];
   readonly provenance: string;
   readonly coverage: CoverageResult;
 }
 
-// Recent Candle Response
-
 export type RecentCandleResponse = CandleResponse;
-
-// Health
 
 export interface HealthStatus {
   readonly status: "ok";

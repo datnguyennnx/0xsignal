@@ -9,7 +9,6 @@ import { REGIME_INDICATORS } from "./catalog/regime";
 import { ADVANCED_INDICATORS } from "./catalog/advanced";
 import { QUANT_INDICATORS } from "./catalog/quant";
 
-// Re-export types for convenience
 export type {
   IndicatorConfig,
   ActiveIndicator,

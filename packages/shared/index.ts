@@ -3,7 +3,7 @@
  *
  * This package is the shared contract surface between frontend and backend.
  * All types in `schemas/` are pure TypeScript mirrors of Effect Schema definitions
- * in the owning backend packages. See ARCHITECTURE.md for the full pattern.
+ * in the owning backend packages.
  */
 
 // Chart types
@@ -54,7 +54,8 @@ export {
 export { BAND_INDICATOR_IDS, HISTOGRAM_INDICATOR_IDS } from "./indicators/metadata";
 
 // API Boundary Schemas
-export type { ApiErrorBody } from "./schemas/errors";
+export type { ApiErrorBody, ApiErrorCode } from "./schemas/errors";
+export { API_ERROR_CODES, isApiErrorCode } from "./schemas/errors";
 export type {
   Candle,
   MarketTicker,

@@ -4,13 +4,9 @@
  * Replaces duplicated frontend manual types and backend ad-hoc body shapes.
  */
 
-// Order Side
-
 export type OrderSide = "buy" | "sell";
 
 export type TimeInForce = "GTC" | "IOC" | "FOK" | "Alo" | "FrontendMarket";
-
-// Order Type
 
 export type OrderType =
   | {
@@ -23,8 +19,6 @@ export type OrderType =
       readonly triggerPrice: string;
       readonly tpsl: "tp" | "sl";
     };
-
-// Place Order
 
 export interface PlaceOrderEntry {
   readonly symbol: string;
@@ -40,15 +34,11 @@ export interface PlaceOrderRequest {
   readonly grouping?: "na" | "normalTpsl" | "positionTpsl" | undefined;
 }
 
-// Update Leverage
-
 export interface UpdateLeverageRequest {
   readonly symbol: string;
   readonly isCross: boolean;
   readonly leverage: number;
 }
-
-// Cancel Orders
 
 export interface CancelEntry {
   readonly symbol: string;

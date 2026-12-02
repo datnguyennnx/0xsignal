@@ -7,8 +7,6 @@
 
 import type { FrontendOpenOrdersInfoResponse } from "@0xsignal/sdk-hyperliquid/info";
 
-// Clearinghouse State
-
 export interface LeverageIsolated {
   readonly type: "isolated";
   readonly value: number;
@@ -62,8 +60,6 @@ export interface ClearinghouseState {
   readonly time: number;
 }
 
-// Spot Clearinghouse State
-
 export interface SpotBalance {
   readonly coin: string;
   readonly token?: number;
@@ -75,8 +71,6 @@ export interface SpotBalance {
 export interface SpotClearinghouseState {
   readonly balances: SpotBalance[];
 }
-
-// Open Orders
 
 export interface OpenOrder {
   readonly coin: string;
@@ -97,23 +91,17 @@ export interface OpenOrder {
   readonly tif?: string | null;
 }
 
-// Frontend Open Orders
-
 export type FrontendOpenOrder = FrontendOpenOrdersInfoResponse[number] & {
   readonly cloid: string | null;
   readonly children?: readonly FrontendOpenOrder[];
   readonly tif?: string | null;
 };
 
-// Historical Orders
-
 export interface HistoricalOrderEntry {
   readonly order: OpenOrder;
   readonly status: "filled" | "canceled";
   readonly statusTimestamp: number;
 }
-
-// User Fills
 
 export interface UserFill {
   readonly coin: string;
@@ -129,8 +117,6 @@ export interface UserFill {
   readonly time: number;
   readonly closedPnl?: string;
 }
-
-// Portfolio
 
 export interface PortfolioPeriod {
   readonly accountValueHistory: [number, string][];

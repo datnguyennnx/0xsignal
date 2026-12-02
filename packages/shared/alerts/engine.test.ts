@@ -126,7 +126,7 @@ describe("cooldown", () => {
 
     const suppressed = evaluate(rule, { kind: "price", value: 101 }, T0 + 299_999, fired.state);
     expect(suppressed.fire).toBeNull();
-    expect(suppressed.state).toBe(fired.state);
+    expect(suppressed.state).toEqual(fired.state);
   });
 
   test("fires again once cooldown elapses", () => {

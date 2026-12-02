@@ -42,7 +42,6 @@ describe("parseSymbol", () => {
   test("classifies @-prefixed outcome and spot asset ids as spot", () => {
     expect(parseSymbol("@203")).toEqual({ kind: "spot", coin: "@203" });
     expect(parseSymbol(" @12 ")).toEqual({ kind: "spot", coin: "@12" });
-    expect(parseSymbol("@203").kind).not.toBe("perp");
   });
 
   test("returns an empty perp for blank input", () => {
