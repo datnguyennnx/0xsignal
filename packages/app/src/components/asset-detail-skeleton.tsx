@@ -1,5 +1,4 @@
 import { Skeleton } from "@/components/ui/skeleton";
-import { ErrorState } from "@/components/error-state";
 import { cellWidth, GRID_GUTTER_FRACTION } from "@/features/asset-detail/utils/collision";
 
 /** Panel width as the percentage the live dashboard places it at (see ResizableWrapper). */
@@ -36,14 +35,6 @@ export function AssetDetailSkeleton() {
           <Skeleton className="min-h-0 rounded-panel" />
         </div>
       </div>
-    </div>
-  );
-}
-
-export function AssetDetailError({ title, onRetry }: { title: string; onRetry: () => void }) {
-  return (
-    <div className="container-fluid flex min-h-(--trading-region-height) items-center justify-center py-6 overscroll-none animate-in fade-in duration-(--dur-base) ease-premium">
-      <ErrorState title={title} retryAction={onRetry} />
     </div>
   );
 }

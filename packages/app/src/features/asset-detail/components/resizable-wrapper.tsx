@@ -300,7 +300,6 @@ export const ResizableWrapper = memo(function ResizableWrapper({
         <span className={`${EDGE_PILL} h-8 w-[3px]`} />
       </div>
 
-      {/* Resize handles — L-shaped corner brackets shown near corners */}
       {activeCorner !== null && isCornerAxis(activeCorner) && (
         <CornerHandles
           activeCorner={activeCorner}

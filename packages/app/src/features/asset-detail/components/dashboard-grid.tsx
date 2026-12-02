@@ -108,7 +108,6 @@ export function DashboardGrid({ children, className = "" }: DashboardGridProps) 
       className={`container-query relative w-full ${className}`}
       style={canvasStyle}
     >
-      {/* Panels */}
       {panels.map((panel) => {
         const item = layout.find((li) => li.i === panel.id);
         if (!item) return null;
@@ -140,7 +139,6 @@ export function DashboardGrid({ children, className = "" }: DashboardGridProps) 
         );
       })}
 
-      {/* Drop preview — grid-snapped dashed outline */}
       {previewState && draggedLayoutItem && (
         <div
           className={cn(

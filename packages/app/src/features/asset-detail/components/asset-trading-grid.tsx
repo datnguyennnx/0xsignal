@@ -224,12 +224,10 @@ export function AssetTradingGrid({
            Definite 1fr/1fr tracks — the split the pre-hydration skeleton reserves — so
            late data cannot resize the rows. */
         <div className="grid flex-1 min-h-0 grid-cols-[7fr_3fr] grid-rows-[minmax(0,1fr)_minmax(0,1fr)] gap-2">
-          {/* Row 1 */}
           <div className="min-w-0">{chartPanel}</div>
 
           <div className="flex min-w-0 flex-col">{orderbookPanel}</div>
 
-          {/* Row 2 */}
           {/* The cell is the region scroller; each child owns its own internals. */}
           <div className="flex min-h-0 min-w-0 flex-col overflow-y-auto panel-contain-layout">
             {positionsPanel}

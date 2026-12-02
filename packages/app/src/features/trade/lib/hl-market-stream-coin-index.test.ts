@@ -51,10 +51,23 @@ describe("perp fast path before the markets index arrives", () => {
     expect(await raceIndexWindow(resolveHlCoin("BTC"))).toBe("BTC");
   });
 
-  test("spot still waits for the index and does not resolve within the window", async () => {
-    setCoinIndexLoader(neverResolves);
+  test("spot waits for the index instead of resolving early", async () => {
+    const loader: { release: ((markets: AggregatedMarket[]) => void) | null } = { release: null };
+    setCoinIndexLoader(
+      () =>
+        new Promise<AggregatedMarket[]>((resolve) => {
+          loader.release = resolve;
+        }),
+    );
 
-    expect(await raceIndexWindow(resolveHlCoin("PURR/USDC"))).toBe("timeout");
+    const resolution = resolveHlCoin("PURR/USDC");
+    const pending = await Promise.race([resolution, Promise.resolve("pending")]);
+    expect(pending).toBe("pending");
+
+    if (loader.release === null) throw new Error("expected the index loader to be called");
+    loader.release([market("PURR/USDC", "@107")]);
+
+    expect(await resolution).toBe("@107");
   });
 });
 

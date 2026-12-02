@@ -1,18 +1,8 @@
 /// <reference types="bun-types" />
 import { afterEach, describe, expect, test } from "bun:test";
-import { isValidElement, type ReactElement, type ReactNode } from "react";
-import { cleanup, renderDom, renderMarkup } from "../../test/render";
+import { cleanup, fireEvent, renderDom, renderMarkup } from "../../test/render";
 
-import { ErrorState } from "./error-state";
 import { TableEmptyRow } from "./table-empty-row";
-
-type TableEmptyRowInnerProps = {
-  colSpan: number;
-  status?: "loading" | "ready" | "empty" | "error";
-  onRetry?: (() => void) | undefined;
-  emptyTitle?: string;
-  rows?: number;
-};
 
 type TableEmptyRowMountProps = {
   colSpan: number;
@@ -21,28 +11,6 @@ type TableEmptyRowMountProps = {
   emptyTitle: string;
   rows?: number;
 };
-
-function renderInner(props: TableEmptyRowInnerProps): ReactElement {
-  const inner = (TableEmptyRow as unknown as { type: (p: TableEmptyRowInnerProps) => ReactElement })
-    .type;
-  return inner(props);
-}
-
-function findElement(
-  node: ReactNode,
-  predicate: (element: ReactElement) => boolean,
-): ReactElement | null {
-  if (Array.isArray(node)) {
-    for (const child of node) {
-      const found = findElement(child, predicate);
-      if (found !== null) return found;
-    }
-    return null;
-  }
-  if (!isValidElement(node)) return null;
-  if (predicate(node)) return node;
-  return findElement((node.props as { children?: ReactNode }).children, predicate);
-}
 
 const FLOOR_CLASS = "min-h-(--empty-min-h)";
 
@@ -72,21 +40,17 @@ describe("TableEmptyRow states", () => {
 
   test("the error state forwards its retry callback to the shared ErrorState", () => {
     let calls = 0;
-    const tree = renderInner({
+    const view = mountEmptyRow({
       colSpan: 3,
       status: "error",
+      emptyTitle: "Orders",
       onRetry: () => {
         calls += 1;
       },
     });
 
-    const errorState = findElement(tree, (element) => element.type === ErrorState);
-    expect(errorState).not.toBeNull();
-    if (errorState === null) throw new Error("expected the error state to render");
+    fireEvent.click(view.getByRole("button", { name: "Retry" }));
 
-    const retry = (errorState.props as { retryAction?: () => void }).retryAction;
-    expect(retry).toBeDefined();
-    retry?.();
     expect(calls).toBe(1);
   });
 

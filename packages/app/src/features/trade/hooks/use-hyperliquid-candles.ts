@@ -208,7 +208,6 @@ export function useHyperliquidCandles({
       if (meta?.interval !== undefined && meta.interval !== hlInterval) return;
       if (meta?.coin !== undefined && meta.coin !== currentCoinRef.current) return;
 
-      // WS decoder returns ChartDataPoint[] shape
       if (isChartDataPointArray(rawData) && rawData.length > 0) {
         scheduleCandleAppend(candleKey, rawData);
       }
@@ -303,7 +302,6 @@ export function useHyperliquidCandles({
       try {
         const older = await fetchByRange(targetSymbol, hlInt, startTime, endTime);
 
-        // Guard: ensure symbol/interval hasn't changed mid-fetch
         if (targetSymbol !== symbolRef.current || targetInterval !== intervalRef.current) {
           return;
         }
@@ -331,7 +329,6 @@ export function useHyperliquidCandles({
           return;
         }
 
-        // Merge into store
         appendCandles(candleKey, filtered);
       } catch (err) {
         console.error("Failed to load more:", err);

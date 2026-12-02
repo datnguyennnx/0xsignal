@@ -218,7 +218,6 @@ export const useChartEngine = ({
     isLoadingMoreRef.current = false;
     hoveredCandleRef.current = null;
 
-    // Trigger re-render after chart is ready
     setChartResult({ chart, candlestickSeries, volumeSeries });
 
     // Infinite scroll handler

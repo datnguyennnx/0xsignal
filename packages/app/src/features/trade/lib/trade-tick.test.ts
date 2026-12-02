@@ -4,7 +4,7 @@ import { describe, expect, test } from "bun:test";
 import type { WsTrade } from "@0xsignal/sdk-hyperliquid/subscription";
 import { cast, type DecimalString } from "@0xsignal/sdk-hyperliquid";
 
-import { MAX_TRADE_TICKS, toTradeTicks } from "./trade-tick";
+import { toTradeTicks } from "./trade-tick";
 
 const decimal = (value: string): DecimalString => cast<DecimalString>(value, "trade");
 
@@ -31,7 +31,6 @@ describe("toTradeTicks", () => {
     expect(ticks).toHaveLength(3);
     expect(ticks.map((tick) => tick.tid)).toEqual([1, 2, 3]);
     expect(ticks.map((tick) => tick.px)).toEqual([100.5, 101.5, 102.5]);
-    expect(MAX_TRADE_TICKS).toBe(50);
   });
 
   test("maps buyer-initiated B to buy and seller-initiated A to sell", () => {

@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 import { asDecimal } from "@0xsignal/sdk-hyperliquid/core";
 import type { WsActiveAssetCtx } from "@0xsignal/sdk-hyperliquid/subscription";
 import { createAssetCtxStream, type AssetCtxStream } from "./asset-ctx-stream";
-import { subscribeAssetCtx } from "./hyperliquid-sink";
 
 type Ctx = WsActiveAssetCtx["ctx"];
 
@@ -55,10 +54,6 @@ const coinsOf = (recorder: Recorder): string[] =>
 const inert = (): void => {};
 
 describe("asset ctx stream", () => {
-  test("the sink exports the shared-client subscribe seam", () => {
-    expect(typeof subscribeAssetCtx).toBe("function");
-  });
-
   test("subscribes every coin in the initial visible set", () => {
     const recorder = createRecorder();
     const stream: AssetCtxStream = createAssetCtxStream({

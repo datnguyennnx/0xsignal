@@ -15,10 +15,15 @@ const TAB_PING_INTERVAL_MS = 15_000;
 
 const ADDRESS = "0x0000000000000000000000000000000000000001";
 
-const flush = (): Promise<void> =>
-  new Promise((resolve) => {
-    setTimeout(resolve, 10);
+const flush = async (): Promise<void> => {
+  for (let turn = 0; turn < 5; turn += 1) {
+    await Promise.resolve();
+  }
+  // Drain the channel's queued microtasks before a zero-delay election fires.
+  await new Promise<void>((resolve) => {
+    setTimeout(resolve, 0);
   });
+};
 
 const state = (value: string): ClearinghouseState => ({
   marginSummary: {

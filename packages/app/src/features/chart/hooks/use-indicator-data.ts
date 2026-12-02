@@ -222,7 +222,6 @@ export const useIndicatorData = (activeIndicators: ActiveIndicator[], data: Char
   const committed = committedBySlot.get(slot);
 
   if (committed === undefined || committed.inputsKey !== inputsKey) {
-    // First series, indicator change, or dataset reshape: compute now.
     const entries = buildEntries(activeIndicators, data);
     committedBySlot.set(slot, { inputsKey, signature, entries });
     deferredJobs.delete(slot);

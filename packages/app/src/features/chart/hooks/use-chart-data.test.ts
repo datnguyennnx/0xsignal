@@ -27,7 +27,6 @@ describe("useChartData conversion shape", () => {
 
     const converted = toLastUtcPoint(last);
 
-    expect(converted).toBeDefined();
     expect(Number(converted?.time)).toBe(Number(last?.time));
     expect(converted?.close).toBe(last?.close);
   });
@@ -41,7 +40,6 @@ describe("useChartData conversion shape", () => {
   test("an invalid last timestamp yields no converted point", () => {
     const point = series(1)[0];
 
-    expect(point).toBeDefined();
     expect(toLastUtcPoint({ ...point, time: Number.NaN })).toBeUndefined();
   });
 

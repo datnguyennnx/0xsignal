@@ -1,72 +1,43 @@
 /// <reference types="bun-types" />
-import { describe, expect, test } from "bun:test";
-import { Children, isValidElement, type ReactElement, type ReactNode } from "react";
-import { renderMarkup } from "../../test/render";
+import { afterEach, describe, expect, test } from "bun:test";
+import { cleanup, fireEvent, renderDom, renderMarkup } from "../../test/render";
 
 import { ErrorState } from "./error-state";
-import { StateArt } from "./state-art";
-
-function hasChildren(props: unknown): props is { children?: ReactNode } {
-  return typeof props === "object" && props !== null;
-}
-
-function findElement(
-  node: ReactNode,
-  predicate: (element: ReactElement) => boolean,
-): ReactElement | null {
-  if (Array.isArray(node)) {
-    for (const child of Children.toArray(node)) {
-      const found = findElement(child, predicate);
-      if (found !== null) return found;
-    }
-    return null;
-  }
-  if (!isValidElement(node)) return null;
-  if (predicate(node)) return node;
-  return hasChildren(node.props) ? findElement(node.props.children, predicate) : null;
-}
-
-function sizeOf(element: ReactElement | null): unknown {
-  if (element === null) return undefined;
-  const props: unknown = element.props;
-  return typeof props === "object" && props !== null && "size" in props ? props.size : undefined;
-}
-
-type ErrorStateInnerProps = {
-  title?: string;
-  description?: string;
-  retryAction?: (() => void) | undefined;
-  retryLabel?: string;
-  size?: "sm" | "md" | "lg";
-  className?: string;
-};
-
-function isInnerComponent(
-  value: unknown,
-): value is { type: (props: ErrorStateInnerProps) => ReactElement } {
-  if (value === null || (typeof value !== "object" && typeof value !== "function")) return false;
-  return typeof Reflect.get(value, "type") === "function";
-}
-
-function renderInner(props: ErrorStateInnerProps): ReactElement {
-  if (!isInnerComponent(ErrorState)) throw new Error("ErrorState inner component is unavailable");
-  return ErrorState.type(props);
-}
 
 describe("ErrorState", () => {
-  test("renders the brand art at md by default", () => {
-    const tree = renderInner({});
+  afterEach(() => {
+    cleanup();
+  });
 
-    const art = findElement(tree, (element) => element.type === StateArt);
-    expect(art).not.toBeNull();
-    expect(sizeOf(art)).toBe("md");
+  test("renders the brand art at md by default", () => {
+    const view = renderDom(<ErrorState />);
+
+    expect(view.container.querySelector("img")?.getAttribute("class")).toContain(
+      "w-[clamp(7rem,18vmin,13rem)]",
+    );
   });
 
   test("accepts a smaller table size", () => {
-    const tree = renderInner({ size: "sm" });
+    const view = renderDom(<ErrorState size="sm" />);
 
-    const art = findElement(tree, (element) => element.type === StateArt);
-    expect(sizeOf(art)).toBe("sm");
+    expect(view.container.querySelector("img")?.getAttribute("class")).toContain(
+      "w-[clamp(3rem,6vmin,4.5rem)]",
+    );
+  });
+
+  test("calls the retry action when the retry button is clicked", () => {
+    let calls = 0;
+    const view = renderDom(
+      <ErrorState
+        retryAction={() => {
+          calls += 1;
+        }}
+      />,
+    );
+
+    fireEvent.click(view.getByRole("button", { name: "Retry" }));
+
+    expect(calls).toBe(1);
   });
 
   test("keeps the default copy and retry affordance", () => {

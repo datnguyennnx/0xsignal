@@ -26,12 +26,6 @@ const CASES: readonly BrandCase[] = [
 ];
 
 describe("brand icons", () => {
-  test("exports the four brand components", () => {
-    for (const { name } of CASES) {
-      expect(typeof BRAND_COMPONENTS[name]).toBe("function");
-    }
-  });
-
   for (const { name, viewBox, minPaths } of CASES) {
     test(`${name} renders a decorative, self-contained svg`, () => {
       const Icon = BRAND_COMPONENTS[name];

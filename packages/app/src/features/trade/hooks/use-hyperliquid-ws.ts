@@ -173,7 +173,6 @@ export function useHyperliquidWs({
   const isMountedRef = useRef(true);
   const generationRef = useRef(0);
 
-  // Stable refs for callbacks
   const onMessageRef = useRef(onMessage);
   const onConnectionChangeRef = useRef(onConnectionChange);
   const onErrorRef = useRef(onError);
@@ -184,7 +183,6 @@ export function useHyperliquidWs({
     onErrorRef.current = onError;
   });
 
-  // Mount/unmount lifecycle
   useEffect(() => {
     isMountedRef.current = true;
     return () => {
@@ -196,7 +194,6 @@ export function useHyperliquidWs({
     };
   }, []);
 
-  // Subscription effect
   useEffect(() => {
     let ignore = false;
     let activeSub: WsSubscription | null = null;
@@ -215,17 +212,14 @@ export function useHyperliquidWs({
     const { channel, symbol, nSigFigs } = subscription;
     if ((symbol === undefined || symbol === "") && channel !== "allMids") return () => {};
 
-    // Build a combined message handler that routes to store if no custom handler
     const handleMessage = (data: unknown, ch: string, meta?: MarketStreamMeta) => {
       if (ignore || !isMountedRef.current || generationRef.current !== generation) return;
 
       if (onMessageRef.current) {
-        // Custom handler — caller manages data flow
         onMessageRef.current(data, ch, meta);
         return;
       }
 
-      // Auto-route to store based on channel
       routeMarketMessageToStore(data, ch, meta, symbol, nSigFigs);
     };
 

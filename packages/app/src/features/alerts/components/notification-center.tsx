@@ -20,6 +20,7 @@ export function AlertBell() {
               variant="outline"
               size="icon"
               data-dense
+              nativeButton={false}
               className="relative"
               render={<Link to="/alerts" />}
             />

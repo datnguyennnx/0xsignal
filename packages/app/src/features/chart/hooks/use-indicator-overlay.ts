@@ -388,20 +388,17 @@ export const useIndicatorOverlay = ({
     // Quick check: skip when no visible indicators need updating
     let needsRender = activeIndicators.some((indicator) => {
       if (!indicator.visible) {
-        // Hidden but we have a series → needs cleanup
         return (
           lineSeriesRefs.current.has(indicator.instanceId) ||
           bandPrimitiveRefs.current.has(indicator.instanceId)
         );
       }
       const d = indicatorData.get(indicator.instanceId);
-      // Missing data or cache mismatch → needs recalculation
       return (
         d === undefined ||
         appliedCacheKeyRef.current.get(indicator.instanceId) !== applyKey(d.meta.cacheKey)
       );
     });
-    // Also check for indicators removed from the active list entirely
     if (!needsRender) {
       const currentIds = new Set(activeIndicators.map((i) => i.instanceId));
       for (const id of lineSeriesRefs.current.keys()) {

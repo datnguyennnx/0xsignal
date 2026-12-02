@@ -16,7 +16,6 @@ export const tokenize = (value: string): string[] => {
   // Split on "\\" or "\\ " (two backslashes followed by optional space) outside of blocks
   const parts = replaced.split(/\\\\ ?/);
 
-  // For each part, replace all placeholders with their corresponding blocks
   const result: string[] = [];
   for (const part of parts) {
     let filled = part;

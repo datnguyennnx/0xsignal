@@ -95,7 +95,6 @@ function computeProjectedPosition(
   );
   const proposedY = Math.max(0, dragState.startItemY + snappedDy);
 
-  // Check collision: overlap with any item EXCEPT the dragged one
   const collision = allItems.some(
     (other) =>
       other.i !== dragState.draggedItemId &&
@@ -151,7 +150,6 @@ export function useLiftAndFloat({
     const dx = e.clientX - ds.startClientX;
     const dy = e.clientY - ds.startClientY;
 
-    // Track latest delta for rAF-throttled phantom DOM update
     latestDeltaRef.current = { dx, dy };
 
     if (!rafIdRef.current) {
@@ -259,14 +257,12 @@ export function useLiftAndFloat({
       const container = containerRef.current;
       if (!item || !container) return;
 
-      // Calculate phantom position in viewport coords
       const containerRect = container.getBoundingClientRect();
       const cellStep = cellWidth() + GRID_GUTTER_FRACTION;
       const rowStep = readRowPitchPx(container) / containerRect.height;
       const phantomXFrac = item.x * cellStep;
       const phantomYFrac = item.y * rowStep;
 
-      // Get original item's DOM element to measure dimensions
       const originalElement = container.querySelector<HTMLElement>(`[data-panel-id="${id}"]`);
       if (originalElement) {
         const rect = originalElement.getBoundingClientRect();

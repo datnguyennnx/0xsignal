@@ -21,6 +21,7 @@ export function NotFoundPage() {
 
         <Button
           render={<Link to="/trade/BTC" />}
+          nativeButton={false}
           variant="outline"
           className="gap-inline self-center"
         >

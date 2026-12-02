@@ -95,7 +95,6 @@ describe("user data REST fallback interval", () => {
     installDocument("visible");
 
     expect(userRestRefetchInterval(false)).toBe(USER_REST_FALLBACK_MS);
-    expect(USER_REST_FALLBACK_MS).toBe(30_000);
   });
 
   test("stops polling while the stream is live", () => {

@@ -11,7 +11,6 @@ interface ChartOhlcOverlayProps {
 export const ChartOhlcOverlay = memo(({ data }: ChartOhlcOverlayProps) => {
   const { hoveredCandle } = useHoverState();
 
-  // Use hovered candle OR last data point as fallback
   const displayCandle = hoveredCandle ?? data.at(-1) ?? null;
 
   if (!displayCandle) return null;

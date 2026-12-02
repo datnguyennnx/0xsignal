@@ -8,7 +8,7 @@ import type { AssetCtxSnapshot } from "@/features/trade/lib/asset-ctx";
 import { MAX_TRADE_TICKS, type TradeTick } from "@/features/trade/lib/trade-tick";
 import { restoreDomGlobals } from "../../test/setup";
 
-import { cancelMidsFlush, useMarketDataStore, useTrades } from "./use-market-data-store";
+import { cancelMidsFlush, useMarketDataStore } from "./use-market-data-store";
 
 // Installed before any store write so the module-lifetime visibility watcher
 // binds to this document rather than whichever one a prior test left behind.
@@ -713,9 +713,5 @@ describe("pushTrades", () => {
 
   test("an unknown coin is undefined", () => {
     expect(tape("NOPE")).toBeUndefined();
-  });
-
-  test("exposes the per-coin tape selector", () => {
-    expect(typeof useTrades).toBe("function");
   });
 });

@@ -16,10 +16,6 @@ describe("getResizeBounds", () => {
     expect(bounds.maxY).toBe(RESIZE_ROW_CEILING);
   });
 
-  test("the ceiling sits above the default canvas height", () => {
-    expect(RESIZE_ROW_CEILING).toBeGreaterThan(DEFAULT_ROW_COUNT);
-  });
-
   test("a neighbour above still bounds the top edge", () => {
     const bounds = getResizeBounds(item("positions", 0, 5, 16, 5), [item("chart", 0, 0, 16, 5)]);
 

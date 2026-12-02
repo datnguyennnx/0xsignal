@@ -29,8 +29,8 @@ describe("prepareFillRows", () => {
     const rows = prepareFillRows([fill(), fill({ coin: "ETH", hash: "0xdef" })]);
 
     expect(rows.map((row) => row.coin)).toEqual(["BTC", "ETH"]);
-    expect(rows[0]?.value).toBe(formatCompactUsd(200));
-    expect(rows[0]?.fee).toBe(formatCompactUsd(0.5));
+    expect(rows[0]?.value).toBe("$200.00");
+    expect(rows[0]?.fee).toBe("$0.50");
     expect(rows[0]?.price).toBe("$100.00");
   });
 
