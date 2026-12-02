@@ -3,20 +3,14 @@ import { PostgresConnectionPool } from "../db/postgres";
 import type { AgentRegistration } from "../../domain/agent-registration";
 import { pgAgentRegistrationRepo } from "./agent-registration.repo.pg";
 
-// Port interface
-
 export interface AgentRegistrationRepoPort {
   readonly listByUserId: (userId: string) => Effect.Effect<readonly AgentRegistration[]>;
 }
-
-// Context Service
 
 export class AgentRegistrationRepo extends Context.Service<
   AgentRegistrationRepo,
   AgentRegistrationRepoPort
 >()("AgentRegistrationRepo") {}
-
-// Layer
 
 export const AgentRegistrationRepoLayer: Layer.Layer<
   AgentRegistrationRepo,

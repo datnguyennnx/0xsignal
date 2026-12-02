@@ -39,6 +39,10 @@ const isPresent = (value: string | null | undefined): value is string =>
 
 const ts = (v: Date | string): string => (v instanceof Date ? v.toISOString() : v);
 
+/** Keeps a driver rejection raw, so SQLSTATE classification reads the pg error and not a wrapper. */
+const attempt = <A>(run: () => PromiseLike<A>): Effect.Effect<A, unknown> =>
+  Effect.tryPromise({ try: run, catch: (error) => error });
+
 function mapRow(row: ExchangeAccountRow): ExchangeAccount {
   return {
     id: row.id,
@@ -63,51 +67,55 @@ function mapRow(row: ExchangeAccountRow): ExchangeAccount {
 export function pgExchangeAccountRepo(pg: NonNullable<import("pg").Pool>): ExchangeAccountRepoPort {
   return {
     create: (params) =>
-      Effect.tryPromise(async () => {
-        const exchangeResult = await pg.query<IdRow>("SELECT id FROM exchanges WHERE slug = $1", [
-          params.exchangeSlug,
-        ]);
-        if (exchangeResult.rows.length === 0) {
-          throw new AccountNotFound({
+      Effect.gen(function* () {
+        const exchangeResult = yield* attempt(() =>
+          pg.query<IdRow>("SELECT id FROM exchanges WHERE slug = $1", [params.exchangeSlug]),
+        );
+        const exchangeRow = exchangeResult.rows[0];
+        if (exchangeRow === undefined) {
+          return yield* new AccountNotFound({
             accountId: `exchange:${params.exchangeSlug}`,
           });
         }
-        const exchangeId = exchangeResult.rows[0].id;
 
-        if (isPresent(params.parentId)) {
-          const parentCheck = await pg.query<IdRow>(
-            "SELECT id FROM exchange_accounts WHERE id = $1",
-            [params.parentId],
+        const parentId = params.parentId;
+        if (isPresent(parentId)) {
+          const parentCheck = yield* attempt(() =>
+            pg.query<IdRow>("SELECT id FROM exchange_accounts WHERE id = $1", [parentId]),
           );
           if (parentCheck.rows.length === 0) {
-            throw new AccountNotFound({ accountId: params.parentId });
+            return yield* new AccountNotFound({ accountId: parentId });
           }
         }
 
-        const countResult = await pg.query<CountRow>(
-          "SELECT COUNT(*)::int AS cnt FROM exchange_accounts WHERE user_id = $1 AND exchange_id = $2",
-          [params.userId, exchangeId],
+        const countResult = yield* attempt(() =>
+          pg.query<CountRow>(
+            "SELECT COUNT(*)::int AS cnt FROM exchange_accounts WHERE user_id = $1 AND exchange_id = $2",
+            [params.userId, exchangeRow.id],
+          ),
         );
         const isFirst = countResult.rows[0].cnt === 0;
 
-        const insertResult = await pg.query<ExchangeAccountRow>(
-          `INSERT INTO exchange_accounts
-           (user_id, exchange_id, node_type, parent_id, wallet_address, chain, label, color, sort_order, is_primary, metadata)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb)
-           RETURNING *`,
-          [
-            params.userId,
-            exchangeId,
-            params.nodeType,
-            params.parentId ?? null,
-            params.walletAddress,
-            params.chain ?? null,
-            params.label ?? "",
-            params.color ?? null,
-            params.sortOrder ?? 0,
-            isFirst,
-            JSON.stringify(params.metadata ?? {}),
-          ],
+        const insertResult = yield* attempt(() =>
+          pg.query<ExchangeAccountRow>(
+            `INSERT INTO exchange_accounts
+             (user_id, exchange_id, node_type, parent_id, wallet_address, chain, label, color, sort_order, is_primary, metadata)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb)
+             RETURNING *`,
+            [
+              params.userId,
+              exchangeRow.id,
+              params.nodeType,
+              params.parentId ?? null,
+              params.walletAddress,
+              params.chain ?? null,
+              params.label ?? "",
+              params.color ?? null,
+              params.sortOrder ?? 0,
+              isFirst,
+              JSON.stringify(params.metadata ?? {}),
+            ],
+          ),
         );
 
         return mapRow(insertResult.rows[0]);
@@ -116,19 +124,15 @@ export function pgExchangeAccountRepo(pg: NonNullable<import("pg").Pool>): Excha
           (
             error: unknown,
           ): Effect.Effect<never, AccountNotFound | DuplicateLabel | WalletAddressClaimed> => {
-            if (isPgUniqueViolation(error)) {
-              if (pgUniqueConstraint(error) === "uq_exchange_accounts_wallet_address") {
-                return Effect.fail(
-                  new WalletAddressClaimed({ walletAddress: params.walletAddress }),
-                );
-              }
-              return Effect.fail(new DuplicateLabel({ label: params.label ?? "" }));
-            }
             if (error instanceof AccountNotFound) {
               return Effect.fail(error);
             }
-            if (error instanceof DuplicateLabel || error instanceof WalletAddressClaimed) {
-              return Effect.fail(error);
+            if (isPgUniqueViolation(error)) {
+              return Effect.fail(
+                pgUniqueConstraint(error) === "uq_exchange_accounts_wallet_address"
+                  ? new WalletAddressClaimed({ walletAddress: params.walletAddress })
+                  : new DuplicateLabel({ label: params.label ?? "" }),
+              );
             }
             return Effect.die(error);
           },
@@ -136,7 +140,7 @@ export function pgExchangeAccountRepo(pg: NonNullable<import("pg").Pool>): Excha
       ),
 
     verifyWallet: (params) =>
-      Effect.tryPromise(async () => {
+      attempt(async () => {
         const client = await pg.connect();
         try {
           await client.query("BEGIN");
@@ -244,18 +248,17 @@ export function pgExchangeAccountRepo(pg: NonNullable<import("pg").Pool>): Excha
       ),
 
     findById: (id, userId) =>
-      Effect.tryPromise(async () => {
-        const result = await pg.query<ExchangeAccountRow>(
+      attempt(() =>
+        pg.query<ExchangeAccountRow>(
           "SELECT * FROM exchange_accounts WHERE id = $1 AND user_id = $2",
           [id, userId],
-        );
-        if (result.rows.length === 0) {
-          throw new AccountNotFound({ accountId: id });
-        }
-        return mapRow(result.rows[0]);
-      }).pipe(
-        Effect.catch((error: unknown) =>
-          error instanceof AccountNotFound ? Effect.fail(error) : Effect.die(error),
+        ),
+      ).pipe(
+        Effect.orDie,
+        Effect.flatMap((result) =>
+          result.rows.length === 0
+            ? Effect.fail(new AccountNotFound({ accountId: id }))
+            : Effect.succeed(mapRow(result.rows[0])),
         ),
       ),
 
@@ -282,23 +285,20 @@ export function pgExchangeAccountRepo(pg: NonNullable<import("pg").Pool>): Excha
       }).pipe(Effect.orDie),
 
     findPrimary: (userId, exchangeSlug) =>
-      Effect.tryPromise(async () => {
-        const result = await pg.query<ExchangeAccountRow>(
+      attempt(() =>
+        pg.query<ExchangeAccountRow>(
           `SELECT ea.* FROM exchange_accounts ea
            JOIN exchanges e ON e.id = ea.exchange_id
            WHERE ea.user_id = $1 AND e.slug = $2 AND ea.is_primary = true
            LIMIT 1`,
           [userId, exchangeSlug],
-        );
-        if (result.rows.length === 0) {
-          throw new AccountNotFound({
-            accountId: `primary@${userId}/${exchangeSlug}`,
-          });
-        }
-        return mapRow(result.rows[0]);
-      }).pipe(
-        Effect.catch((error: unknown) =>
-          error instanceof AccountNotFound ? Effect.fail(error) : Effect.die(error),
+        ),
+      ).pipe(
+        Effect.orDie,
+        Effect.flatMap((result) =>
+          result.rows.length === 0
+            ? Effect.fail(new AccountNotFound({ accountId: `primary@${userId}/${exchangeSlug}` }))
+            : Effect.succeed(mapRow(result.rows[0])),
         ),
       ),
 
@@ -320,8 +320,8 @@ export function pgExchangeAccountRepo(pg: NonNullable<import("pg").Pool>): Excha
     resolveMasterWallet: (accountId) => resolveMasterWallet(pg, accountId),
 
     setPrimary: (accountId, userId) =>
-      Effect.tryPromise(async () => {
-        const result = await pg.query<IdRow>(
+      attempt(() =>
+        pg.query<IdRow>(
           `WITH target AS (
              SELECT id, exchange_id FROM exchange_accounts
              WHERE id = $1 AND user_id = $2
@@ -336,28 +336,24 @@ export function pgExchangeAccountRepo(pg: NonNullable<import("pg").Pool>): Excha
            WHERE id = $1 AND user_id = $2
            RETURNING id`,
           [accountId, userId],
-        );
-        if (result.rows.length === 0) {
-          throw new AccountNotFound({ accountId });
-        }
-      }).pipe(
-        Effect.catch((error: unknown) =>
-          error instanceof AccountNotFound ? Effect.fail(error) : Effect.die(error),
+        ),
+      ).pipe(
+        Effect.orDie,
+        Effect.flatMap((result) =>
+          result.rows.length === 0 ? Effect.fail(new AccountNotFound({ accountId })) : Effect.void,
         ),
       ),
 
     deactivate: (accountId, userId) =>
-      Effect.tryPromise(async () => {
-        const result = await pg.query<IdRow>(
+      attempt(() =>
+        pg.query<IdRow>(
           "UPDATE exchange_accounts SET is_active = false WHERE id = $1 AND user_id = $2 RETURNING id",
           [accountId, userId],
-        );
-        if (result.rows.length === 0) {
-          throw new AccountNotFound({ accountId });
-        }
-      }).pipe(
-        Effect.catch((error: unknown) =>
-          error instanceof AccountNotFound ? Effect.fail(error) : Effect.die(error),
+        ),
+      ).pipe(
+        Effect.orDie,
+        Effect.flatMap((result) =>
+          result.rows.length === 0 ? Effect.fail(new AccountNotFound({ accountId })) : Effect.void,
         ),
       ),
   };

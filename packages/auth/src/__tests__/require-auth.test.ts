@@ -154,17 +154,19 @@ describe("withAuth guard", () => {
     const TestLayer = Layer.succeed(AuthService, mockAuthService);
     const runtime = ManagedRuntime.make(TestLayer);
 
-    const handler = vi
-      .fn<(session: Session) => Effect.Effect<Response>>()
-      .mockImplementation(() => Effect.succeed(new Response("{}", { status: 200 })));
+    const handler = makeHandlerMock();
 
     const request = new Request("http://localhost/api/auth/me", {
       headers: { cookie: "access_token=cookie-token; other=value" },
     });
 
     const guard = withAuth(handler);
-    await runtime.runPromise(guard(request));
+    const result = await runtime.runPromise(guard(request));
 
+    expect(result.status).toBe(200);
+    const body: unknown = await result.json();
+    expect(body).toMatchObject({ userId: "user-1" });
     expect(mockAuthService.verifyToken).toHaveBeenCalledWith("cookie-token");
+    expect(handler).toHaveBeenCalledWith(mockSession);
   });
 });

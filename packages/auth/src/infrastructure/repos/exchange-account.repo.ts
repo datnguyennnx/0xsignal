@@ -10,8 +10,6 @@ export class ExchangeAccountRepo extends Context.Service<
   ExchangeAccountRepoPort
 >()("ExchangeAccountRepo") {}
 
-// Layer
-
 export const ExchangeAccountRepoLayer: Layer.Layer<
   ExchangeAccountRepo,
   never,
