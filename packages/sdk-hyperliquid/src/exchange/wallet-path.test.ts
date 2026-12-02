@@ -98,11 +98,13 @@ const STUB_SIGNATURE: TypedDataSignature = {
 
 const walletOf = (
   seen: (L1TypedData | WalletTypedData)[],
+  events: string[] = [],
   produce: () => TypedDataSignature = () => STUB_SIGNATURE,
 ): TypedDataSigner => ({
   address: WALLET_ADDRESS,
   signTypedData(data: L1TypedData | WalletTypedData): Promise<TypedDataSignature> {
     seen.push(data);
+    events.push("sign");
     return Promise.resolve(produce());
   },
 });
@@ -178,7 +180,7 @@ describe("wallet L1 path", () => {
     const transport = new FakeTransport(OK_DEFAULT);
     const client = new ExchangeClient({
       transport,
-      wallet: walletOf(seen, () => typedSignature),
+      wallet: walletOf(seen, [], () => typedSignature),
       nonce: new NonceSource({ now: () => NOW }),
     });
 
@@ -201,7 +203,7 @@ describe("onDigest ordering", () => {
     const transport = new FakeTransport(OK_DEFAULT, events);
     const client = new ExchangeClient({
       transport,
-      wallet: walletOf([]),
+      wallet: walletOf([], events),
       nonce: new NonceSource({ now: () => NOW }),
       onDigest: () => {
         events.push("digest");
@@ -210,7 +212,7 @@ describe("onDigest ordering", () => {
 
     await client.noop();
 
-    expect(events).toEqual(["digest", "post"]);
+    expect(events).toEqual(["digest", "sign", "post"]);
   });
 
   test("the user-signed digest callback fires before the wallet signature is posted", async () => {
@@ -218,7 +220,7 @@ describe("onDigest ordering", () => {
     const transport = new FakeTransport(OK_DEFAULT, events);
     const client = new ExchangeClient({
       transport,
-      wallet: walletOf([]),
+      wallet: walletOf([], events),
       onDigest: () => {
         events.push("digest");
       },
@@ -232,6 +234,6 @@ describe("onDigest ordering", () => {
       signatureChainId: "0x1",
     });
 
-    expect(events).toEqual(["digest", "post"]);
+    expect(events).toEqual(["digest", "sign", "post"]);
   });
 });

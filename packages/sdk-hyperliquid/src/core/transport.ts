@@ -3,11 +3,11 @@
  * @docs https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/rate-limits-and-user-limits
  */
 
+import { HTTP_MAINNET_URL, REQUEST_TIMEOUT_MS } from "./endpoints";
 import { HttpError, HyperliquidError, TransportError } from "./errors";
 import { WeightLedger, exchangeWeight, infoWeight, retryWeight } from "./weight";
 
-export const MAINNET = "https://api.hyperliquid.xyz";
-export const TESTNET = "https://api.hyperliquid-testnet.xyz";
+export { HTTP_MAINNET_URL as MAINNET, HTTP_TESTNET_URL as TESTNET } from "./endpoints";
 
 const MAX_BACKOFF_MS = 8_000;
 
@@ -47,8 +47,8 @@ export class Transport {
   readonly #fetchImpl: typeof fetch | undefined;
 
   constructor(opts: TransportOptions = {}) {
-    this.#baseUrl = opts.baseUrl ?? MAINNET;
-    this.#timeoutMs = opts.timeoutMs ?? 10_000;
+    this.#baseUrl = opts.baseUrl ?? HTTP_MAINNET_URL;
+    this.#timeoutMs = opts.timeoutMs ?? REQUEST_TIMEOUT_MS;
     this.#retries = opts.retries ?? 2;
     this.#ledger = opts.ledger ?? new WeightLedger();
     this.#fetchImpl = opts.fetchImpl;

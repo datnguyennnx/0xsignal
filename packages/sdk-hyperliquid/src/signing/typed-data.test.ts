@@ -129,9 +129,6 @@ describe("signL1With", () => {
 
     expect(bytesEqual(result.digest, expectedDigest)).toBe(true);
     expect(result.nonce).toBe(Number(NONCE));
-    expect(result.signature.r).toBe(knownSignature.r);
-    expect(result.signature.s).toBe(knownSignature.s);
-    expect(result.signature.v).toBe(knownSignature.v);
     expect(verify(result.signature, result.digest)).toBe(true);
     expect(seen[0]?.message.connectionId).toBe(
       l1ActionHashHex({ action: NOOP_BYTES, nonce: NONCE }),

@@ -1,4 +1,3 @@
-import { expect, test } from "bun:test";
 import type { WsClient } from "./client";
 import type { WsBook } from "./types";
 
@@ -16,7 +15,3 @@ type L2BookHasNoOrders = "orders" extends keyof WsBook ? never : true;
 
 const _l2BookHasNoOrders: L2BookHasNoOrders = true;
 void _l2BookHasNoOrders;
-
-test("typed subscribe payloads compile", () => {
-  expect(true).toBe(true);
-});

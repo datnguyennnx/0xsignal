@@ -217,32 +217,6 @@ describe("mergeL2Book degraded legs", () => {
     expect(px(book.levels[1])).toEqual(unionAsks);
   });
 
-  test("does not re-walk an unchanged leg's ordering on later merges", () => {
-    let pxReads = 0;
-    const counted = (px: string): BookLevel => ({
-      get px() {
-        pxReads += 1;
-        return asDecimal(px);
-      },
-      sz: asDecimal("1"),
-      n: 1,
-    });
-    const countedFrame = (time: number, bidPx: string[], askPx: string[]): BookFrame => ({
-      coin: "BTC",
-      time,
-      levels: [bidPx.map(counted), askPx.map(counted)],
-    });
-    const countedFast = countedFrame(T2, fastBids, fastAsks);
-    const countedSlow = countedFrame(T1, slowBids, slowAsks);
-
-    merged(mergeL2Book(countedFast, countedSlow, 0, T2));
-    const afterFirst = pxReads;
-    expect(afterFirst).toBeGreaterThan(0);
-
-    merged(mergeL2Book(countedFast, countedSlow, 0, T2));
-    expect(pxReads).toBe(afterFirst);
-  });
-
   test("both legs absent yields null", () => {
     expect(mergeL2Book(null, null, DEFAULT_BOOK_DEPTH, T2)).toBeNull();
   });

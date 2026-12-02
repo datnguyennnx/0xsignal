@@ -11,7 +11,8 @@
     "./actions": "./src/api/actions/index.ts",
     "./subscription": "./src/api/subscription/index.ts",
     "./signing": "./src/signing/index.ts",
-    "./core": "./src/core/brands.ts"
+    "./core": "./src/core/brands.ts",
+    "./endpoints": "./src/core/endpoints.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit",

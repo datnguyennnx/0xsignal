@@ -83,5 +83,3 @@ export const ORDER_ERROR_STRINGS = [
   "Must deposit before performing actions. User: {address}",
   "Action already expired",
 ] as const;
-
-export type OrderErrorString = (typeof ORDER_ERROR_STRINGS)[number];

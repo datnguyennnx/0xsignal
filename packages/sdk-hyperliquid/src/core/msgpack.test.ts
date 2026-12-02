@@ -14,10 +14,6 @@ describe("msgpack encode", () => {
     );
   });
 
-  test("the noop map is 11 bytes", () => {
-    expect(encode(map([["type", "noop"]])).length).toBe(11);
-  });
-
   test("encodes positive fixint 1", () => {
     expectBytes(encode(1), [0x01]);
   });

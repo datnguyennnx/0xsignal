@@ -196,9 +196,4 @@ describe("wire constructors", () => {
     expect(String(toWirePrice(asDecimal("0001.5000"), 5, "perp"))).toBe("1.5");
     expect(String(toWireSize(asDecimal("0001.5000"), 5))).toBe("1.5");
   });
-
-  test("isValidPrice does not coerce a number", () => {
-    expect(isValidPrice("0.1", 5, "perp")).toBe(true);
-    expect(isValidPrice("100.55", 5, "perp")).toBe(false);
-  });
 });

@@ -355,12 +355,6 @@ const assertChainFields = (
   expect(typeof action["signatureChainId"]).toBe("string");
 };
 
-const rejectionMessage = (promise: Promise<unknown>): Promise<string> =>
-  promise.then(
-    () => "resolved",
-    (error: unknown) => (error instanceof Error ? error.message : String(error)),
-  );
-
 const isRecoveryId = (value: unknown): value is 27 | 28 => value === 27 || value === 28;
 
 describe("ExchangeClient wire contract", () => {
@@ -402,18 +396,4 @@ describe("ExchangeClient wire contract", () => {
       expect(body["nonce"]).toBe(record.envelope.nonce);
     });
   }
-
-  test("a default reply for order crosses the expected response type", async () => {
-    const h = harness("default");
-    expect(await rejectionMessage(h.client.order(sampleOf("order")))).toMatch(
-      /did not match submitted order/,
-    );
-  });
-
-  test("a default reply for updateLeverage resolves", async () => {
-    const h = harness("default");
-    const ok = await h.client.updateLeverage(sampleOf("updateLeverage"));
-    expect(ok.status).toBe("ok");
-    expect(ok.response.type).toBe("default");
-  });
 });

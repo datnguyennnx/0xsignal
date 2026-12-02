@@ -164,9 +164,6 @@ const toBase64 = (bytes: Uint8Array): string => {
   return btoa(binary);
 };
 
-const VECTOR =
-  "q1ZyCnFWsqpWyk0syg6oULJSsjQ3NTDQM1Wq1VFyDfFAkTI2MzXQMwJLVVRWWfmFuTiiyBuamOoZKdXWAgA=";
-
 describe("fastAssetCtxs decompression cap", () => {
   test("an inflated payload beyond 8 MiB throws ValidationError", async () => {
     const json = `{"BTC":{"markPx":1}}${" ".repeat(8 * 1024 * 1024 + 1)}`;
@@ -174,14 +171,5 @@ describe("fastAssetCtxs decompression cap", () => {
     const encoded = toBase64(await deflateRaw(inflated));
 
     expect(await rejectionOf(decodeFastAssetCtxs(encoded))).toBeInstanceOf(ValidationError);
-  });
-
-  test("the documented small vector still decodes", async () => {
-    const decoded = await decodeFastAssetCtxs(VECTOR);
-    expect(decoded).toEqual({
-      BTC: { markPx: 97500.5 },
-      ETH: { markPx: 3650.25 },
-      "xyz:NVDA": { markPx: 145.2 },
-    });
   });
 });

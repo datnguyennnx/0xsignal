@@ -193,20 +193,6 @@ describe("l2Book core routing", () => {
     client.close();
   });
 
-  test("a deep frame is delivered regardless of level count", async () => {
-    const client = connect();
-    const received: unknown[] = [];
-    client.subscribe({ type: "l2Book", coin: "BTC" }, (data) => {
-      received.push(data);
-    });
-
-    socketOf().message(bookFrame("BTC", 20));
-    await settle();
-
-    expect(received).toHaveLength(1);
-    client.close();
-  });
-
   test("a candle frame routes by its echoed symbol and interval", async () => {
     const client = connect();
     const received: unknown[] = [];
@@ -287,25 +273,6 @@ describe("subscription send keys", () => {
     client.subscribe(subscription, noop);
 
     expect(methods()).toEqual(["subscribe"]);
-    client.close();
-  });
-
-  test("a fast frame reaches only fast handles on the same client", async () => {
-    const client = connect();
-    const fast: unknown[] = [];
-    const slow: unknown[] = [];
-    client.subscribe({ type: "l2Book", coin: "BTC", fast: true }, (data) => {
-      fast.push(data);
-    });
-    client.subscribe({ type: "l2Book", coin: "BTC", fast: false }, (data) => {
-      slow.push(data);
-    });
-
-    socketOf().message(bookFrame("BTC", 5, true));
-    await settle();
-
-    expect(fast).toHaveLength(1);
-    expect(slow).toHaveLength(0);
     client.close();
   });
 

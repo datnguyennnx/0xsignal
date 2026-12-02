@@ -1,8 +1,9 @@
 /**
- * @hyperliquid-api wss://api.hyperliquid.xyz/ws
+ * @hyperliquid-api ws /ws
  * @docs https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/websocket.md
  */
 
+import { WS_MAINNET_URL, WS_TESTNET_URL } from "../core/endpoints";
 import { TransportError, ValidationError, WeightError } from "../core/errors";
 import { cast } from "../core/parse";
 import {
@@ -29,8 +30,6 @@ import {
   subscriptionDiscriminatorOf,
 } from "./frame";
 
-const MAINNET_URL = "wss://api.hyperliquid.xyz/ws";
-const TESTNET_URL = "wss://api.hyperliquid-testnet.xyz/ws";
 const DEFAULT_PING_MS = 30_000;
 const DEFAULT_MAX_RECONNECT_DELAY_MS = 30_000;
 const BASE_RECONNECT_DELAY_MS = 500;
@@ -177,7 +176,7 @@ export class WsClient {
       o.webSocketImpl ?? cast<{ WebSocket?: typeof WebSocket }>(globalThis, "WebSocket").WebSocket;
     if (Impl === undefined) throw new TransportError("WebSocket is not available");
     this.#Impl = Impl;
-    this.#url = o.url ?? (o.isTestnet === true ? TESTNET_URL : MAINNET_URL);
+    this.#url = o.url ?? (o.isTestnet === true ? WS_TESTNET_URL : WS_MAINNET_URL);
     this.#pingIntervalMs = Math.min(o.pingIntervalMs ?? DEFAULT_PING_MS, HEARTBEAT_IDLE_MS);
     this.#shouldReconnect = o.shouldReconnect ?? true;
     this.#maxReconnectDelayMs = o.maxReconnectDelayMs ?? DEFAULT_MAX_RECONNECT_DELAY_MS;

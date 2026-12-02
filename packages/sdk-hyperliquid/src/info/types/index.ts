@@ -150,14 +150,3 @@ export type {
   SpotInfoRequest,
   SpotInfoResponse,
 } from "./spot";
-
-export const INFO_TYPES_DOCUMENTED = 56;
-
-export const INFO_TYPES_UNVERIFIED = [
-  "recentTrades",
-  "twapHistory",
-  "userTwapSliceFillsByTime",
-  "nonUserFundingUpdates",
-  "validatorStats",
-  "exchangeStatus",
-] as const;

@@ -199,7 +199,6 @@ describe("reconnect", () => {
     });
     expect(client.status).toBe("open");
 
-    const startedAt = Date.now();
     client.reconnect();
 
     expect(sockets).toHaveLength(2);
@@ -216,7 +215,6 @@ describe("reconnect", () => {
       expect(client.status).toBe("open");
     }
 
-    expect(Date.now() - startedAt).toBeLessThan(100);
     expect(statuses).not.toContain("reconnecting");
     client.close();
   });

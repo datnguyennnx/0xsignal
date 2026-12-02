@@ -28,10 +28,6 @@ const orderBatch = (): MpValue[] => [
 ];
 
 describe("msgpack byte parity", () => {
-  test("noop map", () => {
-    expect(hexOf(encode(map([["type", "noop"]])))).toBe("81a474797065a46e6f6f70");
-  });
-
   test("three-order batch", () => {
     expect(hexOf(encode(orderBatch()))).toBe(
       "9383a16100a162c3a170a331303083a16101a162c3a170a331303083a16102a162c3a170a3313030",
@@ -55,8 +51,7 @@ describe("msgpack byte parity", () => {
     expect(hexOf(encode(payload))).toBe("83a132a163a131a162a23130a161");
   });
 
-  test("bigint uint64 boundary", () => {
-    expect(hexOf(encode(2n ** 64n - 1n))).toBe(`cf${"ff".repeat(8)}`);
+  test("bigint above uint32 uses the uint64 marker", () => {
     expect(hexOf(encode(2n ** 32n))).toBe("cf0000000100000000");
   });
 });

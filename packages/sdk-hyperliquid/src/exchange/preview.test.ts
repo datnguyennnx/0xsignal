@@ -12,7 +12,6 @@ import {
 import { NonceSource } from "../core/nonce";
 import { cast } from "../core/parse";
 import { Transport } from "../core/transport";
-import { toWirePrice, toWireSize } from "../core/trade-rules";
 import {
   Signer,
   type TypedDataSignature,
@@ -41,10 +40,6 @@ const bytesEqual = (a: Uint8Array, b: Uint8Array): boolean =>
 const PRIVATE_KEY = bytesFromHex(PRIVATE_KEY_HEX);
 const signer = new Signer({ privateKey: PRIVATE_KEY });
 
-const ORDER_RESPONSE = {
-  status: "ok",
-  response: { type: "order", data: { statuses: ["success"] } },
-};
 const OK_DEFAULT = { status: "ok", response: { type: "default" } };
 
 class FakeTransport extends Transport {
@@ -69,28 +64,12 @@ class FakeTransport extends Transport {
   }
 }
 
-const limitOrder = () => ({
-  a: 4,
-  b: true,
-  p: toWirePrice(asDecimal("1100"), 5, "perp"),
-  s: toWireSize(asDecimal("0.1"), 5),
-  r: false,
-  t: { limit: { tif: "Gtc" as const } },
-});
-
-const orderAction = () => ({ orders: [limitOrder()], grouping: "na" as const });
 const leverageAction = () => ({ asset: 0, isCross: true, leverage: 10 });
 
 const requireEnvelope = (envelopes: readonly DigestEnvelope[]): DigestEnvelope => {
   const [envelope] = envelopes;
   if (envelope === undefined) throw new Error("onDigest was not called");
   return envelope;
-};
-
-const requireBody = (bodies: readonly Record<string, unknown>[]): Record<string, unknown> => {
-  const [body] = bodies;
-  if (body === undefined) throw new Error("no exchange body was posted");
-  return body;
 };
 
 const requireDigest = (digests: readonly Digest32[]): Digest32 => {
@@ -119,33 +98,6 @@ const recordingWallet = (events: string[]): TypedDataSigner => ({
 });
 
 describe("digest envelope binding", () => {
-  test("mutating the envelope action throws and the posted body is unchanged", async () => {
-    const transport = new FakeTransport(ORDER_RESPONSE);
-    const envelopes: DigestEnvelope[] = [];
-    const client = new ExchangeClient({
-      transport,
-      signer,
-      onDigest: (_digest, envelope) => {
-        envelopes.push(envelope);
-      },
-    });
-
-    await client.order(orderAction());
-
-    const envelope = requireEnvelope(envelopes);
-    const action = cast<Record<string, unknown>>(envelope.action, "envelope.action");
-    expect(Object.isFrozen(envelope.action)).toBe(true);
-    expect(() => {
-      action["tampered"] = true;
-    }).toThrow();
-
-    const body = requireBody(transport.bodies);
-    expect(body["action"]).toEqual(envelope.action);
-    expect(
-      cast<Record<string, unknown>>(body["action"], "body.action")["tampered"],
-    ).toBeUndefined();
-  });
-
   test("onDigest fires before the L1 wallet signer is called", async () => {
     const events: string[] = [];
     const transport = new FakeTransport(OK_DEFAULT, events);

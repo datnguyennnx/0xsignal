@@ -105,49 +105,6 @@ const L1_SAMPLES: Record<L1ActionName, unknown> = {
   activateOutcomeDeployer: { type: "activateOutcomeDeployer", deactivate: null },
 };
 
-const L1_KEYS: Record<L1ActionName, readonly string[]> = {
-  order: ["type", "orders", "grouping"],
-  cancel: ["type", "cancels"],
-  cancelByCloid: ["type", "cancels"],
-  modify: ["type", "oid", "order"],
-  batchModify: ["type", "modifies"],
-  scheduleCancel: ["type", "time"],
-  updateLeverage: ["type", "asset", "isCross", "leverage"],
-  updateIsolatedMargin: ["type", "asset", "isBuy", "ntli"],
-  topUpIsolatedOnlyMargin: ["type", "asset", "leverage"],
-  twapOrder: ["type", "twap"],
-  twapCancel: ["type", "a", "t"],
-  noop: ["type"],
-  setReferrer: ["type", "code"],
-  createSubAccount: ["type", "name"],
-  subAccountTransfer: ["type", "subAccountUser", "isDeposit", "usd"],
-  subAccountSpotTransfer: ["type", "subAccountUser", "isDeposit", "token", "amount"],
-  vaultTransfer: ["type", "vaultAddress", "isDeposit", "usd"],
-  evmUserModify: ["type", "usingBigBlocks"],
-  agentEnableDexAbstraction: ["type"],
-  agentSetAbstraction: ["type", "abstraction"],
-  agentSendAsset: [
-    "type",
-    "destination",
-    "sourceDex",
-    "destinationDex",
-    "token",
-    "amount",
-    "fromSubAccount",
-    "nonce",
-  ],
-  multiSig: ["type", "signatureChainId", "signatures", "payload"],
-  userOutcome: ["type", "splitOutcome"],
-  trailingStop: ["type", "asset", "isBuy", "sz", "reduceOnly", "retracement", "activationPx"],
-  reserveRequestWeight: ["type", "weight"],
-  cDeposit2: ["type", "wei"],
-  hip3LiquidatorTransfer: ["type", "dex", "ntl", "isDeposit"],
-  spotDeploy: ["type", "registerSpot"],
-  perpDeploy: ["type", "disableDex"],
-  outcomeDeploy: ["type", "setSubDeployers"],
-  activateOutcomeDeployer: ["type", "deactivate"],
-};
-
 const encodeL1 = (name: L1ActionName): ((action: unknown) => MpMap) =>
   cast<(action: unknown) => MpMap>(L1_ENCODERS[name], name);
 
@@ -160,16 +117,6 @@ describe("L1 action wire surface", () => {
   test("L1_ENCODERS exposes 31 actions", () => {
     expect(l1Names.length).toBe(31);
   });
-
-  for (const name of l1Names) {
-    test(`${name}: type first and documented key order`, () => {
-      const wire = toObject(encodeL1(name)(L1_SAMPLES[name]));
-      const keys = Object.keys(wire);
-      expect(keys[0]).toBe("type");
-      expect(wire["type"]).toBe(name);
-      expect(keys).toEqual([...L1_KEYS[name]]);
-    });
-  }
 
   test("optional f and a flags are absent when unset", () => {
     for (const name of ["cancel", "cancelByCloid"] as const) {

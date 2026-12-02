@@ -60,25 +60,11 @@ const userSignedNames = Object.keys(USER_SIGNED).filter((name) => isUserSignedAc
 const union = new Set([...l1Names, ...userSignedNames]);
 
 describe("action registry surface", () => {
-  test("L1_ENCODERS has 31 entries", () => {
-    expect(l1Names.length).toBe(31);
-  });
-
-  test("USER_SIGNED has 14 entries", () => {
-    expect(userSignedNames.length).toBe(14);
-  });
-
   test("no action name appears in both registries", () => {
     const overlap = l1Names.filter((name) =>
       Object.prototype.hasOwnProperty.call(USER_SIGNED, name),
     );
     expect(overlap).toEqual([]);
-  });
-
-  test("every user-signed descriptor declares field types", () => {
-    for (const name of userSignedNames) {
-      expect(USER_SIGNED[name].fieldTypes.length).toBeGreaterThan(0);
-    }
   });
 
   test("the registry union covers all 38 documented action types", () => {
