@@ -1,19 +1,13 @@
-import { useEffect, useRef, useState, type SyntheticEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useConnection } from "wagmi";
 import { useNavigate } from "react-router";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from "@/components/ui/dialog";
+import { Dialog, DialogBody, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { ConnectWalletAddressForm } from "@/components/connect-wallet-address-form";
+import { ConnectWalletExplainer } from "@/components/connect-wallet-explainer";
+import { ConnectWalletStatus } from "@/components/connect-wallet-status";
 import { WalletConnectOptions } from "@/components/wallet-connect-options";
 import { WalletProvider } from "@/components/wallet-provider";
-import { ADDRESS_PATTERN } from "@/core/utils/address";
+import type { ConnectStatus } from "@/components/connect-wallet-utils";
 
 interface ConnectWalletDialogProps {
   open: boolean;
@@ -30,16 +24,8 @@ export function ConnectWalletDialog(props: ConnectWalletDialogProps) {
 
 function ConnectWalletDialogContent({ open, onOpenChange }: ConnectWalletDialogProps) {
   const navigate = useNavigate();
-  const [addressInput, setAddressInput] = useState("");
-  const [addressError, setAddressError] = useState<string | null>(null);
 
-  const handleAddressSubmit = (event: SyntheticEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const address = addressInput.trim();
-    if (!ADDRESS_PATTERN.test(address)) {
-      setAddressError("Enter a valid address (0x followed by 40 hex characters).");
-      return;
-    }
+  const handleViewAddress = (address: string) => {
     onOpenChange(false);
     void navigate(`/whales/${address}`);
   };
@@ -47,8 +33,6 @@ function ConnectWalletDialogContent({ open, onOpenChange }: ConnectWalletDialogP
   const { isConnected } = useConnection();
   const wasConnectedRef = useRef(isConnected);
 
-  // Auto-close dialog when a connection is established (but not on initial mount
-  // if the user is already connected — that would cause a flash).
   useEffect(() => {
     if (open && isConnected && !wasConnectedRef.current) {
       onOpenChange(false);
@@ -58,52 +42,43 @@ function ConnectWalletDialogContent({ open, onOpenChange }: ConnectWalletDialogP
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-sm">
-        <DialogHeader className="text-left">
-          <DialogTitle>Connect Wallet</DialogTitle>
-          <DialogDescription>Choose a wallet to connect with</DialogDescription>
-        </DialogHeader>
-        <div className="flex flex-col gap-inline">
-          <WalletConnectOptions />
-          <div className="flex items-center gap-inline">
-            <div aria-hidden className="h-px flex-1 bg-border" />
-            <span className="shrink-0 type-label text-muted-foreground">or</span>
-            <div aria-hidden className="h-px flex-1 bg-border" />
-          </div>
-          <form className="flex flex-col gap-inline" onSubmit={handleAddressSubmit}>
-            <div className="flex flex-col gap-1">
-              <Label htmlFor="wallet-address">Wallet address</Label>
-              <Input
-                id="wallet-address"
-                value={addressInput}
-                onChange={(event) => {
-                  setAddressInput(event.target.value);
-                  setAddressError(null);
-                }}
-                placeholder="Paste wallet address (0x…)"
-                autoComplete="off"
-                spellCheck={false}
-                aria-invalid={addressError === null ? undefined : true}
-                aria-describedby={addressError === null ? undefined : "wallet-address-error"}
-              />
-              {addressError !== null && (
-                <p id="wallet-address-error" className="type-label text-destructive">
-                  {addressError}
-                </p>
-              )}
-            </div>
-            <Button
-              type="submit"
-              variant="default"
-              size="cta"
-              className="w-full"
-              disabled={!addressInput.trim()}
-            >
-              View address
-            </Button>
-          </form>
-        </div>
+      <DialogContent className="w-[48rem]! max-w-[92vw]">
+        <DialogBody className="p-0!">
+          <ConnectWalletDialogPanels onViewAddress={handleViewAddress} />
+        </DialogBody>
       </DialogContent>
     </Dialog>
+  );
+}
+
+interface ConnectWalletDialogPanelsProps {
+  onViewAddress: (address: string) => void;
+}
+
+function ConnectWalletDialogPanels({ onViewAddress }: ConnectWalletDialogPanelsProps) {
+  const [connectStatus, setConnectStatus] = useState<ConnectStatus>({ kind: "idle" });
+
+  return (
+    <div className="@container">
+      <div className="grid grid-cols-1 @min-[48rem]:grid-cols-[20rem_minmax(0,1fr)]">
+        <div className="flex min-w-0 flex-col gap-6 p-6">
+          <DialogTitle className="pr-10 text-balance">Connect Wallet</DialogTitle>
+          <WalletConnectOptions onStatusChange={setConnectStatus} />
+          <div aria-hidden="true" className="h-px shrink-0 bg-(--border-subtle)" />
+          <ConnectWalletAddressForm onViewAddress={onViewAddress} />
+        </div>
+        <div className="relative hidden min-w-0 flex-col bg-white/[0.015] p-6 text-foreground @min-[48rem]:flex">
+          <div
+            aria-hidden="true"
+            className="absolute inset-y-6 left-0 w-px bg-linear-to-b from-transparent via-(--border-subtle) to-transparent"
+          />
+          {connectStatus.kind === "idle" ? (
+            <ConnectWalletExplainer />
+          ) : (
+            <ConnectWalletStatus status={connectStatus} />
+          )}
+        </div>
+      </div>
+    </div>
   );
 }
