@@ -1,5 +1,18 @@
 import type { CalendarQuery, WhalePositionsQuery } from "@0xsignal/shared";
 
+const MARK_BUCKET_PRECISION = 4;
+
+/**
+ * Four significant figures collapse adjacent ticks into one cache key; a missing
+ * mark gets a stable sentinel instead of churning the key on every poll.
+ */
+export function markBucket(markPx: number | null | undefined): string {
+  if (markPx === null || markPx === undefined || !Number.isFinite(markPx) || markPx <= 0) {
+    return "na";
+  }
+  return String(Number(markPx.toPrecision(MARK_BUCKET_PRECISION)));
+}
+
 /**
  * Query key hierarchy — single source of truth for all React Query keys.
  *
@@ -91,6 +104,8 @@ export const queryKeys = {
         q.cursor,
       ] as const,
     coin: (coin: string) => [...queryKeys.whales.all, "coin", coin] as const,
+    coinSummary: (coin: string, markPx: number | null | undefined, address?: string | null) =>
+      [...queryKeys.whales.all, "coinSummary", coin, markBucket(markPx), address ?? null] as const,
   },
 
   alerts: {

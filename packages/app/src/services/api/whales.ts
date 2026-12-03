@@ -1,5 +1,6 @@
 import {
   WHALE_POSITIONS_LIMIT_MAX,
+  type WhaleCoinSummary,
   type WhalePositionsApiResponse,
   type WhalePositionsQuery,
 } from "@0xsignal/shared";
@@ -25,4 +26,21 @@ export function getPositions(params?: WhalePositionsQuery): Promise<WhalePositio
  */
 export function getCoinPositions(coin: string): Promise<WhalePositionsApiResponse> {
   return getPositions({ symbol: coin, limit: WHALE_POSITIONS_LIMIT_MAX });
+}
+
+interface CoinSummaryParams {
+  coin: string;
+  markPx?: number | null | undefined;
+  perSide?: number | undefined;
+  address?: string | undefined;
+}
+
+export function getCoinSummary(params: CoinSummaryParams): Promise<WhaleCoinSummary> {
+  const query = new URLSearchParams({ coin: params.coin });
+  if (params.markPx !== undefined && params.markPx !== null) {
+    query.set("markPx", String(params.markPx));
+  }
+  if (params.perSide !== undefined) query.set("perSide", String(params.perSide));
+  if (params.address !== undefined) query.set("address", params.address);
+  return fetchJson<WhaleCoinSummary>(`${API_BASE}/whales/coin-summary?${query.toString()}`);
 }
