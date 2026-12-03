@@ -1,0 +1,171 @@
+/// <reference types="bun-types" />
+import "../../../../test/setup";
+import { afterAll, afterEach, describe, expect, mock, test } from "bun:test";
+import type { HistoricalOrderEntry, UserFill } from "@0xsignal/shared";
+
+import { waitFor } from "@testing-library/react";
+
+import { cleanup, hasDom, renderDom } from "../../../../test/render";
+import type { WhaleCoinView } from "../hooks/use-whale-coin-summary";
+import type { AtRiskLine } from "../lib/liquidation-ladder";
+import type { SubjectPosition } from "./coin-price-dialog";
+
+const COIN = "BTC";
+const WHALE = "0x00000000000000000000000000000000000000a1";
+const MARK = 1_000;
+
+const ordersData: HistoricalOrderEntry[] = [];
+const fillsData: UserFill[] = [];
+const requestedOrderAddresses: (string | undefined)[] = [];
+const requestedFillAddresses: (string | undefined)[] = [];
+
+const settled = <T,>(data: T) => ({
+  data,
+  isLoading: false,
+  isError: false,
+  refetch: async () => undefined,
+});
+
+mock.module("@/features/portfolio/hooks/use-portfolio-data", () => ({
+  useWhaleHistoricalOrders: (address?: string) => {
+    requestedOrderAddresses.push(address);
+    return settled(ordersData);
+  },
+  useWhaleFills: (address?: string) => {
+    requestedFillAddresses.push(address);
+    return settled(fillsData);
+  },
+}));
+
+mock.module("@/features/chart/components/trading-chart", () => ({
+  TradingChart: () => <div data-testid="trading-chart" />,
+}));
+
+const { CoinPriceDialog } = await import("./coin-price-dialog");
+
+const AT_RISK: AtRiskLine = {
+  side: "long",
+  price: 990,
+  distancePct: 1,
+  notionalUsd: 100,
+  walletCount: 1,
+  wallets: [WHALE],
+  cumulativeNotionalUsd: 100,
+};
+
+const VIEW: WhaleCoinView = {
+  race: {
+    wallets: 1,
+    positions: 1,
+    long: { wallets: 1, positions: 1, notionalUsd: 100 },
+    short: { wallets: 0, positions: 0, notionalUsd: 0 },
+    missingLiquidationPx: 0,
+  },
+  ladder: {
+    long: [AT_RISK],
+    short: [],
+    atRisk: [AT_RISK],
+    subject: null,
+    truncated: { long: false, short: false },
+  },
+  atRisk: [AT_RISK],
+  cards: [],
+  hiddenCards: 0,
+  moreLabel: null,
+  subject: null,
+  markPx: MARK,
+};
+
+function subjectPosition(szi: string): SubjectPosition {
+  return {
+    coin: COIN,
+    szi,
+    leverage: { type: "cross", value: 10 },
+    entryPx: "1000",
+    positionValue: "1000",
+    unrealizedPnl: "0",
+    returnOnEquity: "0",
+    liquidationPx: null,
+    marginUsed: "100",
+    maxLeverage: 50,
+    cumFunding: { allTime: "0", sinceOpen: "0", sinceChange: "0" },
+  };
+}
+
+async function renderDialog(
+  overrides: { address?: string; subjectPosition?: SubjectPosition } = {},
+): Promise<void> {
+  renderDom(
+    <CoinPriceDialog
+      coin={COIN}
+      address={overrides.address}
+      view={VIEW}
+      markPx={MARK}
+      subjectPosition={overrides.subjectPosition}
+      open
+      onOpenChange={() => {}}
+    />,
+  );
+
+  await waitFor(() => {
+    expect(document.querySelector('[data-testid="trading-chart"]')).not.toBeNull();
+  });
+}
+
+function dialogText(): string {
+  const content = document.querySelector<HTMLElement>('[data-slot="dialog-content"]');
+  if (content === null) throw new Error("dialog content did not render");
+  return content.textContent ?? "";
+}
+
+afterEach(() => {
+  cleanup();
+  requestedOrderAddresses.length = 0;
+  requestedFillAddresses.length = 0;
+});
+
+afterAll(() => {
+  mock.restore();
+});
+
+describe.skipIf(!hasDom)("CoinPriceDialog", () => {
+  test("no address renders the ladder and prompt without mounting the history rail", async () => {
+    await renderDialog();
+
+    const cascade = document.querySelector<HTMLElement>('[aria-label="Liquidation cascade"]');
+    expect(cascade).not.toBeNull();
+    expect(cascade?.textContent).toContain("liq $990.00");
+
+    const text = dialogText();
+    expect(text).toContain("Open from a whale profile to inspect orders and fills");
+    expect(text).not.toContain("Orders building");
+    expect(text).not.toContain("All orders");
+    expect(requestedOrderAddresses).toEqual([]);
+    expect(requestedFillAddresses.filter((address) => address !== undefined)).toEqual([]);
+  });
+
+  test("a short subject focuses the rail on short orders", async () => {
+    await renderDialog({ address: WHALE, subjectPosition: subjectPosition("-2") });
+
+    const text = dialogText();
+    expect(text).toContain("Orders building the current Short position");
+    expect(text).toContain("All orders");
+  });
+
+  test("a long subject focuses the rail on long orders", async () => {
+    await renderDialog({ address: WHALE, subjectPosition: subjectPosition("2") });
+
+    const text = dialogText();
+    expect(text).toContain("Orders building the current Long position");
+    expect(text).toContain("All orders");
+  });
+
+  test("a zero-size subject leaves the rail unfocused", async () => {
+    await renderDialog({ address: WHALE, subjectPosition: subjectPosition("0") });
+
+    const text = dialogText();
+    expect(text).not.toContain("Orders building");
+    expect(text).not.toContain("All orders");
+    expect(text).toContain("No orders for BTC");
+  });
+});

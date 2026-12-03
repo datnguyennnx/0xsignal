@@ -1,4 +1,4 @@
-import { type ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { Link, useLocation } from "react-router";
 import { Menu } from "lucide-react";
 import { AppSidePanelProvider } from "@/components/app-side-panel";
@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { NAV_ROUTES, type NavRoute } from "@/lib/routes";
 import { usePreloadOnIntent } from "@/lib/preload-routes";
+import { ensureMarketStreamClient } from "@/lib/market-stream-init";
 
 interface NavItemLinkProps {
   item: NavRoute;
@@ -62,6 +63,12 @@ function NavItemLink({ item, active, variant, onIntent }: NavItemLinkProps) {
 export function MainLayout({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
   const onIntent = usePreloadOnIntent();
+
+  // Every route reads mids, but only the trade page used to boot the socket.
+  // No cleanup: the singleton outlives this layout.
+  useEffect(() => {
+    ensureMarketStreamClient();
+  }, []);
 
   return (
     <AppSidePanelProvider>

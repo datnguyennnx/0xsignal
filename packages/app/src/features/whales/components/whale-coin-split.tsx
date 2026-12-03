@@ -1,0 +1,179 @@
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type JSX,
+  type KeyboardEvent,
+  type PointerEvent,
+  type ReactNode,
+} from "react";
+
+import { getRootFontSizePx, subscribeRootFontSize } from "@/core/utils/rem";
+import { observeResize } from "@/lib/resize-observer";
+
+import {
+  MIN_CHART_PERCENT,
+  clampPercent,
+  effectiveMaxPercent,
+  stepRenderedPercent,
+} from "./whale-coin-split-logic";
+
+const DEFAULT_CHART_PERCENT = 70;
+const KEYBOARD_STEP_PERCENT = 2;
+/** Mirrors `--whale-rail-min:16rem`; rem tracks the fluid root font size. */
+const RAIL_MIN_REM = 16;
+
+interface WhaleCoinSplitProps {
+  coin: string;
+  chart: ReactNode;
+  history: ReactNode;
+}
+
+interface SplitStyle extends CSSProperties {
+  "--whale-chart-split": string;
+}
+
+function clampChartPercent(value: number, maxPercent: number): number {
+  return clampPercent(value, MIN_CHART_PERCENT, maxPercent);
+}
+
+export function WhaleCoinSplit({ coin, chart, history }: WhaleCoinSplitProps): JSX.Element {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const activePointerRef = useRef<number | null>(null);
+  const [chartPercent, setChartPercent] = useState(DEFAULT_CHART_PERCENT);
+  const [containerWidth, setContainerWidth] = useState(0);
+  const [rootFontSizePx, setRootFontSizePx] = useState(getRootFontSizePx);
+
+  const railMinWidthPx = RAIL_MIN_REM * rootFontSizePx;
+  const effectiveMax = effectiveMaxPercent(containerWidth, railMinWidthPx);
+  const renderedPercent = clampChartPercent(chartPercent, effectiveMax);
+
+  useLayoutEffect(() => {
+    const container = containerRef.current;
+    if (container === null) return () => {};
+    return observeResize(container, (entry) => {
+      setContainerWidth(entry.contentRect.width);
+    });
+  }, []);
+
+  useEffect(() => {
+    return subscribeRootFontSize(() => {
+      setRootFontSizePx(getRootFontSizePx());
+    });
+  }, []);
+
+  const applyPointerPosition = useCallback(
+    (clientX: number) => {
+      const container = containerRef.current;
+      if (container === null) return;
+      const rect = container.getBoundingClientRect();
+      if (rect.width === 0) return;
+      setChartPercent(
+        clampChartPercent(
+          ((clientX - rect.left) / rect.width) * 100,
+          effectiveMaxPercent(rect.width, railMinWidthPx),
+        ),
+      );
+    },
+    [railMinWidthPx],
+  );
+
+  const handlePointerDown = useCallback((event: PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    event.currentTarget.focus({ preventScroll: true });
+    activePointerRef.current = event.pointerId;
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }, []);
+
+  const handlePointerMove = useCallback(
+    (event: PointerEvent<HTMLDivElement>) => {
+      if (activePointerRef.current !== event.pointerId) return;
+      applyPointerPosition(event.clientX);
+    },
+    [applyPointerPosition],
+  );
+
+  const handlePointerEnd = useCallback((event: PointerEvent<HTMLDivElement>) => {
+    if (activePointerRef.current !== event.pointerId) return;
+    activePointerRef.current = null;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+  }, []);
+
+  const handleKeyDown = useCallback(
+    (event: KeyboardEvent<HTMLDivElement>) => {
+      const direction = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+      if (direction === 0) return;
+      event.preventDefault();
+      setChartPercent((current) => {
+        const maxPercent = effectiveMaxPercent(containerWidth, RAIL_MIN_REM * rootFontSizePx);
+        const rendered = clampChartPercent(current, maxPercent);
+        return stepRenderedPercent(
+          rendered,
+          direction * KEYBOARD_STEP_PERCENT,
+          MIN_CHART_PERCENT,
+          maxPercent,
+        );
+      });
+    },
+    [containerWidth, rootFontSizePx],
+  );
+
+  const ariaValueNow = Math.round(renderedPercent);
+  const ariaValueMax = Math.round(effectiveMax);
+  const chartStyle: SplitStyle = { "--whale-chart-split": `${renderedPercent}%` };
+
+  return (
+    <div ref={containerRef} className="@container flex min-h-0 flex-1 flex-col">
+      <div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto [--whale-rail-min:16rem] @min-[72rem]:flex-row @min-[72rem]:overflow-hidden">
+        <div
+          className="flex h-[clamp(18rem,50dvh,30rem)] w-full min-w-0 shrink-0 flex-col @min-[72rem]:h-full @min-[72rem]:basis-(--whale-chart-split) @min-[72rem]:max-w-[calc(100%_-_var(--whale-rail-min))]"
+          style={chartStyle}
+        >
+          {chart}
+        </div>
+
+        {/* oxlint-disable jsx-a11y/prefer-tag-over-role -- No native resizable splitter exists; this focusable separator drives the pointer and keyboard resize gesture. */}
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label={`Resize ${coin} chart and history`}
+          aria-valuenow={ariaValueNow}
+          aria-valuemin={MIN_CHART_PERCENT}
+          aria-valuemax={ariaValueMax}
+          aria-valuetext={`${ariaValueNow}% chart width`}
+          tabIndex={0}
+          className="group relative z-10 -mx-1.5 hidden w-3 shrink-0 cursor-col-resize touch-none select-none focus-ring @min-[72rem]:block"
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerEnd}
+          onPointerCancel={handlePointerEnd}
+          onLostPointerCapture={handlePointerEnd}
+          onKeyDown={handleKeyDown}
+        >
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-border"
+          />
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute top-1/2 left-1/2 h-8 w-[3px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-foreground/15 transition-colors duration-(--dur-fast) group-hover:bg-foreground/30 group-focus-visible:bg-foreground/40"
+          />
+        </div>
+        {/* oxlint-enable jsx-a11y/prefer-tag-over-role */}
+
+        <section
+          aria-label={`${coin} orders and fills`}
+          className="flex min-h-0 w-full min-w-0 shrink-0 flex-col p-panel @min-[72rem]:w-auto @min-[72rem]:min-w-(--whale-rail-min) @min-[72rem]:flex-1"
+        >
+          {history}
+        </section>
+      </div>
+    </div>
+  );
+}

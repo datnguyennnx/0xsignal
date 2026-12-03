@@ -1,146 +1,149 @@
 import { lazy, Suspense, useMemo, useState, type JSX } from "react";
-import { useParams } from "react-router";
-import type { ClearinghouseState } from "@0xsignal/shared";
+import type { ClearinghouseState, WhaleLiquidationSide } from "@0xsignal/shared";
 
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  formatCompactUsd,
-  formatPriceWithNSigFigs,
-  RAW_PRICE_NSIG_FIGS,
-} from "@/core/utils/formatters";
-import type { ChartPriceLine } from "@/features/chart/lib/price-lines";
 
-import {
-  mergeNearbyLevels,
-  parsePx,
-  type CoinMarket,
-  type MergedLevel,
-} from "../hooks/use-coin-market";
+import { parsePx } from "../hooks/use-coin-market";
+import type { WhaleCoinView } from "../hooks/use-whale-coin-summary";
 import { useWhaleCoinMarkers } from "../hooks/use-whale-coin-markers";
+import { buildWhaleChartLines, type SubjectPin } from "../lib/chart-lines";
+import { WhaleCoinHistory } from "./whale-coin-history";
+import { WhaleCoinSplit } from "./whale-coin-split";
+import { WhaleLiquidationCascade } from "./whale-liquidation-cascade";
 
 const TradingChart = lazy(() =>
   import("@/features/chart/components/trading-chart").then((m) => ({ default: m.TradingChart })),
 );
+
+const NO_ADDRESS_PROMPT = "Open from a whale profile to inspect orders and fills";
 
 /** The whale's own row from their clearinghouse state, not from the crowd page. */
 export type SubjectPosition = ClearinghouseState["assetPositions"][number]["position"];
 
 interface CoinPriceDialogProps {
   coin: string;
+  address: string | undefined;
+  view: WhaleCoinView;
   markPx: number | null;
-  summary: CoinMarket;
   subjectPosition: SubjectPosition | undefined;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
 
-function priceLabel(price: number): string {
-  return formatPriceWithNSigFigs(price, RAW_PRICE_NSIG_FIGS);
+function positionSide(position: SubjectPosition): WhaleLiquidationSide | null {
+  const size = Number(position.szi);
+  if (!Number.isFinite(size) || size === 0) return null;
+  return size > 0 ? "long" : "short";
 }
 
-function crowdTitle(level: MergedLevel): string {
-  const side = level.side === "buy" ? "Long" : "Short";
-  const whales = level.count === 1 ? "1 whale" : `${level.count} whales`;
-  return `${whales} · ${side} ${formatCompactUsd(level.notional)}`;
-}
-
-/** No second cap: the hook already slices its ladder to the depth the axis can hold. */
-function crowdLines(ladder: readonly MergedLevel[]): ChartPriceLine[] {
-  return ladder.map((level) => ({
-    price: level.price,
-    tone: "muted",
-    emphasis: "crowd",
-    title: crowdTitle(level),
-    axisLabelVisible: true,
-  }));
-}
-
-function subjectLines(subjectPosition: SubjectPosition | undefined): ChartPriceLine[] {
-  if (subjectPosition === undefined) return [];
-
-  const lines: ChartPriceLine[] = [];
-  const entry = parsePx(subjectPosition.entryPx);
-  if (entry !== null) {
-    lines.push({
-      price: entry,
-      tone: "accent",
-      emphasis: "subject",
-      title: `This whale · Entry ${priceLabel(entry)}`,
-      dashed: true,
-      axisLabelVisible: true,
-    });
+/** The clearinghouse row outranks the ladder page: the subject may sit outside the fetched levels. */
+function toSubjectPin(
+  ladderSubject: WhaleCoinView["ladder"]["subject"],
+  subjectPosition: SubjectPosition | undefined,
+  address: string | undefined,
+): SubjectPin | null {
+  if (subjectPosition !== undefined) {
+    const side = positionSide(subjectPosition);
+    const price = parsePx(subjectPosition.liquidationPx ?? undefined);
+    if (side !== null && price !== null) {
+      const notional = Number(subjectPosition.positionValue);
+      return {
+        side,
+        price,
+        ...(Number.isFinite(notional) && notional > 0 ? { notionalUsd: notional } : {}),
+        ...(address === undefined || address === "" ? {} : { address }),
+      };
+    }
   }
 
-  const liquidation = parsePx(subjectPosition.liquidationPx ?? undefined);
-  if (liquidation !== null) {
-    lines.push({
-      price: liquidation,
-      tone: "accent",
-      emphasis: "subject",
-      title: `This whale · Liq ${priceLabel(liquidation)}`,
-      axisLabelVisible: true,
-    });
-  }
-
-  return lines;
+  if (ladderSubject === null) return null;
+  return {
+    side: ladderSubject.side,
+    price: ladderSubject.price,
+    notionalUsd: ladderSubject.notionalUsd,
+    ...(ladderSubject.wallets[0] === undefined ? {} : { address: ladderSubject.wallets[0] }),
+  };
 }
 
 function CoinPriceDialogBody({
   coin,
+  address,
+  view,
   markPx,
-  summary,
   subjectPosition,
 }: Omit<CoinPriceDialogProps, "open" | "onOpenChange">): JSX.Element {
   // The chart's own header owns the interval; the prop is required, so it needs a local mirror.
   const [interval, setChartInterval] = useState("1h");
-  const { address } = useParams<{ address?: string }>();
-
   const markers = useWhaleCoinMarkers(address, coin, interval);
+  const subject = useMemo(
+    () => toSubjectPin(view.ladder.subject, subjectPosition, address),
+    [view.ladder.subject, subjectPosition, address],
+  );
+  const currentSide = subjectPosition === undefined ? null : positionSide(subjectPosition);
 
   const priceLines = useMemo(
     () =>
-      markPx === null
-        ? undefined
-        : [
-            ...crowdLines(mergeNearbyLevels(summary.ladder, markPx)),
-            ...subjectLines(subjectPosition),
-          ],
-    [markPx, summary, subjectPosition],
+      markPx === null ? undefined : buildWhaleChartLines({ ladder: view.ladder, markPx, subject }),
+    [markPx, view.ladder, subject],
   );
 
   return (
-    <Suspense fallback={<Skeleton className="min-h-0 flex-1" />}>
-      <div className="min-h-0 flex-1">
-        {/* The dialog outlives a coin switch, so the chart is keyed to the symbol. */}
-        <TradingChart
-          key={coin}
-          symbol={coin}
-          interval={interval}
-          onIntervalChange={setChartInterval}
-          priceLines={priceLines}
-          markers={markers}
-        />
-      </div>
-    </Suspense>
+    <WhaleCoinSplit
+      coin={coin}
+      chart={
+        <Suspense fallback={<Skeleton className="h-full min-h-0 w-full" />}>
+          {/* The dialog outlives a coin switch, so the chart is keyed to the symbol. */}
+          <TradingChart
+            key={coin}
+            symbol={coin}
+            interval={interval}
+            onIntervalChange={setChartInterval}
+            priceLines={priceLines}
+            markers={markers}
+          />
+        </Suspense>
+      }
+      history={
+        <div className="flex min-h-0 flex-1 flex-col gap-panel">
+          <WhaleLiquidationCascade
+            atRisk={view.atRisk}
+            markPx={markPx}
+            subject={subject}
+            subjectAddress={address}
+          />
+          {address === undefined ? (
+            <p className="type-data text-muted-foreground">{NO_ADDRESS_PROMPT}</p>
+          ) : (
+            <WhaleCoinHistory coin={coin} readOnlyAddress={address} currentSide={currentSide} />
+          )}
+        </div>
+      }
+    />
   );
 }
 
 export function CoinPriceDialog({
   coin,
+  address,
+  view,
   markPx,
-  summary,
   subjectPosition,
   open,
   onOpenChange,
 }: CoinPriceDialogProps): JSX.Element {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent layout="workspace" showCloseButton={false} aria-label={`${coin} chart`}>
+      <DialogContent
+        layout="workspace"
+        showCloseButton={false}
+        aria-label={`${coin} chart and order history`}
+      >
         <CoinPriceDialogBody
           coin={coin}
+          address={address}
+          view={view}
           markPx={markPx}
-          summary={summary}
           subjectPosition={subjectPosition}
         />
       </DialogContent>
