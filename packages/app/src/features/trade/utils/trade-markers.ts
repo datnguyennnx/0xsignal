@@ -1,6 +1,7 @@
 import type { ChartDataPoint } from "@0xsignal/shared";
 
 import { formatPrice } from "@/core/utils/formatters";
+import { getIntervalMs } from "@/core/utils/hyperliquid";
 
 /**
  * Shape of a Hyperliquid user fill / executed trade.
@@ -22,16 +23,39 @@ export interface HyperliquidFill {
   readonly tid: number;
 }
 
+interface TradeMarkerBase {
+  id: string;
+  time: number;
+  price: number;
+  dir: string;
+}
+
+/**
+ * Bubble marker: viewer fills and the whale's closing/other fills keep the
+ * B/S circle anchored above the candle high.
+ */
+export interface FillTradeMarker extends TradeMarkerBase {
+  side: "buy" | "sell";
+  role: "exit" | "fill";
+}
+
+/**
+ * Entry marker: rendered through `createSeriesMarkers`, so it anchors to its
+ * candle bar (short above, long below), never at the executed price.
+ */
+export interface EntryTradeMarker extends TradeMarkerBase {
+  side: "long" | "short";
+  role: "entry";
+}
+
 /**
  * Logical representation of a trade for HTML overlay rendering.
  * time + price → pixel coordinates via chart API.
  */
-export interface LogicalTradeMarker {
-  id: string;
-  time: number;
-  price: number;
-  side: "buy" | "sell";
-  dir: string;
+export type LogicalTradeMarker = FillTradeMarker | EntryTradeMarker;
+
+export function isEntryTradeMarker(marker: LogicalTradeMarker): marker is EntryTradeMarker {
+  return marker.role === "entry";
 }
 
 /**
@@ -42,16 +66,9 @@ export interface MarkerGroup {
   items: LogicalTradeMarker[];
 }
 
+/** Seconds are derived from the canonical millisecond parser for bucketing. */
 export function intervalToSeconds(interval: string): number {
-  const value = Math.trunc(Number(interval.replaceAll(/[^\d.-]/g, "")));
-  const unit = interval.slice(-1);
-  const multipliers: Record<string, number> = {
-    m: 60,
-    h: 3_600,
-    d: 86_400,
-    w: 604_800,
-  };
-  return value * (multipliers[unit] ?? 3_600);
+  return getIntervalMs(interval) / 1000;
 }
 
 /** Floor ms to candle bucket: ms→s, divide by timeframe, floor, multiply back. */
@@ -65,12 +82,28 @@ function isBuyFill(fill: HyperliquidFill): boolean {
   return fill.side === "B" && (fill.dir === "Open Long" || fill.dir === "Close Short");
 }
 
+function fillRole(dir: string): "exit" | "fill" {
+  return dir.startsWith("Close") ? "exit" : "fill";
+}
+
 /**
  * Upper bound on the fills handed to the marker mapper. Only fills inside the
  * loaded candle window can ever be painted, and a long session accumulates far
  * more history than the chart shows.
  */
 const MAX_MARKER_FILLS = 500;
+
+/**
+ * Newest-first copy capped at the marker limit. Works for both feed shapes:
+ * the viewer's and a whale's fills are keyed by time and tid.
+ */
+export function selectNewestFills<T extends { readonly time: number; readonly tid: number }>(
+  fills: readonly T[],
+  limit: number = MAX_MARKER_FILLS,
+): T[] {
+  const cap = Number.isFinite(limit) ? Math.max(0, Math.trunc(limit)) : MAX_MARKER_FILLS;
+  return [...fills].toSorted((a, b) => b.time - a.time || a.tid - b.tid).slice(0, cap);
+}
 
 interface MarkerFillWindow {
   readonly startMs: number;
@@ -115,8 +148,7 @@ export function selectMarkerFillsInWindow(
 
   // The merged cache is already newest-first, but the REST seed is not
   // guaranteed to be, so order explicitly before slicing.
-  inWindow.sort((a, b) => b.time - a.time);
-  return inWindow.slice(0, MAX_MARKER_FILLS);
+  return selectNewestFills(inWindow);
 }
 
 export function mapFillsToLogicalMarkers(
@@ -139,8 +171,39 @@ export function mapFillsToLogicalMarkers(
       price: Number(fill.px),
       side: isBuyFill(fill) ? "buy" : "sell",
       dir: fill.dir,
+      role: fillRole(fill.dir),
     });
   }
+
+  markers.sort((a, b) => a.time - b.time);
+  return markers;
+}
+
+/** Minimal entry row produced by the S5 `entryMarkers` projection. */ interface EntryMarkerRow {
+  readonly id: string;
+  readonly side: "long" | "short";
+  readonly price: number;
+  readonly time: number;
+  readonly dir: string;
+}
+
+/**
+ * Entry rows feed native v5 markers, which anchor to the candle bar while fills
+ * and exits stay in the HTML overlay. Bucket the time; the fill price stays on
+ * the logical marker but does not place the arrow.
+ */
+export function mapEntryMarkersToLogicalMarkers(
+  entries: readonly EntryMarkerRow[],
+  timeframeSec: number,
+): EntryTradeMarker[] {
+  const markers: EntryTradeMarker[] = entries.map((entry) => ({
+    id: entry.id,
+    time: normalizeFillToCandleTime(entry.time, timeframeSec),
+    price: entry.price,
+    side: entry.side,
+    dir: entry.dir,
+    role: "entry",
+  }));
 
   markers.sort((a, b) => a.time - b.time);
   return markers;
@@ -208,4 +271,24 @@ export function groupMarkersByCandle(markers: readonly LogicalTradeMarker[]): Ma
 /** Tooltip text e.g. "Open Long at $81,000.00". */
 export function buildTooltipText(marker: LogicalTradeMarker): string {
   return `${marker.dir} at ${formatPrice(marker.price)}`;
+}
+
+export type OverflowSide = "buy" | "sell" | "mixed";
+
+/** Side of an overflow chip: never claim a buy when every hidden fill is a sell. */
+export function overflowSide(buyCount: number, sellCount: number): OverflowSide {
+  if (buyCount === 0) return sellCount === 0 ? "mixed" : "sell";
+  return sellCount === 0 ? "buy" : "mixed";
+}
+
+/** Overflow tooltip that states both sides when the hidden fills are mixed. */
+export function buildOverflowTooltip(buyCount: number, sellCount: number): string {
+  const total = buyCount + sellCount;
+  if (buyCount === 0 && sellCount === 0) return "+0 more trades";
+  if (buyCount === 0) return `+${total} more sell${total === 1 ? "" : "s"}`;
+  if (sellCount === 0) return `+${total} more buy${total === 1 ? "" : "s"}`;
+
+  const buys = `${buyCount} buy${buyCount === 1 ? "" : "s"}`;
+  const sells = `${sellCount} sell${sellCount === 1 ? "" : "s"}`;
+  return `+${total} more (${buys}, ${sells})`;
 }

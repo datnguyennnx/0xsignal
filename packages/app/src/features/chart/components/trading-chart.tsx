@@ -1,20 +1,23 @@
-import { useRef, useState, useCallback, useEffect, useMemo } from "react";
-import { createPortal } from "react-dom";
+import { useRef, useCallback, useMemo } from "react";
+import type { ChartDataPoint } from "@0xsignal/shared";
 
 import { useIndicators } from "../hooks/use-indicators";
 import { useChartFeed } from "../hooks/use-chart-feed";
 import { useChartRuntime } from "../hooks/use-chart-runtime";
+import { useChartFullscreen } from "../hooks/use-chart-fullscreen";
 import { HoverProvider, useHoverActions } from "../contexts/hover-context";
-import { INTERVAL_RESTORE_DELAY } from "../utils/constants";
 import {
   alertLevelsToPriceLines,
   usePriceLines,
   type AlertPriceLevel,
   type ChartPriceLine,
 } from "../lib/price-lines";
+import { useChartTheme } from "../lib/theme-store";
+import { useSeriesMarkers } from "../hooks/use-series-markers";
 import { ChartCanvas } from "./chart-canvas";
-import { Surface } from "@/components/surface/surface";
-import type { LogicalTradeMarker } from "@/features/trade/utils/trade-markers";
+import { ChartPanel } from "./chart-panel";
+import { isEntryTradeMarker, type LogicalTradeMarker } from "@/features/trade/utils/trade-markers";
+import { useStableMemo } from "@/lib/use-stable-memo";
 
 interface TradingChartProps {
   symbol: string;
@@ -31,9 +34,17 @@ interface TradingChartProps {
   onOpenAlert?: ((price: number | null) => void) | undefined;
 }
 
-const supportsNativeFullscreen =
-  typeof document !== "undefined" &&
-  typeof document.documentElement.requestFullscreen === "function";
+/** Only the bar shape matters: a price tick inside the same window keeps the set reusable. */
+const candleBucketKey = (candles: readonly ChartDataPoint[]): string => {
+  const first = candles[0];
+  const last = candles.at(-1);
+  return first === undefined || last === undefined
+    ? "0"
+    : `${candles.length}:${first.time}:${last.time}`;
+};
+
+const toCandleTimeSet = (candles: readonly ChartDataPoint[]): Set<number> =>
+  new Set(candles.map((candle) => candle.time));
 
 const TradingChartInner = ({
   symbol,
@@ -47,11 +58,10 @@ const TradingChartInner = ({
   onOpenAlert,
 }: TradingChartProps) => {
   const chartContainerRef = useRef<HTMLDivElement>(null);
-  const panelRef = useRef<HTMLDivElement>(null);
-  const intervalRestoreTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const { panelRef, isFullscreen, isFallbackFullscreen, toggleFullscreen, handleIntervalChange } =
+    useChartFullscreen({ interval, onIntervalChange });
   const { setHoveredCandle } = useHoverActions();
 
-  const [isFullscreen, setIsFullscreen] = useState(false);
   const {
     candles,
     isLoading,
@@ -96,68 +106,17 @@ const TradingChartInner = ({
     onOpenAlert?.(lastPrice ?? null);
   }, [onOpenAlert, lastPrice]);
 
+  const chartTheme = useChartTheme();
+  const entryMarkers = useMemo(
+    () => markers.filter((marker) => isEntryTradeMarker(marker)),
+    [markers],
+  );
+  const bars = candles ?? [];
+  const loadedCandleTimes = useStableMemo(toCandleTimeSet, candleBucketKey(bars), bars);
+
   usePriceLines(chart, candlestickSeries, priceLines);
   usePriceLines(chart, candlestickSeries, alertPriceLines);
-
-  const toggleFullscreen = useCallback(() => {
-    const panel = panelRef.current;
-    if (!panel) return;
-
-    if (!supportsNativeFullscreen) {
-      setIsFullscreen((prev) => !prev);
-      return;
-    }
-
-    if (document.fullscreenElement) {
-      void document.exitFullscreen();
-      return;
-    }
-    // A refused request (permissions policy, stale activation) leaves state to the listener.
-    void panel.requestFullscreen().catch(() => {});
-  }, []);
-
-  useEffect(() => {
-    if (!supportsNativeFullscreen) return () => {};
-
-    const handleFullscreenChange = () => {
-      setIsFullscreen(document.fullscreenElement === panelRef.current);
-    };
-
-    document.addEventListener("fullscreenchange", handleFullscreenChange);
-    return () => {
-      document.removeEventListener("fullscreenchange", handleFullscreenChange);
-    };
-  }, []);
-
-  const isFallbackFullscreen = isFullscreen && !supportsNativeFullscreen;
-
-  const handleIntervalChange = useCallback(
-    (newInterval: string) => {
-      if (newInterval === interval) return;
-      onIntervalChange(newInterval);
-      if (isFallbackFullscreen) {
-        if (intervalRestoreTimerRef.current !== null) {
-          clearTimeout(intervalRestoreTimerRef.current);
-        }
-        // render-path-allow: fallback fullscreen exit delay, not a render-loop timer.
-        intervalRestoreTimerRef.current = setTimeout(() => {
-          intervalRestoreTimerRef.current = null;
-          setIsFullscreen(false);
-        }, INTERVAL_RESTORE_DELAY);
-      }
-    },
-    [interval, onIntervalChange, isFallbackFullscreen],
-  );
-
-  useEffect(
-    () => () => {
-      if (intervalRestoreTimerRef.current !== null) {
-        clearTimeout(intervalRestoreTimerRef.current);
-        intervalRestoreTimerRef.current = null;
-      }
-    },
-    [],
-  );
+  useSeriesMarkers(chart, candlestickSeries, entryMarkers, chartTheme.colors, loadedCandleTimes);
 
   const chartContent = (
     <ChartCanvas
@@ -184,46 +143,15 @@ const TradingChartInner = ({
   );
 
   // One tree for both modes: a fullscreen remount would orphan the chart instance.
-  const panel = (
-    <div
-      ref={panelRef}
-      {...(isFallbackFullscreen
-        ? { role: "dialog", "aria-modal": true, "aria-label": "Chart fullscreen" }
-        : {})}
-      className={
-        isFallbackFullscreen
-          ? "fixed inset-0 isolate z-(--z-overlay) flex flex-col overflow-hidden"
-          : "chart-panel relative isolate panel-contain flex flex-1 h-full flex-col"
-      }
+  return (
+    <ChartPanel
+      panelRef={panelRef}
+      isFullscreen={isFullscreen}
+      isFallbackFullscreen={isFallbackFullscreen}
     >
-      <Surface
-        tier={isFullscreen ? "solid" : "content"}
-        {...(isFullscreen ? { material: "solid" as const } : {})}
-        radius="panel"
-        className={
-          isFallbackFullscreen
-            ? "flex h-full w-full flex-col rounded-none"
-            : isFullscreen
-              ? "flex flex-1 min-h-0 flex-col"
-              : "flex flex-1 min-h-0 flex-col p-panel"
-        }
-      >
-        <div
-          className={
-            isFallbackFullscreen
-              ? "w-full h-full max-w-8xl mx-auto flex flex-col"
-              : "flex-1 flex flex-col gap-2"
-          }
-        >
-          {chartContent}
-        </div>
-      </Surface>
-    </div>
+      {chartContent}
+    </ChartPanel>
   );
-
-  // A fixed overlay inside a `contain` ancestor is clipped to that ancestor; body is the
-  // only parent without one, so the fallback workspace is portalled out.
-  return isFallbackFullscreen ? createPortal(panel, document.body) : panel;
 };
 
 const TradingChartComponent = (props: TradingChartProps) => {
