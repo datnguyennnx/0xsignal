@@ -52,6 +52,7 @@ const makeHarness = (): Harness => {
     upsertPositions: () => Effect.succeed(0),
     deleteClosedPositions: () => Effect.succeed(0),
     queryPositions: () => Effect.succeed<WhalePositionsPage>({ positions: [], nextCursor: null }),
+    queryCoinSummary: () => Effect.die(new Error("queryCoinSummary not exercised")),
     deletePositionsForAddresses: () => Effect.succeed(0),
     pruneStalePositions: () => Effect.succeed(0),
   });

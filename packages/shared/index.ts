@@ -122,6 +122,10 @@ export type {
   WhalePositionsQuery,
   WhalePositionsApiResponse,
   WhaleLeaderboardRow,
+  WhaleLiquidationSide,
+  WhaleLiquidationRow,
+  WhaleSubjectRank,
+  WhaleCoinSummary,
 } from "./schemas/whale";
 export {
   WHALE_POSITIONS_LIMIT_DEFAULT,

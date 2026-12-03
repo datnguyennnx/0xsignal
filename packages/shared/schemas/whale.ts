@@ -56,3 +56,39 @@ export interface WhaleTrade {
   notionalUsd: number;
   time: string;
 }
+
+export type WhaleLiquidationSide = "long" | "short";
+
+export interface WhaleLiquidationRow {
+  userAddress: string;
+  side: WhaleLiquidationSide;
+  liquidationPx: number;
+  entryPx: number | null;
+  notionalUsd: number;
+  distancePct: number | null;
+}
+
+export interface WhaleSubjectRank {
+  rank: number;
+  side: WhaleLiquidationSide;
+  walletCount: number;
+  notionalUsd: number;
+  sharePct: number;
+}
+
+export interface WhaleCoinSummary {
+  coin: string;
+  fetchedAt: string;
+  markPx: number | null;
+  totals: {
+    wallets: number;
+    positions: number;
+    long: { wallets: number; positions: number; notionalUsd: number };
+    short: { wallets: number; positions: number; notionalUsd: number };
+    missingLiquidationPx: number;
+  };
+  ladderTruncated: { long: boolean; short: boolean };
+  ladders: { long: WhaleLiquidationRow[]; short: WhaleLiquidationRow[] };
+  topPositions: WhalePosition[];
+  subject?: WhaleSubjectRank | null;
+}

@@ -5,7 +5,12 @@ import {
   type WhalePosition,
   type WhalePositionsQuery,
 } from "@0xsignal/shared";
-import { WhaleRepo, type WhalePositionKey } from "./repo";
+import {
+  WhaleRepo,
+  type WhaleCoinSummaryData,
+  type WhaleCoinSummaryQuery,
+  type WhalePositionKey,
+} from "./repo";
 import { WhaleConfig } from "./config";
 import { WhaleSources, type WhaleSourceProvider } from "./sources";
 
@@ -23,6 +28,9 @@ interface WhaleServicePort {
     },
     WhaleServiceError
   >;
+  readonly queryCoinSummary: (
+    q: WhaleCoinSummaryQuery,
+  ) => Effect.Effect<WhaleCoinSummaryData, WhaleServiceError>;
 }
 
 export class WhaleService extends Context.Service<WhaleService, WhaleServicePort>()(
@@ -287,5 +295,14 @@ export const makeWhaleService = () =>
         repo
           .queryPositions(q)
           .pipe(Effect.mapError(mapRepoError("Failed to query whale positions"))),
+
+      queryCoinSummary: (q) =>
+        Effect.gen(function* () {
+          const summary = yield* repo
+            .queryCoinSummary(q)
+            .pipe(Effect.mapError(mapRepoError("Failed to query whale coin summary")));
+          const { subject, ...rest } = summary;
+          return q.address === undefined ? rest : { ...rest, subject: subject ?? null };
+        }),
     });
   });
