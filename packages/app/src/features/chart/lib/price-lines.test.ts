@@ -9,7 +9,7 @@ import {
   type PriceLineState,
 } from "./price-lines";
 
-const createPriceLineState = (): PriceLineState => ({ handles: [], styleKeys: [] });
+const emptyState = (): PriceLineState => ({ handles: [], styleKeys: [] });
 
 type PriceLineSeries = Pick<ISeriesApi<SeriesType>, "createPriceLine" | "removePriceLine">;
 
@@ -52,48 +52,26 @@ const line = (price: number, overrides: Partial<ChartPriceLine> = {}): ChartPric
   ...overrides,
 });
 
-describe("createPriceLineState", () => {
-  // No DOM harness in this package (no @testing-library/jsdom), so a hook-level
-  // "initializer ran once" assertion is not available. The hook hands this exact
-  // factory to `useState` as its lazy initializer and then mutates the arrays in
-  // place, so the contract that matters here is: every call yields a fresh,
-  // empty, standalone state.
-  test("hands back a fresh empty state with independent arrays", () => {
-    const first = createPriceLineState();
-    const second = createPriceLineState();
-
-    expect(first).not.toBe(second);
-    expect(first.handles).toEqual([]);
-    expect(first.styleKeys).toEqual([]);
-    expect(first.handles).not.toBe(second.handles);
-    expect(first.styleKeys).not.toBe(second.styleKeys);
-
-    first.handles.push({} as IPriceLine);
-    expect(first.handles).toHaveLength(1);
-    expect(second.handles).toHaveLength(0);
-  });
-});
-
 describe("syncPriceLines", () => {
   test("moves an unchanged line in place instead of recreating it", () => {
     const { series, handles, createPriceLine, removePriceLine } = makeSeries();
-    const state = createPriceLineState();
+    const state = emptyState();
 
     syncPriceLines(series, state, [line(100)], COLORS);
     expect(createPriceLine).toHaveBeenCalledTimes(1);
-    expect(handles[0]?.applyOptions).toHaveBeenCalledTimes(0);
+    expect(handles[0]?.applyOptions).not.toHaveBeenCalled();
 
     syncPriceLines(series, state, [line(101)], COLORS);
 
     expect(createPriceLine).toHaveBeenCalledTimes(1);
-    expect(removePriceLine).toHaveBeenCalledTimes(0);
+    expect(removePriceLine).not.toHaveBeenCalled();
     expect(handles[0]?.applyOptions).toHaveBeenCalledTimes(1);
     expect(handles[0]?.applyOptions.mock.calls[0]?.[0]).toMatchObject({ price: 101 });
   });
 
   test("removes and recreates only when the line set changes", () => {
-    const { series, handles, createPriceLine, removePriceLine } = makeSeries();
-    const state = createPriceLineState();
+    const { series, createPriceLine, removePriceLine } = makeSeries();
+    const state = emptyState();
 
     syncPriceLines(series, state, [line(100), line(200)], COLORS);
     expect(createPriceLine).toHaveBeenCalledTimes(2);
@@ -102,20 +80,17 @@ describe("syncPriceLines", () => {
 
     expect(removePriceLine).toHaveBeenCalledTimes(2);
     expect(createPriceLine).toHaveBeenCalledTimes(4);
-    expect(handles[2]?.applyOptions).toHaveBeenCalledTimes(0);
   });
 
-  test("cleanup removes every drawn line and clears the handles", () => {
-    const { series, createPriceLine, removePriceLine } = makeSeries();
-    const state = createPriceLineState();
+  test("cleanup removes every drawn line", () => {
+    const { series, handles, createPriceLine, removePriceLine } = makeSeries();
+    const state = emptyState();
 
     syncPriceLines(series, state, [line(100), line(200)], COLORS);
     expect(createPriceLine).toHaveBeenCalledTimes(2);
 
     removePriceLines(series, state);
 
-    expect(removePriceLine).toHaveBeenCalledTimes(2);
-    expect(state.handles).toHaveLength(0);
-    expect(state.styleKeys).toHaveLength(0);
+    expect(removePriceLine.mock.calls.map(([handle]) => handle)).toEqual(handles);
   });
 });

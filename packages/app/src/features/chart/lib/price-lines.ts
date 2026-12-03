@@ -18,6 +18,8 @@ export interface ChartPriceLine {
   tone: "gain" | "loss" | "muted" | "accent" | "warn";
   /** Crowd levels recede to a hairline; the subject's own levels carry the weight. */
   emphasis: "crowd" | "subject";
+  /** Stable handle identity: an all-id set reconciles by id, any id-less set keeps the legacy style+title keying. */
+  id?: string;
   title?: string;
   dashed?: boolean;
   axisLabelVisible?: boolean;
@@ -128,15 +130,67 @@ const toPriceLineOptions = (
   };
 };
 
-/** The chart's price-line handles plus the style signatures they were created from. */
+/**
+ * The chart's price-line handles plus the identity they were created from: ids for
+ * id-keyed sets, style signatures otherwise.
+ */
 export interface PriceLineState {
   handles: IPriceLine[];
   styleKeys: string[];
+  ids?: string[];
 }
 
 const createPriceLineState = (): PriceLineState => ({ handles: [], styleKeys: [] });
 
 type PriceLineSeries = Pick<ISeriesApi<SeriesType>, "createPriceLine" | "removePriceLine">;
+
+const lineId = (line: ChartPriceLine): string | undefined => (line.id === "" ? undefined : line.id);
+
+const isIdKeyed = (lines: readonly ChartPriceLine[]): boolean =>
+  lines.every((line) => lineId(line) !== undefined);
+
+/** Reorder-safe and style-safe: only a vanished id removes a handle. Duplicate ids are a caller bug, so the first entry wins. */
+function syncById(
+  series: PriceLineSeries,
+  state: PriceLineState,
+  lines: readonly ChartPriceLine[],
+  colors: Record<string, string>,
+): void {
+  const seen = new Set<string>();
+  const desired: { id: string; line: ChartPriceLine }[] = [];
+  for (const line of lines) {
+    const id = lineId(line);
+    if (id === undefined || seen.has(id)) continue;
+    seen.add(id);
+    desired.push({ id, line });
+  }
+
+  if (state.ids === undefined) {
+    for (const handle of state.handles) series.removePriceLine(handle);
+    state.handles = [];
+    state.styleKeys = [];
+  }
+
+  const ids = state.ids ?? [];
+  state.ids = ids;
+
+  for (let index = ids.length - 1; index >= 0; index -= 1) {
+    if (seen.has(ids[index])) continue;
+    series.removePriceLine(state.handles[index]);
+    state.handles.splice(index, 1);
+    ids.splice(index, 1);
+  }
+
+  for (const entry of desired) {
+    const index = ids.indexOf(entry.id);
+    if (index === -1) {
+      state.handles.push(series.createPriceLine(toPriceLineOptions(entry.line, colors)));
+      ids.push(entry.id);
+    } else {
+      state.handles[index].applyOptions(toPriceLineOptions(entry.line, colors));
+    }
+  }
+}
 
 /**
  * Reconcile the drawn lines with the requested set. The same set (identified by
@@ -150,6 +204,16 @@ export function syncPriceLines(
   colors: Record<string, string>,
 ): void {
   const drawable = priceLines?.filter((line) => isDrawable(line)) ?? [];
+  if (isIdKeyed(drawable)) {
+    syncById(series, state, drawable, colors);
+    return;
+  }
+  if (state.ids !== undefined) {
+    for (const handle of state.handles) series.removePriceLine(handle);
+    state.handles = [];
+    state.styleKeys = [];
+    delete state.ids;
+  }
   const nextKeys = drawable.map((line) => styleKey(line));
   const sameSet =
     nextKeys.length === state.styleKeys.length &&
@@ -169,10 +233,15 @@ export function syncPriceLines(
   }
 }
 
-export function removePriceLines(series: PriceLineSeries, state: PriceLineState): void {
-  for (const handle of state.handles) series.removePriceLine(handle);
+const clearPriceLineState = (state: PriceLineState): void => {
   state.handles = [];
   state.styleKeys = [];
+  delete state.ids;
+};
+
+export function removePriceLines(series: PriceLineSeries, state: PriceLineState): void {
+  for (const handle of state.handles) series.removePriceLine(handle);
+  clearPriceLineState(state);
 }
 
 /**
@@ -199,8 +268,7 @@ export function usePriceLines<TSeries extends SeriesType>(
     return () => {
       // A destroyed chart keeps no panes, and its removal took the lines with it.
       if (chart === null || series === null || chart.panes().length === 0) {
-        state.handles = [];
-        state.styleKeys = [];
+        clearPriceLineState(state);
         return;
       }
       removePriceLines(series, state);
