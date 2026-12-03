@@ -1,4 +1,4 @@
-import { memo, useMemo } from "react";
+import { memo, useMemo, type ReactNode } from "react";
 import {
   Table,
   TableHeader,
@@ -19,6 +19,7 @@ import {
 import { getOrderType, getTriggerLabel, formatOrderValue } from "../utils/trigger-utils";
 import { c, cNum, cHead, cHeadNum } from "../utils/orderbook-table-classes";
 import { prepareFillRows } from "../lib/order-history-rows";
+import { assignOrderRowKeys } from "@/features/whales/lib/entry-proof";
 import type { UserFill, HistoricalOrderEntry } from "@0xsignal/shared";
 
 interface TradeHistoryTableProps {
@@ -26,6 +27,7 @@ interface TradeHistoryTableProps {
   isFillsLoading: boolean;
   isFillsError?: boolean;
   onRetry?: (() => void) | undefined;
+  footer?: ReactNode;
 }
 
 interface HistoryOrderTableProps {
@@ -33,6 +35,7 @@ interface HistoryOrderTableProps {
   isHistLoading: boolean;
   isHistError?: boolean;
   onRetry?: (() => void) | undefined;
+  footer?: ReactNode;
 }
 
 /* Trade History (fills) */
@@ -42,8 +45,9 @@ export const TradeHistoryTable = memo(function TradeHistoryTable({
   isFillsLoading,
   isFillsError = false,
   onRetry,
+  footer,
 }: TradeHistoryTableProps) {
-  // The page slice is already 20 rows; memoizing keeps the Map and the eight formatted
+  // The passed window is already trimmed; memoizing keeps the Map and the eight formatted
   // cells off every unrelated parent render.
   const rows = useMemo(() => prepareFillRows(fills), [fills]);
   const state = resolveRowStatus({
@@ -52,7 +56,7 @@ export const TradeHistoryTable = memo(function TradeHistoryTable({
     rowCount: rows.length,
   });
   return (
-    <Table className="table-cull">
+    <Table className="table-cull" footer={footer}>
       <FillHistoryTableHeader />
       <TableBody>
         {state === "ready" ? (
@@ -93,19 +97,48 @@ export const TradeHistoryTable = memo(function TradeHistoryTable({
 
 /* Order History (historical orders) */
 
+interface KeyedOrderRow {
+  readonly entry: HistoricalOrderEntry;
+  readonly key: string;
+}
+
+/**
+ * `assignOrderRowKeys` collapses identical payloads onto one key; keeping the
+ * first occurrence means every row the table renders owns a unique React key.
+ * Differing payloads under the same oid keep their stable `#2`, `#3` suffixes.
+ */
+function keyedOrderRows(orders: readonly HistoricalOrderEntry[] | undefined): KeyedOrderRow[] {
+  if (orders === undefined) return [];
+
+  const keys = assignOrderRowKeys(orders);
+  const seen = new Set<string>();
+  const rows: KeyedOrderRow[] = [];
+
+  orders.forEach((entry, index) => {
+    const key = keys[index];
+    if (key === undefined || seen.has(key)) return;
+    seen.add(key);
+    rows.push({ entry, key });
+  });
+
+  return rows;
+}
+
 export const HistoryOrderTable = memo(function HistoryOrderTable({
   histOrders,
   isHistLoading,
   isHistError = false,
   onRetry,
+  footer,
 }: HistoryOrderTableProps) {
+  const orderRows = useMemo(() => keyedOrderRows(histOrders), [histOrders]);
   const state = resolveRowStatus({
     isLoading: isHistLoading,
     isError: isHistError,
-    rowCount: histOrders?.length ?? 0,
+    rowCount: orderRows.length,
   });
   return (
-    <Table className="table-cull">
+    <Table className="table-cull" footer={footer}>
       <TableHeader>
         <TableRow>
           <TableHead className={cHead}>Time</TableHead>
@@ -124,8 +157,8 @@ export const HistoryOrderTable = memo(function HistoryOrderTable({
         </TableRow>
       </TableHeader>
       <TableBody>
-        {state === "ready" && histOrders !== undefined ? (
-          histOrders.map((entry) => {
+        {state === "ready" ? (
+          orderRows.map(({ entry, key }) => {
             const o = entry.order;
             const ot = getOrderType(o);
             const isTrigger = ot === "Stop Market" || ot === "Take Profit Market";
@@ -158,7 +191,7 @@ export const HistoryOrderTable = memo(function HistoryOrderTable({
             }
 
             return (
-              <TableRow key={`${o.oid}-${entry.status}-${entry.statusTimestamp}`}>
+              <TableRow key={key}>
                 <TableCell className={`${c} tabular-nums`}>
                   {formatTime(entry.statusTimestamp)}
                 </TableCell>
