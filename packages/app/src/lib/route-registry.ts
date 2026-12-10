@@ -1,9 +1,8 @@
 export const DEFAULT_INSTRUMENT_PATH = "/trade/BTC";
-export const LOGIN_PATH = "/login";
 export const AUTH_CALLBACK_PATH = "/auth/callback";
 export const REFRESH_TOKEN_PATH = "/auth/refresh";
 
-export const BOOTSTRAP_SKIP_PATHS: readonly string[] = [LOGIN_PATH, AUTH_CALLBACK_PATH];
+export const BOOTSTRAP_SKIP_PATHS: readonly string[] = [AUTH_CALLBACK_PATH];
 
 const bootstrapSkipPaths = new Set(BOOTSTRAP_SKIP_PATHS);
 
@@ -19,10 +18,6 @@ export const AUTHED_PREFIXES: readonly string[] = authedApiRoots;
 
 export function defaultInstrumentPath(): string {
   return DEFAULT_INSTRUMENT_PATH;
-}
-
-export function loginPath(): string {
-  return LOGIN_PATH;
 }
 
 export function refreshTokenPath(): string {

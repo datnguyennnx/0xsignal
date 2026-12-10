@@ -22,7 +22,6 @@ export const CONNECT_WALLET_KEYS = {
   tradeOrderForm: "trade-order-form",
   tradeMarginMode: "trade-margin-mode",
   tradeAdjustLeverage: "trade-adjust-leverage",
-  settingsApiConsole: "settings-api-console",
 } as const;
 
 export type ConnectWalletKey = (typeof CONNECT_WALLET_KEYS)[keyof typeof CONNECT_WALLET_KEYS];
@@ -64,16 +63,12 @@ export interface AppStoreState {
   theme: ThemePreference;
   systemTheme: ThemeMode;
   connectWalletOpen: Partial<Record<ConnectWalletKey, boolean>>;
-  dirtyFormPaths: Set<string>;
 
   setTheme: (theme: ThemePreference) => void;
   setSystemTheme: (sys: ThemeMode) => void;
   openConnectWallet: (key: ConnectWalletKey) => void;
   closeConnectWallet: (key: ConnectWalletKey) => void;
   isConnectWalletOpen: (key: ConnectWalletKey) => boolean;
-  markDirty: (path: string) => void;
-  markClean: (path: string) => void;
-  hasUnsavedChanges: () => boolean;
   checkSchemaVersion: () => void;
 }
 
@@ -88,7 +83,6 @@ export const useAppStore = create<AppStoreState>()(
           theme: initialTheme,
           systemTheme: initialSystemTheme,
           connectWalletOpen: {},
-          dirtyFormPaths: new Set<string>(),
 
           setTheme: (newTheme: ThemePreference) => {
             writeThemePreference(newTheme);
@@ -113,24 +107,6 @@ export const useAppStore = create<AppStoreState>()(
 
           isConnectWalletOpen: (key: ConnectWalletKey) => {
             return get().connectWalletOpen[key] ?? false;
-          },
-
-          markDirty: (path: string) => {
-            set((state) => ({
-              dirtyFormPaths: new Set([...state.dirtyFormPaths, path]),
-            }));
-          },
-
-          markClean: (path: string) => {
-            set((state) => {
-              const next = new Set(state.dirtyFormPaths);
-              next.delete(path);
-              return { dirtyFormPaths: next };
-            });
-          },
-
-          hasUnsavedChanges: () => {
-            return get().dirtyFormPaths.size > 0;
           },
 
           checkSchemaVersion: () => {
@@ -178,11 +154,5 @@ export function initAppStore(): void {
   const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
   mediaQuery.addEventListener("change", (e) => {
     useAppStore.getState().setSystemTheme(e.matches ? "dark" : "light");
-  });
-
-  window.addEventListener("beforeunload", (e) => {
-    if (useAppStore.getState().hasUnsavedChanges()) {
-      e.preventDefault();
-    }
   });
 }

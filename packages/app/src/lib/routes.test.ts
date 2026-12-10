@@ -1,11 +1,11 @@
 /// <reference types="bun-types" />
+import { existsSync } from "node:fs";
 import { describe, expect, test } from "bun:test";
 
 import {
   AUTH_CALLBACK_PATH,
   BOOTSTRAP_SKIP_PATHS,
   DEFAULT_INSTRUMENT_PATH,
-  LOGIN_PATH,
   isBootstrapSkipPath,
   redirectTargetFor,
 } from "./route-registry";
@@ -46,11 +46,9 @@ describe("preload prefixes", () => {
 
 describe("route registry", () => {
   test("the manifest reads its paths and redirect from the registry", () => {
-    const login = ROUTE_MANIFEST.find((entry) => entry.page === "login");
     const callback = ROUTE_MANIFEST.find((entry) => entry.page === "auth-callback");
     const trade = ROUTE_MANIFEST.find((entry) => entry.path === "/trade");
 
-    expect(login?.path).toBe(LOGIN_PATH);
     expect(callback?.path).toBe(AUTH_CALLBACK_PATH);
     expect(trade?.redirectTo).toBe(DEFAULT_INSTRUMENT_PATH);
     expect(redirectTargetFor("/trade")).toBe(DEFAULT_INSTRUMENT_PATH);
@@ -58,8 +56,8 @@ describe("route registry", () => {
 });
 
 describe("bootstrap-skip paths", () => {
-  test("login and the callback skip the boot session restore", () => {
-    expect(BOOTSTRAP_SKIP_PATHS).toEqual([LOGIN_PATH, AUTH_CALLBACK_PATH]);
+  test("only the auth callback skips the boot session restore", () => {
+    expect(BOOTSTRAP_SKIP_PATHS).toEqual([AUTH_CALLBACK_PATH]);
     for (const path of BOOTSTRAP_SKIP_PATHS) expect(isBootstrapSkipPath(path)).toBe(true);
     expect(isBootstrapSkipPath("/alerts")).toBe(false);
   });
@@ -67,6 +65,26 @@ describe("bootstrap-skip paths", () => {
   test("the match is exact, so nested paths still restore the session", () => {
     expect(isBootstrapSkipPath("/alerts/1")).toBe(false);
     expect(isBootstrapSkipPath("/")).toBe(false);
-    expect(isBootstrapSkipPath(`${LOGIN_PATH}?next=/trade`)).toBe(false);
+    expect(isBootstrapSkipPath(`${AUTH_CALLBACK_PATH}?code=test`)).toBe(false);
+  });
+});
+
+describe("login removal", () => {
+  const loginPage = new URL("../pages/login.tsx", import.meta.url);
+  const authCallbackPage = new URL("../pages/auth-callback.tsx", import.meta.url);
+
+  test("/login has no page, manifest entry, or preload hint", () => {
+    expect(existsSync(loginPage)).toBe(false);
+    expect(ROUTE_MANIFEST.some((entry) => entry.path === "/login")).toBe(false);
+    expect(ROUTE_MANIFEST.map((entry) => String(entry.page))).not.toContain("login");
+    expect(PRELOAD_PREFIXES.map((entry) => entry.prefix)).not.toContain("/login");
+  });
+
+  test("/auth/callback keeps its bare route and bootstrap skip", () => {
+    expect(existsSync(authCallbackPage)).toBe(true);
+    const callback = ROUTE_MANIFEST.find((entry) => entry.path === AUTH_CALLBACK_PATH);
+    expect(callback?.page).toBe("auth-callback");
+    expect(callback?.shell).toBe("bare");
+    expect(isBootstrapSkipPath(AUTH_CALLBACK_PATH)).toBe(true);
   });
 });

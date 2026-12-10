@@ -11,10 +11,8 @@ import {
   type PersistedAuthState as PersistedAuthStateShape,
 } from "@/lib/auth-session";
 import { registerAuthTokenBridge } from "@/lib/auth-token";
-import { loginPath } from "@/lib/route-registry";
 import { CLEARED_WALLET_STATUS, fetchWalletStatus, type WalletStatus } from "@/lib/wallet-listing";
 
-export { loginPath };
 export type PersistedAuthState = PersistedAuthStateShape;
 
 export function selectPersistedAuthState(state: {

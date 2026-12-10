@@ -1,12 +1,13 @@
 import { lazy, Suspense, useMemo, useState } from "react";
-import { Link, useLocation } from "react-router";
+import { useLocation } from "react-router";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { Region } from "@/components/region";
 import { Surface } from "@/components/surface/surface";
+import { CONNECT_WALLET_KEYS, openConnectWallet } from "@/components/connect-wallet-loader";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useOwnAddress } from "@/hooks/use-effective-address";
-import { loginPath, useAuthStore } from "@/stores/use-auth-store";
+import { useAuthStore } from "@/stores/use-auth-store";
 import { PortfolioSummaryCard } from "@/features/portfolio/components/portfolio-summary-card";
 import { usePortfolio, useWhalePortfolio } from "@/features/portfolio/hooks/use-portfolio-data";
 import {
@@ -15,9 +16,10 @@ import {
   type ChartView,
 } from "@/features/portfolio/lib/pnl-series";
 import { preloadPnlChart } from "@/features/portfolio/lib/preload-pnl-chart";
-import type { PortfolioPeriod } from "@/features/portfolio/utils/constants";
 
 import { SURFACE } from "./portfolio-summary.constants";
+
+type PortfolioPeriod = Parameters<typeof pnlValues>[2];
 
 const PortfolioPnLChart = lazy(() =>
   preloadPnlChart().then((m) => ({ default: m.PortfolioPnLChart })),
@@ -82,7 +84,12 @@ export function PortfolioOverview({ readOnlyAddress }: PortfolioOverviewProps) {
             title: "Sign in to view your portfolio",
             description: "Sign in to see your balances, positions, and PnL history.",
             action: (
-              <Button render={<Link to={loginPath()} />} nativeButton={false} variant="outline">
+              <Button
+                variant="outline"
+                onClick={() => {
+                  openConnectWallet(CONNECT_WALLET_KEYS.portfolioPositions);
+                }}
+              >
                 Sign In
               </Button>
             ),

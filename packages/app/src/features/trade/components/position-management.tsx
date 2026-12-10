@@ -2,9 +2,13 @@ import { useCallback, useRef, useState } from "react";
 import { Surface } from "@/components/surface/surface";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList } from "@/components/ui/tabs";
-import { CONNECT_WALLET_KEYS, ConnectWalletMount } from "@/components/connect-wallet-loader";
+import {
+  CONNECT_WALLET_KEYS,
+  ConnectWalletMount,
+  openConnectWallet,
+} from "@/components/connect-wallet-loader";
 import { useOwnAddress } from "@/hooks/use-effective-address";
-import { loginPath, useAuthStore } from "@/stores/use-auth-store";
+import { useAuthStore } from "@/stores/use-auth-store";
 import { PositionManagementPanels, PositionTabTriggers } from "./position-management-panels";
 import { PositionManagementModals } from "./position-management-modals";
 import { SigningDisabledNotice, PositionManagementScrollEdge } from "./position-management-chrome";
@@ -61,10 +65,12 @@ function PositionManagementSignIn({ variant }: { variant: "fill" | "flow" }) {
           Sign in to see your balances, positions, and open orders.
         </p>
         <Button
-          render={<a href={loginPath()} aria-label="Sign In" />}
-          nativeButton={false}
+          type="button"
           variant="outline"
           className="mt-2"
+          onClick={() => {
+            openConnectWallet(CONNECT_WALLET_KEYS.tradePositionManagement);
+          }}
         >
           Sign In
         </Button>

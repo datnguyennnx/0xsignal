@@ -70,7 +70,6 @@ const PAGE_CHUNKS: Record<PageStem, PageChunkSpec> = {
   alerts: pageRoute(() => import("@/pages/alerts").then((m) => m.AlertsPage)),
   "auth-callback": pageRoute(() => import("@/pages/auth-callback").then((m) => m.AuthCallbackPage)),
   calendar: pageRoute(() => import("@/pages/calendar").then((m) => m.CalendarPage)),
-  login: pageRoute(() => import("@/pages/login").then((m) => m.LoginPage)),
   "not-found": pageRoute(() => import("@/pages/not-found").then((m) => m.NotFoundPage)),
   portfolio: pageRoute(() => import("@/pages/portfolio").then((m) => m.PortfolioPage)),
   settings: pageRoute(() => import("@/pages/settings").then((m) => m.SettingsPage)),

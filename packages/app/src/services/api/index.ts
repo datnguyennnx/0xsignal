@@ -22,7 +22,7 @@ import {
   getUserVaultEquities,
   getUserFunding,
 } from "./user";
-import { exchangeCode, getAuthMe, logout, updateProfile, refreshToken } from "./auth";
+import { exchangeCode, getAuthMe, logout, refreshToken } from "./auth";
 import {
   listWallets,
   createWallet,
@@ -49,7 +49,6 @@ export const api = {
   exchangeCode,
   getAuthMe,
   logout,
-  updateProfile,
   refreshToken,
   listWallets,
   createWallet,

@@ -16,19 +16,6 @@ export function logout() {
   });
 }
 
-export function updateProfile(params: { displayName: string }) {
-  return fetchJson<{
-    userId: string;
-    provider: string;
-    avatarUrl: string | null;
-    displayName: string | null;
-  }>(`${API_BASE}${AUTH_ME_API_ROOT}/profile`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(params),
-  });
-}
-
 export function exchangeCode(code: string) {
   return fetchJson<{
     accessToken: string;

@@ -1,11 +1,9 @@
-import { Link } from "react-router";
-
 import { EmptyState } from "@/components/empty-state";
 import { ErrorState } from "@/components/error-state";
+import { CONNECT_WALLET_KEYS, openConnectWallet } from "@/components/connect-wallet-loader";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { AsyncState } from "@/lib/async-state";
-import { loginPath } from "@/lib/route-registry";
 import type { ApiRule } from "@/services/api/alerts";
 
 import { useAlertDeliveries } from "../hooks/use-alert-deliveries";
@@ -48,7 +46,12 @@ export function AlertsSignedOut() {
       title="Sign in to view your alerts"
       description="Sign in to create alert rules and choose where they're delivered."
       action={
-        <Button render={<Link to={loginPath()} />} nativeButton={false} variant="outline">
+        <Button
+          variant="outline"
+          onClick={() => {
+            openConnectWallet(CONNECT_WALLET_KEYS.nav);
+          }}
+        >
           Sign In
         </Button>
       }

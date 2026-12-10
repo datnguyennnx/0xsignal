@@ -4,7 +4,7 @@
  * imports it, so it must never reach a page component, a store or the router.
  */
 
-import { AUTH_CALLBACK_PATH, LOGIN_PATH, redirectTargetFor } from "./route-registry";
+import { AUTH_CALLBACK_PATH, redirectTargetFor } from "./route-registry";
 
 /** Page module stems, matching `src/pages/<stem>.tsx`. */
 export type PageStem =
@@ -12,7 +12,6 @@ export type PageStem =
   | "asset-detail"
   | "auth-callback"
   | "calendar"
-  | "login"
   | "not-found"
   | "portfolio"
   | "settings"
@@ -38,12 +37,6 @@ export interface RouteManifestEntry {
 
 /** Table order is render order; the dynamic trade paths share one page chunk. */
 export const ROUTE_MANIFEST: readonly RouteManifestEntry[] = [
-  {
-    path: LOGIN_PATH,
-    page: "login",
-    title: "Welcome back",
-    shell: "bare",
-  },
   {
     path: AUTH_CALLBACK_PATH,
     page: "auth-callback",

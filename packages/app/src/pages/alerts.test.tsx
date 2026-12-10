@@ -4,10 +4,10 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router";
 
-import { loginPath } from "@/lib/route-registry";
+import { CONNECT_WALLET_KEYS, useAppStore } from "@/stores/use-app-store";
 import { useAuthStore } from "@/stores/use-auth-store";
 
-import { cleanup, renderDom } from "../../test/render";
+import { cleanup, fireEvent, renderDom } from "../../test/render";
 import { AlertsPage } from "./alerts";
 
 const originalFetch = globalThis.fetch;
@@ -46,6 +46,7 @@ beforeEach(() => {
 
 afterEach(() => {
   globalThis.fetch = originalFetch;
+  useAppStore.setState({ connectWalletOpen: {} });
   cleanup();
 });
 
@@ -56,8 +57,14 @@ describe("AlertsPage signed out", () => {
     expect(view.getByText("Sign in to view your alerts")).toBeDefined();
     expect(view.container.querySelector('[aria-busy="true"]')).toBeNull();
 
-    const signIn = view.container.querySelector(`a[href="${loginPath()}"]`);
-    expect(signIn?.textContent ?? "").toContain("Sign In");
+    const signIn = [...view.container.querySelectorAll("button")].find(
+      (node) => node.textContent?.trim() === "Sign In",
+    );
+    expect(signIn).toBeDefined();
+
+    fireEvent.click(signIn as HTMLButtonElement);
+    expect(useAppStore.getState().isConnectWalletOpen(CONNECT_WALLET_KEYS.nav)).toBe(true);
+    expect(view.container.querySelector('a[href="/login"]')).toBeNull();
 
     expect(fetchCalls.filter((url) => url.includes("/alerts"))).toHaveLength(0);
   });
