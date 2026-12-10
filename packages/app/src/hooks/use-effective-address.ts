@@ -13,7 +13,7 @@ export function useOwnAddress(): string | undefined {
 }
 
 export function useWhaleAddress(): string | undefined {
-  return useAccountView().whaleAddress;
+  return useAccountView().viewedAddress;
 }
 
 export function useIsSigningDisabled(): boolean {
