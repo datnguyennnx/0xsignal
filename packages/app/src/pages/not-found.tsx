@@ -1,6 +1,7 @@
 import { Link } from "react-router";
 import { Button } from "@/components/ui/button";
 import { StateArt } from "@/components/state-art";
+import { defaultInstrumentPath } from "@/lib/route-registry";
 import { ArrowLeft } from "lucide-react";
 
 export function NotFoundPage() {
@@ -10,7 +11,9 @@ export function NotFoundPage() {
         <StateArt size="md" />
 
         <div className="flex flex-col gap-1">
-          <h1 className="type-display font-bold tracking-tighter text-muted-foreground">404</h1>
+          <h1 className="type-display font-bold tracking-(--tracking-display) text-muted-foreground">
+            404
+          </h1>
           <p className="type-title font-medium text-foreground">Page Not Found</p>
         </div>
 
@@ -20,7 +23,7 @@ export function NotFoundPage() {
         </p>
 
         <Button
-          render={<Link to="/trade/BTC" />}
+          render={<Link to={defaultInstrumentPath()} />}
           nativeButton={false}
           variant="outline"
           className="gap-inline self-center"

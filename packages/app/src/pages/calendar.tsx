@@ -7,8 +7,7 @@ export function CalendarPage(): JSX.Element {
   const { pathname } = useLocation();
 
   return (
-    <div className="container-fluid flex flex-1 min-h-0 flex-col">
-      <h1 className="sr-only">Calendar</h1>
+    <div className="container-fluid flex h-full min-h-0 w-full flex-col">
       <ErrorBoundary resetKey={pathname}>
         <CalendarBoard />
       </ErrorBoundary>

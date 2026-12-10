@@ -13,9 +13,52 @@
       content="0xsignal — professional-grade crypto trading terminal. Real-time orderbook, advanced charting with ICT/Wyckoff analysis, and portfolio management for Hyperliquid."
     />
     <title>0xsignal — Crypto Trading Terminal</title>
+    <script>
+      (function () {
+        var root = document.documentElement;
+        var theme = null;
+        try {
+          var stored = localStorage.getItem("vite-ui-theme");
+          if (stored === "light" || stored === "dark") theme = stored;
+          else if (stored !== "system") {
+            var saved = JSON.parse(localStorage.getItem("0xsignal-app-store") || "null");
+            var storedTheme = saved && saved.state && saved.state.theme;
+            if (storedTheme === "light" || storedTheme === "dark") theme = storedTheme;
+          }
+        } catch (error) {}
+        if (!theme) {
+          theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        }
+        root.classList.remove("light", "dark");
+        root.classList.add(theme);
+        root.dataset.theme = theme;
+        root.style.colorScheme = theme;
+      })();
+    </script>
+    <script>
+      (function () {
+        var prefs = null;
+        try {
+          var saved = JSON.parse(localStorage.getItem("0xsignal.appearance.v1") || "null");
+          prefs = saved && saved.state ? saved.state : saved;
+        } catch (error) {}
+        if (!prefs) return;
+        if (
+          prefs.density === "compact" ||
+          prefs.density === "comfortable" ||
+          prefs.density === "spacious"
+        ) {
+          document.documentElement.dataset.density = prefs.density;
+        }
+        if (prefs.uiScale === "small" || prefs.uiScale === "large" || prefs.uiScale === "xl") {
+          document.documentElement.dataset.uiScale = prefs.uiScale;
+        }
+      })();
+    </script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root" class="app-root"></div>
+    <div id="overlay-root" class="overlay-host"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

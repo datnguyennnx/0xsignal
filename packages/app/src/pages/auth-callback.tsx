@@ -6,8 +6,7 @@ import { useAuthStore } from "@/stores/use-auth-store";
 import { queryKeys } from "@/lib/query-keys";
 import { ErrorState } from "@/components/error-state";
 import { isAborted } from "@/pages/auth-callback-utils";
-
-const TRADE_ROUTE = "/trade/BTC";
+import { defaultInstrumentPath } from "@/lib/route-registry";
 
 function readCode(): string | null {
   const code = new URLSearchParams(window.location.search).get("code");
@@ -60,7 +59,7 @@ export function AuthCallbackPage() {
     onSuccess: (completed) => {
       if (completed) {
         void queryClient.invalidateQueries({ queryKey: queryKeys.user.all });
-        void navigate(TRADE_ROUTE, { replace: true });
+        void navigate(defaultInstrumentPath(), { replace: true });
       }
     },
   });
@@ -68,7 +67,7 @@ export function AuthCallbackPage() {
   const run = useCallback(() => {
     const code = readCode();
     if (code === null) {
-      void navigate(TRADE_ROUTE, { replace: true });
+      void navigate(defaultInstrumentPath(), { replace: true });
       return;
     }
     mutate(code);

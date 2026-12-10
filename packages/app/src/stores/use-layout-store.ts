@@ -4,10 +4,10 @@ import {
   INITIAL_LAYOUT,
   LAYOUT_STORAGE_KEY,
   initialLayoutForViewport,
-} from "@/features/asset-detail/utils/constants";
-import { resolveCollisions, clampToMin } from "@/features/asset-detail/utils/collision";
-import { pushBelow } from "@/features/asset-detail/utils/resize-push";
-import type { LayoutItem } from "@/features/asset-detail/utils/types";
+} from "@/core/grid/constants";
+import { resolveCollisions, clampToMin } from "@/core/grid/collision";
+import { pushBelow } from "@/core/grid/resize-push";
+import type { LayoutItem } from "@/core/grid/types";
 
 type PersistedLayout = { items: LayoutItem[] };
 
@@ -121,9 +121,7 @@ export const useLayoutStore = create<LayoutStoreState>()(
       resetLayout: () => {
         try {
           localStorage.removeItem(LAYOUT_STORAGE_KEY);
-        } catch {
-          // ignore
-        }
+        } catch {}
         set({ items: viewportLayout() });
       },
     }),
@@ -133,10 +131,9 @@ export const useLayoutStore = create<LayoutStoreState>()(
       storage: layoutStorage,
       partialize: (state) => ({ items: state.items }),
       migrate: (persisted, version) => {
-        // v1 stored the stacked layout (positions as a full-width second row); its
-        // geometry cannot be mapped onto the viewport-locked columns, so reset it.
-        // v2 predates the compact preset, v3 the 6/3/3 split, v4 the 12-column
-        // grid and v5 the 24-column grid — all in the wrong column space, so re-seed.
+        // v1 stored the stacked layout (positions as a full-width second row); v2
+        // predates the compact preset. Neither column space maps onto the current
+        // viewport-locked grid, so re-seed instead of migrating.
         if (version < 6) return { items: viewportLayout() };
         if (isPersistedLayout(persisted)) return { items: persisted.items };
         return { items: viewportLayout() };

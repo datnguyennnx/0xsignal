@@ -1,44 +1,59 @@
 import { create } from "zustand";
 import { persist, subscribeWithSelector } from "zustand/middleware";
-import { applyTheme } from "@/lib/apply-theme";
+import {
+  applyThemePreference,
+  getSystemTheme,
+  isThemePreference,
+  readThemePreference,
+  resolveThemeMode,
+  writeThemePreference,
+  type ThemeMode,
+  type ThemePreference,
+} from "@/lib/apply-theme";
 import { queryClient } from "@/lib/query-client";
 import { queryKeys } from "@/lib/query-keys";
 
-type Theme = "dark" | "light" | "system";
+export { resolveThemeMode };
 
-const getInitialTheme = (): Theme => {
-  try {
-    const stored = localStorage.getItem("vite-ui-theme");
-    if (stored === "dark" || stored === "light" || stored === "system") return stored;
-  } catch {
-    // localStorage unavailable — use default
-  }
-  return "dark";
-};
+export const CONNECT_WALLET_KEYS = {
+  nav: "user-nav",
+  portfolioPositions: "portfolio-positions",
+  tradePositionManagement: "trade-position-management",
+  tradeOrderForm: "trade-order-form",
+  tradeMarginMode: "trade-margin-mode",
+  tradeAdjustLeverage: "trade-adjust-leverage",
+  settingsApiConsole: "settings-api-console",
+} as const;
 
-const getSystemTheme = (): "dark" | "light" => {
-  if (typeof window === "undefined") return "dark";
-  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-};
-
-function isTheme(value: unknown): value is Theme {
-  return value === "dark" || value === "light" || value === "system";
-}
+export type ConnectWalletKey = (typeof CONNECT_WALLET_KEYS)[keyof typeof CONNECT_WALLET_KEYS];
 
 /**
- * Legacy versions persisted `activeAddress`/`viewedAddress`. They are deliberately
+ * Earlier versions persisted `activeAddress`/`viewedAddress`. They are deliberately
  * dropped here: a viewed wallet must never survive into the next session, because
  * the store has no way to prove it belongs to the connected account.
  */
-export function migratePersistedAppState(value: unknown): { theme: Theme } {
-  if (typeof value !== "object" || value === null) return { theme: "dark" };
+export function migratePersistedAppState(value: unknown): { theme: ThemePreference } {
+  if (typeof value !== "object" || value === null) return { theme: "system" };
   const theme = "theme" in value ? value.theme : undefined;
-  return { theme: isTheme(theme) ? theme : "dark" };
+  if (!isThemePreference(theme)) return { theme: "system" };
+  if (theme === "dark" && readThemePreference() !== "dark") return { theme: "system" };
+  return { theme };
 }
 
 /** Only the theme is durable; addresses belong to the session or the route. */
-export function selectPersistedAppState(state: { theme: Theme }): { theme: Theme } {
+export function selectPersistedAppState(state: { theme: ThemePreference }): {
+  theme: ThemePreference;
+} {
   return { theme: state.theme };
+}
+
+function applyResolvedTheme(
+  state: { theme: ThemePreference; systemTheme: ThemeMode },
+  animate: boolean,
+): void {
+  if (typeof document === "undefined") return;
+  if (document.documentElement.dataset.theme === resolveThemeMode(state)) return;
+  applyThemePreference(state.theme, state.systemTheme, () => {}, { animate });
 }
 
 /** Keep in sync with backend MARKET_SCHEMA_VERSION (cache.ts). Bump when payload shape changes. */
@@ -46,16 +61,16 @@ const FRONTEND_MARKET_SCHEMA_VERSION = 2;
 const MARKET_SCHEMA_KEY = "0xsignal_market_schema_version";
 
 export interface AppStoreState {
-  theme: Theme;
-  systemTheme: "dark" | "light";
-  connectWalletOpen: Record<string, boolean>;
+  theme: ThemePreference;
+  systemTheme: ThemeMode;
+  connectWalletOpen: Partial<Record<ConnectWalletKey, boolean>>;
   dirtyFormPaths: Set<string>;
 
-  setTheme: (theme: Theme) => void;
-  setSystemTheme: (sys: "dark" | "light") => void;
-  openConnectWallet: (key: string) => void;
-  closeConnectWallet: (key: string) => void;
-  isConnectWalletOpen: (key: string) => boolean;
+  setTheme: (theme: ThemePreference) => void;
+  setSystemTheme: (sys: ThemeMode) => void;
+  openConnectWallet: (key: ConnectWalletKey) => void;
+  closeConnectWallet: (key: ConnectWalletKey) => void;
+  isConnectWalletOpen: (key: ConnectWalletKey) => boolean;
   markDirty: (path: string) => void;
   markClean: (path: string) => void;
   hasUnsavedChanges: () => boolean;
@@ -67,11 +82,7 @@ export const useAppStore = create<AppStoreState>()(
     persist(
       (set, get) => {
         const initialSystemTheme = getSystemTheme();
-        const initialTheme = getInitialTheme();
-        const initialResolved = initialTheme === "system" ? initialSystemTheme : initialTheme;
-
-        // Apply theme class immediately on creation
-        applyTheme(initialResolved, () => {}, { animate: false });
+        const initialTheme = readThemePreference();
 
         return {
           theme: initialTheme,
@@ -79,35 +90,28 @@ export const useAppStore = create<AppStoreState>()(
           connectWalletOpen: {},
           dirtyFormPaths: new Set<string>(),
 
-          setTheme: (newTheme: Theme) => {
-            localStorage.setItem("vite-ui-theme", newTheme);
-            const systemTheme = get().systemTheme;
-            const resolved = newTheme === "system" ? systemTheme : newTheme;
-            applyTheme(resolved, () => {
-              set({ theme: newTheme });
-            });
+          setTheme: (newTheme: ThemePreference) => {
+            writeThemePreference(newTheme);
+            set({ theme: newTheme });
           },
 
-          setSystemTheme: (sys: "dark" | "light") => {
+          setSystemTheme: (sys: ThemeMode) => {
             set({ systemTheme: sys });
-            // An OS change is not a user gesture: apply it instantly so it never
-            // races a theme swap that is already cross-fading.
-            if (get().theme === "system") applyTheme(sys, () => {}, { animate: false });
           },
 
-          openConnectWallet: (key: string) => {
+          openConnectWallet: (key: ConnectWalletKey) => {
             set((state) => ({
               connectWalletOpen: { ...state.connectWalletOpen, [key]: true },
             }));
           },
 
-          closeConnectWallet: (key: string) => {
+          closeConnectWallet: (key: ConnectWalletKey) => {
             set((state) => ({
               connectWalletOpen: { ...state.connectWalletOpen, [key]: false },
             }));
           },
 
-          isConnectWalletOpen: (key: string) => {
+          isConnectWalletOpen: (key: ConnectWalletKey) => {
             return get().connectWalletOpen[key] ?? false;
           },
 
@@ -141,22 +145,29 @@ export const useAppStore = create<AppStoreState>()(
       },
       {
         name: "0xsignal-app-store",
-        // v2 dropped the persisted address fields; the bump makes any stored v1 blob
-        // pass through migrate, which discards the address instead of rehydrating it.
-        version: 2,
+        version: 3,
         partialize: (state) => selectPersistedAppState(state),
         migrate: (persistedState) => migratePersistedAppState(persistedState),
         onRehydrateStorage: () => {
           return (state) => {
             if (!state) return;
-            const resolved = state.theme === "system" ? state.systemTheme : state.theme;
-            applyTheme(resolved, () => {}, { animate: false });
+            applyResolvedTheme(state, false);
           };
         },
       },
     ),
   ),
 );
+
+useAppStore.subscribe((state, previous) => {
+  if (state.theme !== previous.theme) {
+    applyResolvedTheme(state, true);
+    return;
+  }
+  if (state.systemTheme !== previous.systemTheme) {
+    applyResolvedTheme(state, false);
+  }
+});
 
 let appStoreInitialized = false;
 

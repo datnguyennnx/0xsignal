@@ -2,8 +2,8 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 
 import { useLayoutStore } from "@/stores/use-layout-store";
-import { panelMin, DEFAULT_ROW_COUNT } from "@/features/asset-detail/utils/constants";
-import type { LayoutItem } from "@/features/asset-detail/utils/types";
+import { panelMin, DEFAULT_ROW_COUNT } from "@/core/grid/constants";
+import type { LayoutItem } from "@/core/grid/types";
 
 function item(i: string, x: number, y: number, w: number, h: number): LayoutItem {
   return { i, x, y, w, h };
