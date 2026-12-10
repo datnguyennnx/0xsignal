@@ -1,75 +1,39 @@
 import { create } from "zustand";
-import { subscribeWithSelector, persist } from "zustand/middleware";
-import { toast } from "sonner";
-import { getAuthMe, logout, refreshToken } from "@/services/api/auth";
-import { listWallets } from "@/services/api/credentials";
-import type { AuthMeResponse } from "@0xsignal/shared";
-import { ApiError } from "@/lib/api-error";
+import { persist, subscribeWithSelector } from "zustand/middleware";
+import {
+  authSessionPatch,
+  endAuthSession,
+  initializeAuthSession,
+  mergePersistedAuthState as mergePersistedSession,
+  selectPersistedAuthState as selectPersistedSession,
+  type AuthSessionState,
+  type AuthUser,
+  type PersistedAuthState as PersistedAuthStateShape,
+} from "@/lib/auth-session";
 import { registerAuthTokenBridge } from "@/lib/auth-token";
-import { clearPrivateQueries, clearUserQueries } from "@/lib/private-query-cache";
+import { loginPath } from "@/lib/route-registry";
+import { CLEARED_WALLET_STATUS, fetchWalletStatus, type WalletStatus } from "@/lib/wallet-listing";
 
-/**
- * The sign-in handshake owns its own session. Every other route, `/alerts` included,
- * must restore the memory-only token on boot or a hard reload stays signed out.
- */
-const BOOTSTRAP_SKIP_PATHS: ReadonlySet<string> = new Set(["/login", "/auth/callback"]);
+export { loginPath };
+export type PersistedAuthState = PersistedAuthStateShape;
 
-function skipsBootstrap(pathname: string): boolean {
-  return BOOTSTRAP_SKIP_PATHS.has(pathname);
-}
-
-export interface PersistedAuthState {
-  user: AuthMeResponse | null;
+export function selectPersistedAuthState(state: {
+  user: AuthUser | null;
   hasLinkedWallet: boolean;
+}): PersistedAuthState {
+  return selectPersistedSession(state);
 }
 
-export function selectPersistedAuthState(state: AuthStoreState): PersistedAuthState {
-  return {
-    user: state.user,
-    hasLinkedWallet: state.hasLinkedWallet,
-  };
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
-
-function isAuthMeResponse(value: unknown): value is AuthMeResponse {
-  return (
-    isRecord(value) &&
-    typeof value["userId"] === "string" &&
-    typeof value["provider"] === "string" &&
-    (value["avatarUrl"] === null || typeof value["avatarUrl"] === "string") &&
-    (value["displayName"] === null || typeof value["displayName"] === "string")
-  );
-}
-
-/** Persisted rows may retain the old access token; it must never re-enter the live store. */
-export function mergePersistedAuthState(
+export function mergePersistedAuthState<T extends AuthSessionState & { hasLinkedWallet: boolean }>(
   persisted: unknown,
-  current: AuthStoreState,
-): AuthStoreState {
-  const record = isRecord(persisted) ? persisted : {};
-  return {
-    ...current,
-    token: null,
-    isAuthenticated: false,
-    user: isAuthMeResponse(record["user"]) ? record["user"] : null,
-    hasLinkedWallet: record["hasLinkedWallet"] === true,
-  };
+  current: T,
+): T {
+  return mergePersistedSession(persisted, current);
 }
 
-export interface AuthStoreState {
-  token: string | null;
-  isAuthenticated: boolean;
-  isLoading: boolean;
-  user: AuthMeResponse | null;
-  hasLinkedWallet: boolean;
-  hasUnverifiedWallet: boolean;
-
-  // Actions
+export interface AuthStoreState extends AuthSessionState, WalletStatus {
   setToken: (token: string | null) => void;
-  setUser: (user: AuthMeResponse | null) => void;
+  setUser: (user: AuthUser | null) => void;
   setLoading: (loading: boolean) => void;
   setHasLinkedWallet: (linked: boolean) => void;
   signOut: () => Promise<void>;
@@ -89,15 +53,15 @@ export const useAuthStore = create<AuthStoreState>()(
         hasUnverifiedWallet: false,
 
         setToken: (token: string | null) => {
-          set({ token, isAuthenticated: token !== null });
+          set(authSessionPatch({ type: "token", token }));
         },
 
-        setUser: (user: AuthMeResponse | null) => {
-          set({ user });
+        setUser: (user: AuthUser | null) => {
+          set(authSessionPatch({ type: "user", user }));
         },
 
         setLoading: (loading: boolean) => {
-          set({ isLoading: loading });
+          set(authSessionPatch({ type: "loading", loading }));
         },
 
         setHasLinkedWallet: (linked: boolean) => {
@@ -105,110 +69,35 @@ export const useAuthStore = create<AuthStoreState>()(
         },
 
         signOut: async () => {
-          try {
-            await logout();
-          } catch {
-            toast.error("Sign out failed", {
-              description: "Your local session was cleared; try again to end the server session.",
-            });
-          }
-          clearPrivateQueries();
+          await endAuthSession();
           set({
-            token: null,
-            isAuthenticated: false,
-            user: null,
-            hasLinkedWallet: false,
-            hasUnverifiedWallet: false,
+            ...authSessionPatch({ type: "cleared" }),
+            ...CLEARED_WALLET_STATUS,
             isLoading: false,
           });
         },
 
         refreshWalletStatus: async () => {
-          try {
-            const wallets = await listWallets();
-            set({
-              hasLinkedWallet: wallets.length > 0,
-              hasUnverifiedWallet: wallets.some((wallet) => !wallet.verified),
-            });
-          } catch {
-            // Wallet fetch is non-critical; don't block auth
-            set({ hasLinkedWallet: false, hasUnverifiedWallet: false });
-          }
+          set(await fetchWalletStatus());
         },
 
-        initialize: () => {
-          let cancelled = false;
-
-          void (async () => {
-            if (typeof window !== "undefined" && skipsBootstrap(window.location.pathname)) {
-              if (!cancelled) set({ isLoading: false });
-              return;
-            }
-
-            try {
-              const data = await refreshToken();
-
-              const token = data?.accessToken;
-              if (token !== undefined && token !== "") {
-                // The token only lives in memory, so it must be written before any
-                // authenticated request (including /auth/me) is issued.
-                if (!cancelled) set({ token, isAuthenticated: true });
-                // The profile and the wallet list are independent; fetch both at once.
-                const [profileData] = await Promise.all([getAuthMe(), get().refreshWalletStatus()]);
-
-                if (profileData !== null) {
-                  if (cancelled) return;
-                  const user: AuthMeResponse = {
-                    userId: profileData.userId,
-                    provider: profileData.provider,
-                    avatarUrl: profileData.avatarUrl,
-                    displayName: profileData.displayName,
-                  };
-                  set({ user });
-                }
-              } else if (!cancelled) {
-                clearUserQueries();
-                set({
-                  token: null,
-                  isAuthenticated: false,
-                  user: null,
-                  hasLinkedWallet: false,
-                  hasUnverifiedWallet: false,
-                });
+        initialize: () =>
+          initializeAuthSession({
+            emit: (event) => {
+              if (event.type !== "cleared") {
+                set(authSessionPatch(event));
+                return;
               }
-            } catch (err) {
-              if (cancelled) return;
-              // Show a toast for 403 (account suspended/deleted)
-              if (err instanceof ApiError && err.status === 403) {
-                toast.error("Account unavailable", {
-                  description: "Your account may be suspended or inactive. Please contact support.",
-                });
-              }
-
-              clearUserQueries();
-              set({
-                token: null,
-                isAuthenticated: false,
-                user: null,
-                hasLinkedWallet: false,
-                hasUnverifiedWallet: false,
-              });
-            } finally {
-              if (!cancelled) set({ isLoading: false });
-            }
-          })();
-
-          return () => {
-            cancelled = true;
-          };
-        },
+              set({ ...authSessionPatch(event), ...CLEARED_WALLET_STATUS });
+            },
+            refreshWallets: () => get().refreshWalletStatus(),
+          }),
       }),
       {
         name: "auth-store",
-        partialize: (state) => selectPersistedAuthState(state),
+        partialize: (state): PersistedAuthState => selectPersistedAuthState(state),
         merge: (persisted, current) => mergePersistedAuthState(persisted, current),
         onRehydrateStorage: () => (state) => {
-          // Rewrite the persisted row so a token written by an older build is scrubbed.
           state?.setToken(null);
         },
       },

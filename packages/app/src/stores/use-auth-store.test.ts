@@ -2,8 +2,12 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { toast } from "sonner";
 
-import { mergePersistedAuthState, selectPersistedAuthState, useAuthStore } from "./use-auth-store";
+const authSpecifier = "./use-auth-store?isolated";
+const { mergePersistedAuthState, selectPersistedAuthState, useAuthStore } = (await import(
+  authSpecifier
+)) as typeof import("./use-auth-store");
 import { queryClient } from "@/lib/query-client";
+import { BOOTSTRAP_SKIP_PATHS, refreshTokenPath } from "@/lib/route-registry";
 
 const originalFetch = globalThis.fetch;
 
@@ -17,7 +21,7 @@ function successFetch(
 ): typeof fetch {
   const fetcher = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const url = urlOf(input);
-    if (url.endsWith("/auth/refresh")) {
+    if (url.endsWith(refreshTokenPath())) {
       refreshCalls.push(url);
       return Promise.resolve(
         Response.json({ accessToken: "fresh-token", tokenType: "Bearer", expiresIn: 900 }),
@@ -44,7 +48,7 @@ function successFetch(
 
 function failingRefreshFetch(input: string | URL | Request): Promise<Response> {
   const url = urlOf(input);
-  if (url.endsWith("/auth/refresh")) {
+  if (url.endsWith(refreshTokenPath())) {
     return Promise.resolve(
       new Response(JSON.stringify({ error: "Session expired" }), {
         status: 401,
@@ -177,7 +181,7 @@ describe("auth store token handling", () => {
   });
 
   test("the sign-in handshake routes skip the boot refresh", async () => {
-    for (const pathname of ["/login", "/auth/callback"]) {
+    for (const pathname of BOOTSTRAP_SKIP_PATHS) {
       const refreshCalls: string[] = [];
       const restoreWindow = stubPathname(pathname);
       resetStore();
