@@ -10,9 +10,22 @@
 
 html {
   --spacing: calc(0.35rem * var(--density-k, 1));
-  font-size: calc(
-    clamp(14px, calc(9px + (100vw + 100vh) / 400), 24px) * var(--ui-scale, 1) * var(--text-k, 0.88)
-  );
+  font-size: calc(100% * var(--ui-scale, 1));
+}
+
+.app-root {
+  isolation: isolate;
+}
+
+.overlay-host {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-host);
+  pointer-events: none;
+}
+
+.overlay-host > * {
+  pointer-events: auto;
 }
 
 :root {
@@ -20,10 +33,6 @@ html {
   --text-k: 0.88;
   --ui-scale: 1;
   --radius-k: 1;
-  --glass-alpha-k: 1;
-  --frost-alpha-k: 1;
-  --glass-blur-k: 1;
-  --ambient-k: 1;
 
   --space-1: calc(0.35rem * var(--density-k, 1));
   --space-2: calc(0.7rem * var(--density-k, 1));
@@ -31,75 +40,109 @@ html {
   --space-4: calc(1.4rem * var(--density-k, 1));
   --space-6: calc(2.1rem * var(--density-k, 1));
 
+  --scroll-edge-h: 2.5rem;
   --panel-gap: var(--space-4);
-  --panel-pad: var(--space-4);
-  --panel-pad-form: var(--space-4);
+  --panel-pad: calc(0.875rem * var(--density-k));
+  --panel-rail-clear: 2.6rem;
   --gap-inline: var(--space-2);
+  --group-gap: var(--space-3);
   --gap-stack: var(--space-3);
-  --form-stack-gap: var(--space-3);
-  --form-field-break: var(--space-4);
-  --section-gap: var(--space-4);
-  --section-gap-tight: var(--space-3);
-  --field-gap: var(--space-2);
+  --section-gap: var(--space-6);
+  --section-gap-tight: var(--space-4);
+  --field-gap: var(--control-gap);
   --field-gap-label: var(--space-1);
-  --tab-gap: var(--space-1);
-  --tab-pad-x: var(--space-2);
-  --table-cell-pad-x: var(--space-2);
-  --table-cell-pad-y: var(--space-1);
   --app-page-pad: var(--panel-pad);
   --app-page-gap: var(--space-6);
 
-  --text-label: 0.75rem;
+  --text-label: calc(0.78rem * var(--text-k, 1));
   --line-height-label: 1.2;
-  --text-data: 0.8125rem;
+  --text-data: calc(0.85rem * var(--text-k, 1));
   --line-height-data: 1.35;
-  --text-control: 0.875rem;
+  --text-control: calc(0.89rem * var(--text-k, 1));
   --line-height-control: 1.25;
-  --text-body: 0.875rem;
+  --text-body: calc(0.925rem * var(--text-k, 1));
   --line-height-body: 1.5;
-  --text-title: 1rem;
+  --text-title: calc(0.995rem * var(--text-k, 1));
   --line-height-title: 1.35;
-  --text-heading: 1.75rem;
+  --text-title-lg: calc(1.21rem * var(--text-k, 1));
+  --line-height-title-lg: 1.2;
+  --text-heading: calc(1.85rem * var(--text-k, 1));
   --line-height-heading: 1.15;
-  --text-display: 4.5rem;
+  --text-display: calc(3.98rem * var(--text-k, 1));
   --line-height-display: 1.05;
+
+  --tracking-display: -0.02em;
+  --tracking-heading: -0.015em;
+  --tracking-title: -0.01em;
+  --tracking-body: 0;
+  --tracking-label: 0.02em;
 
   --weight-regular: 400;
   --weight-medium: 500;
   --weight-semibold: 600;
   --weight-bold: 700;
-  --weight-extrabold: 800;
 
-  --control-h: calc(2.5rem * var(--density-k));
-  --control-h-sm: calc(2rem * var(--density-k));
-  --control-h-cta: calc(3rem * var(--density-k));
-  --control-h-chip: calc(1.65rem * var(--density-k));
+  --ctl-xs: clamp(1.25rem, calc(1.5rem * var(--density-k)), 1.75rem);
+  --ctl-sm: clamp(1.5rem, calc(1.75rem * var(--density-k)), 2rem);
+  --ctl-md: clamp(1.75rem, calc(2rem * var(--density-k)), 2.25rem);
+  --ctl-lg: clamp(2rem, calc(2.25rem * var(--density-k)), 2.5rem);
+  --ctl-xl: clamp(2.25rem, calc(2.5rem * var(--density-k) + 0.25rem), 3.25rem);
+  --ctl-h: var(--ctl-md);
+
+  --control-h: var(--ctl-md);
+  --control-h-sm: var(--ctl-sm);
+  --control-h-cta: var(--ctl-xl);
+  --control-h-chip: var(--ctl-xs);
   --control-px: 0.875rem;
   --control-gap: calc(0.5rem * var(--density-k));
   --control-radius: 0.5rem;
-  --seg-inset: calc(0.1875rem * var(--density-k));
-  --icon: calc(var(--control-h) * 0.4);
+  --seg-inset: calc(0.25rem * var(--density-k));
+  --ctl-px-cap: max(var(--control-px), calc(var(--ctl-h) * 0.45));
+  --icon: calc(var(--ctl-h) * 0.4);
   --icon-sm: calc(var(--icon) * 0.72);
   --icon-lg: calc(var(--icon) * 1.35);
   --icon-btn: calc(var(--control-h) + 0.5rem);
   --action-h: var(--icon-btn);
-  --icon-baseline: 0.125rem;
-  --icon-stroke: 1.5;
-  --hit-min: 2.5rem;
+  --hit-min: 0px;
+
+  --r-rect: clamp(
+    var(--radius-chip),
+    calc(var(--ctl-h) * 0.28 * var(--radius-k)),
+    calc(0.75rem * var(--radius-k))
+  );
+  --r-outer: var(--r-rect);
+  --inset: var(--space-1);
+  --r-inner: max(calc(var(--r-outer) - var(--inset)), 0px);
 
   --radius-chip: calc(0.375rem * var(--radius-k));
   --radius-control: calc(var(--control-radius) * var(--radius-k));
   --radius-panel: calc(1rem * var(--radius-k));
   --radius-overlay: calc(1.25rem * var(--radius-k));
-  --radius-inset: calc(var(--radius-control) - var(--space-1));
 
-  --row-table: var(--control-h);
+  --menu-r-outer: calc(1rem * var(--radius-k));
+  --menu-inset: calc(0.5rem * var(--density-k));
+  --menu-r-inner: max(calc(var(--menu-r-outer) - var(--menu-inset)), 0px);
+  --menu-row-h: clamp(2.25rem, calc(2.5rem * var(--density-k)), 2.5rem);
+
+  --header-inset: var(--module-inset);
+  --header-r-outer: var(--module-r);
+  --header-r-inner: calc(var(--header-r-outer) - var(--header-inset));
+  --header-control-h: var(--module-inner-h);
+  --header-nav-gap: 0.25rem;
+  --header-actions-gap: var(--module-inset);
+  --header-cta-w: clamp(7.5rem, 7rem + 0.6vw, 10rem);
+
+  --row-table: var(--row-dense);
   --table-head-h: calc(2rem * var(--density-k));
   --row-dense: calc(1.75rem * var(--density-k));
-  --empty-min-h: clamp(12rem, 28dvh, 18rem);
+  --empty-min-h: clamp(8rem, 18dvh, 10rem);
 
   --measure-page: clamp(48rem, 72vw, 120rem);
   --measure-form: clamp(20rem, 28vw, 32rem);
+  --field-control-max: 32rem;
+  --slider-track-max: 27rem;
+  --dialog-form-max: 28rem;
+  --theme-card-max: 40rem;
   --sidebar-w: clamp(15rem, 18vw, 24rem);
   --sidebar-min-w: clamp(13rem, 14vw, 18rem);
   --dialog-w: clamp(24rem, 36vw, 40rem);
@@ -108,28 +151,34 @@ html {
   --popover-min-w: clamp(8rem, 10vw, 12rem);
   --select-max-w: clamp(12rem, 16vw, 20rem);
   --donut-size: clamp(6rem, 6vw, 9rem);
-  --sparkline-h: 3rem;
-  --pagination-hit: var(--control-h);
-  --app-header-height: clamp(2.75rem, 0.5vw + 2.2rem, 4rem);
+  --sparkline-h: clamp(3rem, 2.6rem + 0.8vw, 4rem);
+  --app-header-height: clamp(3rem, calc(var(--ctl-lg) + 0.75rem), 3.25rem);
+  --nav-hit: calc(var(--ctl-lg) + 0.25rem);
   --trading-region-height: calc(
     100dvh - var(--app-header-height) - 2 * var(--app-page-pad) - var(--app-page-gap)
   );
-  --settings-nav-w: 12rem;
-  --calendar-date-size: 2.25rem;
-  --calendar-cell-radius: var(--radius-control);
-  --panel-state-min-h: 12rem;
-  --avatar-size: 2rem;
-  --trading-gap: var(--space-2);
+  --settings-nav-w: clamp(12rem, 10.5rem + 2.5vw, 16rem);
+  --settings-pane-pad: calc(1.75rem * var(--density-k));
+  --settings-column-gap: calc(var(--gap-section) * 1.25);
+  --calendar-date-size: clamp(2.25rem, 1.9rem + 0.6vw, 2.5rem);
+  --panel-state-min-h: clamp(12rem, 11rem + 2vw, 16rem);
+  --avatar-size: clamp(2rem, 1.8rem + 0.4vw, 2.5rem);
 
-  --z-content: 0;
-  --z-chrome: 50;
-  --z-panel: 60;
-  --z-bar: 70;
-  --z-toast: 100;
-  --z-overlay: 110;
-  --z-popover: 200;
-  --z-header: var(--z-chrome);
-  --z-side-panel: var(--z-panel);
+  --z-host: 1000;
+  --z-overlay: 0;
+  --z-local: 1;
+  --z-popover: 100;
+  --z-modal: 300;
+  --z-scrim: calc(var(--z-modal) - 1);
+  --z-toast: 400;
+  --z-tooltip: 500;
+  --z-table-row: 10;
+  --z-table-head: 20;
+  --z-scroll-edge: 50;
+  --z-chrome: auto;
+  --z-panel: var(--z-local);
+  --z-bar: var(--z-local);
+  --z-side-panel: var(--z-local);
 
   --dur-instant: 0ms;
   --dur-fast: 120ms;
@@ -137,39 +186,57 @@ html {
   --dur-fade: 200ms;
   --dur-enter: 220ms;
   --dur-route: 180ms;
-  --dur-exit: 100ms;
   --dur-slow: 320ms;
   --ease-out: cubic-bezier(0.2, 0, 0, 1);
   --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
   --press-scale: 0.97;
-  --press-scale-lg: 0.985;
-}
-
-[data-dense] {
-  --icon-btn: calc(var(--control-h) + 0.5rem);
-  --action-h: var(--icon-btn);
 }
 
 @media (pointer: coarse) {
   :root {
-    --control-h: 2.75rem;
+    --hit-min: 2.75rem;
+    --menu-row-h: max(var(--hit-min), 2.5rem);
+  }
+}
+
+@media (min-width: 1024px) {
+  :root {
+    --measure-form: clamp(20rem, 28vw, 40rem);
+    --dialog-w: clamp(24rem, 36vw, 46rem);
+    --settings-nav-w: clamp(12rem, 10.5rem + 2.5vw, 18rem);
+  }
+}
+
+@media (min-width: 1440px) {
+  :root {
+    --sidebar-w: clamp(15rem, 18vw, 28rem);
+    --measure-page: clamp(48rem, 72vw, 140rem);
+    --calendar-date-size: clamp(2.25rem, 1.9rem + 0.6vw, 3rem);
+  }
+}
+
+@media (min-width: 2000px) {
+  :root {
+    --measure-page: clamp(48rem, 72vw, 168rem);
+    --dialog-w: clamp(24rem, 36vw, 50rem);
+    --workspace-w: min(78vw, 140rem);
+    --panel-state-min-h: clamp(12rem, 11rem + 2vw, 18rem);
   }
 }
 
 @media (min-width: 2200px) {
   :root {
-    --control-h: 2.75rem;
-    --control-h-cta: 3.25rem;
+    --ctl-md: var(--ctl-lg);
+    --ctl-xl: clamp(2.5rem, calc(3.25rem * var(--density-k)), 3.75rem);
     --app-page-pad: clamp(1.25rem, 0.35vw + 0.9rem, 2.25rem);
     --app-page-gap: clamp(1.25rem, 0.35vw + 0.9rem, 2.25rem);
-    --icon: calc(var(--control-h) * 0.44);
+    --icon: calc(var(--ctl-h) * 0.44);
   }
 }
 
 @media (min-width: 3200px) {
   :root {
-    --control-h: 3rem;
-    --control-h-cta: 3.5rem;
-    --icon: calc(var(--control-h) * 0.48);
+    --ctl-md: var(--ctl-xl);
+    --icon: calc(var(--ctl-h) * 0.48);
   }
 }

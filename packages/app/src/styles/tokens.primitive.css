@@ -1,27 +1,24 @@
 :root {
-  --p-neutral-0: oklch(0.998 0.0015 100);
-  --p-neutral-25: oklch(0.992 0.0023 100);
-  --p-neutral-50: oklch(0.955 0.0061 100);
-  --p-neutral-100: oklch(0.938 0.0069 100);
-  --p-neutral-500: oklch(0.5 0.0085 100);
-  --p-neutral-700: oklch(0.34 0.0085 100);
+  --p-paper-field: oklch(0.9218 0.0346 112.4);
+  --p-paper-canvas: oklch(0.958 0.022 114);
+  --p-paper-raised: oklch(0.978 0.016 126);
+  --p-ink: oklch(0.22 0.01 132);
+  --p-ink-muted: oklch(0.38 0.008 132);
+  --p-moss: oklch(0.6385 0.0572 142.4);
+  --p-moss-deep: oklch(0.44 0.062 142.4);
+  --p-moss-edge: oklch(0.4 0.055 142.4);
+  --p-danger: oklch(0.47 0.18 25);
+
+  --p-graphite-25: oklch(0.96 0.004 120);
+  --p-graphite-300: oklch(0.76 0.006 122);
+  --p-graphite-1000: oklch(0.06 0.008 140);
+
+  --p-night-field: oklch(0.19 0.013 140);
+  --p-night-raised: oklch(0.26 0.016 142.4);
+
+  --p-moss-bright: oklch(0.79 0.075 142.4);
+  --p-moss-bright-edge: oklch(0.71 0.07 142.4);
+  --p-danger-bright: oklch(0.8 0.15 25);
+
   --p-neutral-900: oklch(0.225 0.0085 100);
-
-  --p-graphite-25: oklch(0.955 0.0039 90);
-  --p-graphite-100: oklch(0.82 0.0046 90);
-  --p-graphite-300: oklch(0.7 0.0069 90);
-  --p-graphite-800: oklch(0.27 0.0085 90);
-  --p-graphite-850: oklch(0.24 0.0077 90);
-  --p-graphite-900: oklch(0.205 0.0069 90);
-  --p-graphite-950: oklch(0.155 0.0061 90);
-  --p-graphite-1000: oklch(0.128 0.0054 90);
-
-  --p-white: oklch(1 0 0);
-  --p-black: oklch(0 0 0);
-  --p-white-06: oklch(1 0 0 / 0.06);
-  --p-white-08: oklch(1 0 0 / 0.08);
-  --p-white-10: oklch(1 0 0 / 0.1);
-  --p-white-16: oklch(1 0 0 / 0.16);
-
-  --h-accent: 132;
 }
