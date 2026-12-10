@@ -19,8 +19,8 @@ export function AlertRow({ alert, lastFiredAt }: AlertRowProps) {
   return (
     <li
       className={cn(
-        "flex min-h-[3.5rem] items-center gap-4 px-panel py-3",
-        "transition-opacity duration-(--duration-fast)",
+        "flex min-h-[3.5rem] items-center gap-4 py-3",
+        "transition-opacity duration-(--dur-fast)",
         !alert.enabled && "opacity-60",
       )}
     >
@@ -54,13 +54,13 @@ export function AlertRow({ alert, lastFiredAt }: AlertRowProps) {
           <span
             aria-hidden="true"
             className={cn(
-              "focus-ring-peer flex h-[1.25rem] w-[2.25rem] items-center rounded-full border border-(--control-border) bg-muted p-[0.125rem]",
+              "focus-peer flex h-[1.25rem] w-[2.25rem] items-center rounded-full bg-muted-foreground p-[0.125rem]",
               "transition-colors duration-(--dur-fast) peer-checked:bg-primary",
             )}
           >
             <span
               className={cn(
-                "size-[1rem] rounded-full bg-background shadow-(--shadow-e1) transition-transform duration-(--dur-fast)",
+                "size-[1rem] rounded-full bg-background transition-transform duration-(--dur-fast)",
                 alert.enabled && "translate-x-[1rem]",
               )}
             />

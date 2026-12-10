@@ -2,6 +2,7 @@ import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tansta
 
 import { toAsyncState } from "@/lib/async-state";
 import { queryKeys } from "@/lib/query-keys";
+import { ALERT_CHANNELS_POLL_MS, ALERT_CHANNELS_STALE_MS } from "@/lib/timing";
 import {
   type AlertChannel,
   createChannelLink,
@@ -26,13 +27,14 @@ interface AlertChannelsOptions {
 
 export function useAlertChannels(options: AlertChannelsOptions = {}) {
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
+  const isWaitingForLink = options.poll === true;
   const result = useQuery({
     queryKey: queryKeys.alerts.channels(),
     queryFn: () => listAlertChannels(),
     enabled: isAuthenticated,
-    staleTime: 15_000,
+    staleTime: ALERT_CHANNELS_STALE_MS,
     refetchOnWindowFocus: false,
-    refetchInterval: options.poll === true ? 5_000 : false,
+    refetchInterval: isWaitingForLink ? ALERT_CHANNELS_POLL_MS : false,
   });
 
   const state = toAsyncState({

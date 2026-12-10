@@ -1,15 +1,18 @@
 /// <reference types="bun-types" />
-import { afterAll, describe, expect, mock, test } from "bun:test";
+import { afterAll, describe, expect, test } from "bun:test";
 import type { ReactElement } from "react";
 
 import type { AsyncState } from "@/lib/async-state";
 import type { ApiRule } from "@/services/api/alerts";
 
-import { hasDom, renderMarkup } from "../../../../test/render";
+import { renderMarkup } from "../../../../test/render";
+import { stubModule } from "../../../../test/isolate";
+
+import * as alertsModule from "../hooks/use-alerts";
 
 let alertsState: AsyncState<ApiRule[]> = { status: "empty", reason: "first-use" };
 
-mock.module("../hooks/use-alerts", () => ({
+const alerts = stubModule(alertsModule, () => ({
   useAlerts: () => ({
     state: alertsState,
     refetch: () => {},
@@ -19,7 +22,7 @@ mock.module("../hooks/use-alerts", () => ({
 const { AlertsManager } = await import("./alerts-manager");
 
 afterAll(() => {
-  mock.restore();
+  alerts.restore();
 });
 
 function textOf(element: ReactElement): string {
@@ -29,7 +32,16 @@ function textOf(element: ReactElement): string {
     .trim();
 }
 
-describe.skipIf(!hasDom)("AlertsManager", () => {
+describe("AlertsManager", () => {
+  if (typeof document === "undefined") {
+    test("fails loudly because the DOM is missing", () => {
+      throw new Error(
+        "AlertsManager tests need a DOM; test/setup did not install happy-dom. Fail instead of skipping.",
+      );
+    });
+    return;
+  }
+
   test("shows the first-use empty state", () => {
     alertsState = { status: "empty", reason: "first-use" };
 

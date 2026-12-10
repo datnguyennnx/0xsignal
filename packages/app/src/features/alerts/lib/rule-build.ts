@@ -1,38 +1,21 @@
 import type { Rule } from "@0xsignal/shared/alerts/index.ts";
 
 import type { SegmentedOption } from "@/components/ui/segmented";
+import { priceSubject } from "@/core/utils/instrument";
 import { formatPrice } from "@/core/utils/formatters";
 
 export type Operator = "above" | "below";
 export type RepeatMode = "once" | "repeat";
 export type Expiry = "1d" | "7d" | "30d" | "never";
 export type ForSeconds = "0" | "60" | "300";
-export type ImpactMinimum = "medium" | "high";
-export type EventImpact = "low" | "medium" | "high";
-export type LeadMinutes = "5" | "15" | "30";
-export type SheetKind = "price" | "calendar";
-
-export interface AlertSheetEvent {
-  currency: string;
-  scheduledAt: number;
-  impact: EventImpact;
-  title?: string | undefined;
-  country?: string | undefined;
-}
 
 export interface SheetFormValues {
-  kind: SheetKind;
-  sentence: string;
   symbol: string;
   operator: Operator;
   value: string;
-  currency: string;
-  leadMinutes: LeadMinutes;
-  impactMin: ImpactMinimum;
   repeat: RepeatMode;
   expiry: Expiry;
   forSeconds: ForSeconds;
-  parseHint: string | null;
 }
 
 export const REPEAT_OPTIONS: readonly SegmentedOption<RepeatMode>[] = [
@@ -93,7 +76,7 @@ export function buildRule({
     enabled: true,
     expires_at: expiresAt(expiry),
     condition: {
-      subject: `price:${symbol}`,
+      subject: priceSubject(symbol),
       op: operator === "above" ? "gte" : "lte",
       value,
     },
@@ -128,80 +111,8 @@ export function buildQuickRule({
   });
 }
 
-/** The worker matches events by currency code, so a typed region is mapped first. */
-const REGION_CURRENCY: Record<string, string> = {
-  US: "USD",
-  USA: "USD",
-  EU: "EUR",
-  GB: "GBP",
-  UK: "GBP",
-  JP: "JPY",
-  CA: "CAD",
-  AU: "AUD",
-  CH: "CHF",
-  CN: "CNY",
-  NZ: "NZD",
-};
-
-function normalizeCurrency(region: string): string {
-  return REGION_CURRENCY[region] ?? region;
-}
-
-interface CalendarRuleFields {
-  currency: string;
-  impactMin: ImpactMinimum;
-  leadMinutes: number;
-  repeat: RepeatMode;
-  expiry: Expiry;
-  eventTitle?: string | undefined;
-  eventCountry?: string | undefined;
-}
-
-export function buildCalendarRule({
-  currency,
-  impactMin,
-  leadMinutes,
-  repeat,
-  expiry,
-  eventTitle,
-  eventCountry,
-}: CalendarRuleFields): Rule {
-  const region = currency.trim().toUpperCase();
-  const impactLabel = impactMin === "high" ? "High-impact" : "Medium-impact";
-  const countryLabel =
-    eventCountry === undefined || eventCountry === "" ? "" : ` (${eventCountry})`;
-  const summary =
-    eventTitle === undefined || eventTitle === ""
-      ? `${impactLabel} ${region} event`
-      : `${eventTitle}${countryLabel} in ${leadMinutes} min`;
-
-  return {
-    v: 1,
-    kind: "calendar",
-    name: summary,
-    for_seconds: 0,
-    cooldown_seconds: repeat === "once" ? 0 : 600,
-    once: repeat === "once",
-    targets: ["inapp"],
-    severity: "info",
-    summary,
-    enabled: true,
-    expires_at: expiresAt(expiry),
-    condition: {
-      subject: `calendar:${normalizeCurrency(region)}`,
-      impactMin,
-      leadMinutes,
-    },
-  };
-}
-
-export function buildSheetRule(
-  isQuick: boolean,
-  values: SheetFormValues,
-  initialEvent: AlertSheetEvent | undefined,
-): Rule {
+export function buildSheetRule(isQuick: boolean, values: SheetFormValues): Rule {
   const symbol = values.symbol.trim().toUpperCase();
-  const currency = values.currency.trim().toUpperCase();
   const value = Number(values.value);
 
   if (isQuick) {
@@ -213,24 +124,12 @@ export function buildSheetRule(
     });
   }
 
-  if (values.kind === "price") {
-    return buildRule({
-      symbol,
-      operator: values.operator,
-      value,
-      forSeconds: values.forSeconds,
-      repeat: values.repeat,
-      expiry: values.expiry,
-    });
-  }
-
-  return buildCalendarRule({
-    currency,
-    impactMin: values.impactMin,
-    leadMinutes: Number(values.leadMinutes),
+  return buildRule({
+    symbol,
+    operator: values.operator,
+    value,
+    forSeconds: values.forSeconds,
     repeat: values.repeat,
     expiry: values.expiry,
-    eventTitle: initialEvent?.title,
-    eventCountry: initialEvent?.country,
   });
 }

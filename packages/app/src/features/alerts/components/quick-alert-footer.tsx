@@ -18,17 +18,20 @@ export function QuickAlertFooter({
 }: QuickAlertFooterProps) {
   return (
     <DialogFooter>
-      <Button variant="ghost" className="h-control! sm:mr-auto" onClick={onShowFull}>
-        More options
-      </Button>
-      <Button
-        variant="accent"
-        className="h-control!"
-        disabled={!canArm || isPending || limitReached}
-        onClick={onArm}
-      >
-        {isPending ? "Arming…" : limitReached ? "Limit reached" : "Arm alert"}
-      </Button>
+      <div className="grid w-full grid-cols-2 gap-field">
+        <Button variant="ghost" shape="capsule" className="h-control! w-full" onClick={onShowFull}>
+          More options
+        </Button>
+        <Button
+          variant="cta"
+          shape="capsule"
+          className="h-control! w-full"
+          disabled={!canArm || isPending || limitReached}
+          onClick={onArm}
+        >
+          {isPending ? "Arming…" : limitReached ? "Limit reached" : "Arm alert"}
+        </Button>
+      </div>
     </DialogFooter>
   );
 }

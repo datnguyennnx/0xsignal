@@ -1,10 +1,11 @@
-import { useId } from "react";
+import { useId, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Segmented } from "@/components/ui/segmented";
+import { formatOrderSize } from "@/core/utils/formatters";
 
 import {
   QUICK_DIRECTION_OPTIONS,
@@ -15,9 +16,50 @@ import {
 
 import { PreviewLine } from "./preview-line";
 
+interface AlertPriceInputProps {
+  id?: string | undefined;
+  ariaLabel?: string | undefined;
+  value: string;
+  pxDecimals: number;
+  onValueChange: (value: string) => void;
+}
+
+export function AlertPriceInput({
+  id,
+  ariaLabel,
+  value,
+  pxDecimals,
+  onValueChange,
+}: AlertPriceInputProps) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const numeric = Number(value);
+  const display =
+    value.trim() === "" || !Number.isFinite(numeric) ? value : formatOrderSize(numeric, pxDecimals);
+
+  return (
+    <Input
+      id={id}
+      aria-label={ariaLabel}
+      inputMode="decimal"
+      value={draft ?? display}
+      autoComplete="off"
+      placeholder="100000"
+      className="text-right tabular-nums"
+      onChange={(event) => {
+        setDraft(event.target.value);
+        onValueChange(event.target.value);
+      }}
+      onBlur={() => {
+        setDraft(null);
+      }}
+    />
+  );
+}
+
 interface QuickAlertFieldsProps {
   value: string;
   onValueChange: (value: string) => void;
+  pxDecimals: number;
   operator: Operator;
   onOperatorChange: (operator: Operator) => void;
   repeat: RepeatMode;
@@ -30,6 +72,7 @@ interface QuickAlertFieldsProps {
 export function QuickAlertFields({
   value,
   onValueChange,
+  pxDecimals,
   operator,
   onOperatorChange,
   repeat,
@@ -39,21 +82,17 @@ export function QuickAlertFields({
   previewCount,
 }: QuickAlertFieldsProps) {
   const priceId = useId();
+  const directionSizing = QUICK_DIRECTION_OPTIONS.length > 4 ? "fill" : "intrinsic";
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-1.5">
+    <div className="flex flex-col gap-stack">
+      <div className="flex flex-col gap-field">
         <Label htmlFor={priceId}>Price</Label>
-        <Input
+        <AlertPriceInput
           id={priceId}
-          inputMode="decimal"
           value={value}
-          autoComplete="off"
-          placeholder="100000"
-          className="text-right tabular-nums"
-          onChange={(event) => {
-            onValueChange(event.target.value);
-          }}
+          pxDecimals={pxDecimals}
+          onValueChange={onValueChange}
         />
       </div>
 
@@ -61,15 +100,15 @@ export function QuickAlertFields({
         aria-label="Price direction"
         options={QUICK_DIRECTION_OPTIONS}
         value={operator}
-        sizing="fill"
+        sizing={directionSizing}
         onValueChange={onOperatorChange}
       />
 
-      <div className="grid min-w-0 grid-cols-4 gap-1.5">
+      <div className="grid min-w-0 grid-cols-4 gap-inline">
         {QUICK_STEP_PERCENTS.map((percent) => (
           <Button
             key={percent}
-            variant="outline"
+            variant="secondary"
             disabled={!canAdjust}
             className="h-control! min-w-0 tabular-nums"
             onClick={() => {
@@ -81,7 +120,7 @@ export function QuickAlertFields({
         ))}
       </div>
 
-      <div className="flex items-center justify-between gap-4">
+      <div className="flex items-center justify-between gap-inline">
         <Checkbox
           checked={repeat === "repeat"}
           onCheckedChange={(checked) => {

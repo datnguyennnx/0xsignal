@@ -1,17 +1,39 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
+import { isRecord } from "@/core/utils/identity";
 import { API_BASE } from "@/lib/api-base";
 import { queryKeys } from "@/lib/query-keys";
+import { nextReconnectDelay } from "@/lib/timing";
 import { useAuthStore } from "@/stores/use-auth-store";
 
 const ALERT_STREAM_PATH = "/ws/alerts";
-const RECONNECT_BASE_DELAY_MS = 1000;
-const RECONNECT_MAX_DELAY_MS = 30_000;
 /** The server's "not authenticated" close: retrying cannot succeed until login. */
 const UNAUTHORIZED_CLOSE_CODE = 4401;
 const SEEN_NOTICE_LIMIT = 100;
+
+const alertStreamListeners = new Set<() => void>();
+let alertStreamConnected = false;
+
+function publishAlertStreamConnected(next: boolean): void {
+  if (alertStreamConnected === next) return;
+  alertStreamConnected = next;
+  for (const listener of alertStreamListeners) listener();
+}
+
+function subscribeAlertStream(listener: () => void): () => void {
+  alertStreamListeners.add(listener);
+  return () => {
+    alertStreamListeners.delete(listener);
+  };
+}
+
+const readAlertStreamConnected = (): boolean => alertStreamConnected;
+
+export function useAlertStreamConnected(): boolean {
+  return useSyncExternalStore(subscribeAlertStream, readAlertStreamConnected, () => false);
+}
 
 export type AlertSeverity = "info" | "warn" | "critical";
 
@@ -27,9 +49,6 @@ type AlertStreamFrame =
   | { kind: "hello"; subject: string }
   | { kind: "notice"; notice: AlertNotice }
   | { kind: "other" };
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 const isSeverity = (value: unknown): value is AlertSeverity =>
   value === "info" || value === "warn" || value === "critical";
@@ -144,7 +163,11 @@ function presentNotice(notice: AlertNotice): void {
  * open/close so a consumer can show a status dot without re-rendering per notice.
  */
 export function useAlertStream(): { connected: boolean } {
-  const [connected, setConnected] = useState(false);
+  const [connected, setConnectedState] = useState(false);
+  const setConnected = useCallback((next: boolean) => {
+    setConnectedState(next);
+    publishAlertStreamConnected(next);
+  }, []);
   const queryClient = useQueryClient();
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
 
@@ -160,7 +183,7 @@ export function useAlertStream(): { connected: boolean } {
     function scheduleReconnect(): void {
       if (disposed || reconnectTimer !== null) return;
 
-      const delay = Math.min(RECONNECT_BASE_DELAY_MS * 2 ** attempt, RECONNECT_MAX_DELAY_MS);
+      const delay = nextReconnectDelay(attempt);
       attempt += 1;
       reconnectTimer = setTimeout(() => {
         reconnectTimer = null;
@@ -176,6 +199,7 @@ export function useAlertStream(): { connected: boolean } {
         if (disposed || socket !== next) return;
         attempt = 0;
         setConnected(true);
+        void queryClient.invalidateQueries({ queryKey: queryKeys.alerts.deliveries() });
       });
 
       next.addEventListener("message", (event) => {
@@ -213,7 +237,7 @@ export function useAlertStream(): { connected: boolean } {
       socket = null;
       active?.close();
     };
-  }, [queryClient, isAuthenticated]);
+  }, [queryClient, isAuthenticated, setConnected]);
 
   return { connected: isAuthenticated && connected };
 }

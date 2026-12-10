@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -14,15 +13,12 @@ import {
   useAlertDeliveries,
   useMarkDeliveriesSeen,
 } from "@/features/alerts/hooks/use-alert-deliveries";
-import { queryKeys } from "@/lib/query-keys";
 import { useAuthStore } from "@/stores/use-auth-store";
 
-const PAGE_FRAME =
-  "mx-auto flex w-full max-w-[46rem] flex-col gap-[1.5rem] rounded-panel border bg-(--surface-raised) p-6";
+const PAGE_FRAME = "container-fluid flex flex-col gap-section";
 
 export function AlertsPage() {
   const [sheetOpen, setSheetOpen] = useState(false);
-  const queryClient = useQueryClient();
   const markSeen = useMarkDeliveriesSeen().mutate;
   const { state } = useAlertDeliveries();
   const unread = state.status === "ready" ? state.data.unread : 0;
@@ -33,12 +29,8 @@ export function AlertsPage() {
   useEffect(() => {
     if (unread === 0 || seenRequested.current) return;
     seenRequested.current = true;
-    markSeen(undefined, {
-      onSuccess: () => {
-        void queryClient.invalidateQueries({ queryKey: queryKeys.alerts.deliveries() });
-      },
-    });
-  }, [unread, markSeen, queryClient]);
+    markSeen();
+  }, [unread, markSeen]);
 
   if (authLoading) {
     return (
@@ -60,7 +52,9 @@ export function AlertsPage() {
     <div className={PAGE_FRAME}>
       <div className="flex flex-col gap-2">
         <div className="flex items-baseline justify-between gap-4">
-          <h1 className="text-xl font-semibold tracking-tight text-balance">Alerts</h1>
+          <h1 className="type-title font-semibold tracking-(--tracking-title) text-balance">
+            Alerts
+          </h1>
           <Button
             variant="outline"
             onClick={() => {

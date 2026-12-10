@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router";
 
+import { loginPath } from "@/lib/route-registry";
 import { useAuthStore } from "@/stores/use-auth-store";
 
 import { cleanup, renderDom } from "../../test/render";
@@ -55,7 +56,7 @@ describe("AlertsPage signed out", () => {
     expect(view.getByText("Sign in to view your alerts")).toBeDefined();
     expect(view.container.querySelector('[aria-busy="true"]')).toBeNull();
 
-    const signIn = view.container.querySelector('a[href="/login"]');
+    const signIn = view.container.querySelector(`a[href="${loginPath()}"]`);
     expect(signIn?.textContent ?? "").toContain("Sign In");
 
     expect(fetchCalls.filter((url) => url.includes("/alerts"))).toHaveLength(0);

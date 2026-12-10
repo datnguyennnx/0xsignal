@@ -18,7 +18,7 @@ export function AlertQuickButton({ count, onOpen }: AlertQuickButtonProps) {
             variant="outline"
             aria-haspopup="dialog"
             aria-label={count > 0 ? `Alerts, ${count} active` : "Alerts"}
-            className="min-h-(--hit-min) gap-1 transition-[scale,opacity] active:scale-[0.96]"
+            className="min-h-(--hit-min) gap-1"
             onClick={onOpen}
           >
             <Bell className="size-icon" aria-hidden="true" />

@@ -3,6 +3,7 @@ import { evaluate, initialState } from "@0xsignal/shared/alerts/index.ts";
 import type { Rule } from "@0xsignal/shared/alerts/index.ts";
 
 import { useCandleHistory } from "@/features/trade/hooks/use-candle-history";
+import { parsePriceSubject } from "@/core/utils/instrument";
 
 const PREVIEW_INTERVAL = "1m";
 const PREVIEW_CANDLE_LIMIT = 7 * 24 * 60;
@@ -39,7 +40,7 @@ function previewPrice(
 
 function previewSymbol(draft: Rule | null): string {
   if (draft === null || draft.kind !== "price") return "";
-  return draft.condition.subject.slice("price:".length);
+  return parsePriceSubject(draft.condition.subject) ?? "";
 }
 
 /**

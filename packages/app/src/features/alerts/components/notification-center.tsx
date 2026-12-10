@@ -17,21 +17,20 @@ export function AlertBell() {
         <TooltipTrigger
           render={
             <Button
-              variant="outline"
+              variant="ghost"
               size="icon"
-              data-dense
               nativeButton={false}
-              className="relative"
+              className="relative bg-none text-muted-foreground shadow-none hover:bg-(--control-hover-bg) hover:text-foreground"
               render={<Link to="/alerts" />}
             />
           }
         >
-          <Bell className="size-icon" aria-hidden="true" />
+          <Bell className="size-icon" strokeWidth={1.75} aria-hidden="true" />
           <span className="sr-only">Alerts</span>
           {unread > 0 && (
             <Badge
               aria-hidden="true"
-              className="pointer-events-none absolute -top-1 -right-1 min-w-4 tabular-nums select-none"
+              className="pointer-events-none absolute top-0.5 right-0.5 h-4! min-w-4 rounded-full! px-1 tabular-nums select-none"
             >
               {unread > 99 ? "99+" : unread}
             </Badge>

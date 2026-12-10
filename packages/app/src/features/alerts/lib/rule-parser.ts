@@ -1,25 +1,22 @@
-export type ParsedDraft =
-  | {
-      kind: "price";
-      symbol: string;
-      op: "gte" | "lte";
-      value: number;
-    }
-  | {
-      kind: "calendar";
-      currency: string;
-      leadMinutes: number;
-      impactMin: "medium" | "high";
-    }
-  | null;
+export type ParsedDraft = {
+  kind: "price";
+  symbol: string;
+  op: "gte" | "lte";
+  value: number;
+} | null;
+
+export interface PartialRule {
+  symbol?: string;
+  operator?: "above" | "below";
+  value?: number;
+}
+
+export const MAX_SENTENCE_LENGTH = 240;
 
 const SYMBOL_PATTERN = /^[a-z0-9]{2,6}$/;
 const AMOUNT_PATTERN = /^(\d+(?:\.\d+)?)([kmb])?$/;
 const LEAD_PATTERN = /(\d+(?:\.\d+)?)\s*(minutes?|mins?|m|hours?|hrs?|h)\b/g;
 const BEFORE_PATTERN = /\b(?:before|ahead of|prior to)\b/;
-const MEDIUM_PATTERN = /\bmedium\b/;
-
-const MAX_LEAD_MINUTES = 24 * 60;
 
 const GTE_WORDS = new Set([
   "above",
@@ -231,51 +228,16 @@ const NOISE = new Set([
   "you",
 ]);
 
-const CURRENCY_WORDS = new Set(["usd", "eur", "gbp", "jpy", "cad", "aud", "chf", "cny", "nzd"]);
+const CONTROL_CHARACTERS = /[\p{Cc}\u2028\u2029\uFEFF]+/gu;
+const WHITESPACE_RUN = /\s+/g;
 
-const COUNTRY_CURRENCY = new Map<string, string>([
-  ["us", "USD"],
-  ["usa", "USD"],
-  ["america", "USD"],
-  ["eu", "EUR"],
-  ["euro", "EUR"],
-  ["eurozone", "EUR"],
-  ["ez", "EUR"],
-  ["uk", "GBP"],
-  ["britain", "GBP"],
-  ["jp", "JPY"],
-  ["japan", "JPY"],
-  ["ca", "CAD"],
-  ["canada", "CAD"],
-  ["au", "AUD"],
-  ["australia", "AUD"],
-  ["ch", "CHF"],
-  ["switzerland", "CHF"],
-  ["cn", "CNY"],
-  ["china", "CNY"],
-  ["nz", "NZD"],
-  ["zealand", "NZD"],
-]);
-
-const EVENT_CURRENCY = new Map<string, string>([
-  ["cpi", "USD"],
-  ["fomc", "USD"],
-  ["nfp", "USD"],
-  ["nonfarm", "USD"],
-  ["payrolls", "USD"],
-  ["gdp", "USD"],
-  ["ppi", "USD"],
-  ["pce", "USD"],
-  ["ism", "USD"],
-  ["adp", "USD"],
-  ["jobless", "USD"],
-  ["unemployment", "USD"],
-  ["retail", "USD"],
-  ["fed", "USD"],
-  ["ecb", "EUR"],
-  ["boe", "GBP"],
-  ["boj", "JPY"],
-]);
+export function sanitizeSentence(input: string): string {
+  return input
+    .slice(0, MAX_SENTENCE_LENGTH)
+    .replaceAll(CONTROL_CHARACTERS, " ")
+    .replaceAll(WHITESPACE_RUN, " ")
+    .trim();
+}
 
 function normalize(input: string): string {
   return input
@@ -334,65 +296,34 @@ function findSymbol(tokens: string[]): string | null {
   return symbol ?? null;
 }
 
-function findCurrency(tokens: string[]): string | null {
-  const explicit = new Set<string>();
-  for (const token of tokens) {
-    if (CURRENCY_WORDS.has(token)) explicit.add(token.toUpperCase());
-    const mapped = COUNTRY_CURRENCY.get(token);
-    if (mapped !== undefined) explicit.add(mapped);
-  }
-  if (explicit.size > 1) return null;
-  if (explicit.size === 1) {
-    const [currency] = explicit;
-    return currency ?? null;
-  }
+function parsePriceFields(normalized: string): PartialRule {
+  const withoutLeads = BEFORE_PATTERN.test(normalized)
+    ? normalized.replaceAll(LEAD_PATTERN, " ")
+    : normalized;
+  const tokens = tokenize(withoutLeads);
+  const fields: PartialRule = {};
 
-  const implied = new Set<string>();
-  for (const token of tokens) {
-    const mapped = EVENT_CURRENCY.get(token);
-    if (mapped !== undefined) implied.add(mapped);
-  }
-  if (implied.size > 1) return null;
-  const [currency] = implied;
-  return currency ?? null;
-}
-
-function parsePrice(tokens: string[]): ParsedDraft {
-  const op = findOp(tokens);
-  if (op === null) return null;
+  const operator = findOp(tokens);
+  if (operator !== null) fields.operator = operator === "gte" ? "above" : "below";
 
   const values = tokens
     .map((token) => parseAmount(token))
     .filter((value): value is number => value !== null);
-  if (values.length !== 1) return null;
-  const value = values[0];
-
-  const symbol = findSymbol(tokens);
-  if (symbol === null) return null;
-
-  return { kind: "price", symbol, op, value };
-}
-
-function parseCalendar(normalized: string, tokens: string[]): ParsedDraft {
-  if (!BEFORE_PATTERN.test(normalized)) return null;
-
-  const matches = [...normalized.matchAll(LEAD_PATTERN)];
-  if (matches.length !== 1) return null;
-  const match = matches[0];
-  if (match === undefined) return null;
-
-  const raw = Number(match[1]);
-  const unit = match[2] ?? "";
-  const leadMinutes = Math.round(raw * (unit.startsWith("h") ? 60 : 1));
-  if (!Number.isFinite(leadMinutes) || leadMinutes <= 0 || leadMinutes > MAX_LEAD_MINUTES) {
-    return null;
+  if (values.length === 1) {
+    const value = values[0];
+    if (value !== undefined) fields.value = value;
   }
 
-  const currency = findCurrency(tokens);
-  if (currency === null) return null;
+  const symbol = findSymbol(tokens);
+  if (symbol !== null) fields.symbol = symbol;
 
-  const impactMin: "medium" | "high" = MEDIUM_PATTERN.test(normalized) ? "medium" : "high";
-  return { kind: "calendar", currency, leadMinutes, impactMin };
+  return fields;
+}
+
+export function parseRulePartial(input: string): PartialRule {
+  const normalized = normalize(sanitizeSentence(input));
+  if (normalized.length === 0) return {};
+  return parsePriceFields(normalized);
 }
 
 /**
@@ -400,13 +331,7 @@ function parseCalendar(normalized: string, tokens: string[]): ParsedDraft {
  * single reading returns null, so the caller can ask instead of guessing.
  */
 export function parseRule(input: string): ParsedDraft {
-  const normalized = normalize(input);
-  if (normalized.length === 0) return null;
-  const tokens = tokenize(normalized);
-
-  const calendar = parseCalendar(normalized, tokens);
-  if (calendar === null) return parsePrice(tokens);
-
-  const price = parsePrice(tokenize(normalized.replaceAll(LEAD_PATTERN, " ")));
-  return price === null ? calendar : null;
+  const { symbol, operator, value } = parseRulePartial(input);
+  if (symbol === undefined || operator === undefined || value === undefined) return null;
+  return { kind: "price", symbol, op: operator === "above" ? "gte" : "lte", value };
 }

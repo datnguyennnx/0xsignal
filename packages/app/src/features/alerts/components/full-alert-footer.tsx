@@ -10,17 +10,24 @@ interface FullAlertFooterProps {
 export function FullAlertFooter({ canArm, isPending, onArm }: FullAlertFooterProps) {
   return (
     <DialogFooter>
-      <DialogClose render={<Button variant="secondary" className="h-control!" />}>
-        Cancel
-      </DialogClose>
-      <Button
-        variant="accent"
-        className="h-control!"
-        disabled={!canArm || isPending}
-        onClick={onArm}
-      >
-        {isPending ? "Arming…" : "Arm alert"}
-      </Button>
+      <div className="grid w-full grid-cols-2 gap-field">
+        <DialogClose
+          render={<Button variant="secondary" shape="capsule" className="h-control! w-full" />}
+        >
+          Cancel
+        </DialogClose>
+        <Button
+          variant="cta"
+          shape="capsule"
+          className="h-control! w-full"
+          disabled={!canArm || isPending}
+          onClick={onArm}
+        >
+          {isPending ? "Arming…" : "Arm alert"}
+        </Button>
+      </div>
     </DialogFooter>
   );
 }
+
+Object.assign(FullAlertFooter, { __dialogSlot: "footer" as const });

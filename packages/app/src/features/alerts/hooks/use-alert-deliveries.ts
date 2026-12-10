@@ -2,27 +2,30 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { toAsyncState } from "@/lib/async-state";
 import { queryKeys } from "@/lib/query-keys";
+import { ALERT_DELIVERIES_POLL_MS } from "@/lib/timing";
 import {
   type AlertDeliveries,
   listAlertDeliveries,
   markAlertDeliveriesSeen,
 } from "@/services/api/alerts";
 import { useAuthStore } from "@/stores/use-auth-store";
+import { useAlertStreamConnected } from "../lib/use-alert-stream";
 
-function deliveriesQueryOptions(isAuthenticated: boolean) {
+function deliveriesQueryOptions(isAuthenticated: boolean, streamConnected: boolean) {
+  const refetchInterval: number | false = streamConnected ? false : ALERT_DELIVERIES_POLL_MS;
   return {
     queryKey: queryKeys.alerts.deliveries(),
     queryFn: () => listAlertDeliveries(),
     enabled: isAuthenticated,
-    staleTime: 30_000,
-    refetchInterval: 60_000,
+    refetchInterval,
     refetchOnWindowFocus: false,
   };
 }
 
 export function useAlertDeliveries() {
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
-  const result = useQuery(deliveriesQueryOptions(isAuthenticated));
+  const streamConnected = useAlertStreamConnected();
+  const result = useQuery(deliveriesQueryOptions(isAuthenticated, streamConnected));
 
   const state = toAsyncState({
     enabled: isAuthenticated,

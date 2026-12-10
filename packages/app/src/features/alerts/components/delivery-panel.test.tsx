@@ -1,11 +1,14 @@
 /// <reference types="bun-types" />
-import { afterAll, describe, expect, mock, test } from "bun:test";
+import { afterAll, describe, expect, test } from "bun:test";
 import type { ReactElement } from "react";
 
 import type { AsyncState } from "@/lib/async-state";
 import type { AlertChannels, ChannelRow } from "@/services/api/alerts";
 
-import { hasDom, renderMarkup } from "../../../../test/render";
+import { renderMarkup } from "../../../../test/render";
+import { stubModule } from "../../../../test/isolate";
+
+import * as channelsModule from "../hooks/use-channels";
 
 let channelData: AlertChannels | undefined;
 let channelState: AsyncState<AlertChannels> = { status: "idle" };
@@ -21,7 +24,7 @@ function setChannels(response: AlertChannels): void {
 
 const noopMutation = () => ({ mutate: () => {}, isPending: false, variables: undefined });
 
-mock.module("../hooks/use-channels", () => ({
+const channels = stubModule(channelsModule, () => ({
   useAlertChannels: () => ({
     data: channelData,
     isError: false,
@@ -36,7 +39,7 @@ mock.module("../hooks/use-channels", () => ({
 const { DeliveryPanel, DeliveryChannelRow } = await import("./delivery-panel");
 
 afterAll(() => {
-  mock.restore();
+  channels.restore();
 });
 
 function textOf(element: ReactElement): string {
@@ -67,7 +70,16 @@ const rowHandlers = {
   onRetry: () => {},
 };
 
-describe.skipIf(!hasDom)("DeliveryPanel", () => {
+describe("DeliveryPanel", () => {
+  if (typeof document === "undefined") {
+    test("fails loudly because the DOM is missing", () => {
+      throw new Error(
+        "DeliveryPanel tests need a DOM; test/setup did not install happy-dom. Fail instead of skipping.",
+      );
+    });
+    return;
+  }
+
   test("shows a not-configured row when the server has no adapter", () => {
     setChannels({
       channels: [],

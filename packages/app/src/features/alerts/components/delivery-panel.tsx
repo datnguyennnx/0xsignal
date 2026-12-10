@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Bell, Loader2, Send } from "lucide-react";
 import { toast } from "sonner";
 
@@ -16,29 +16,12 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import type { AlertChannel, ChannelRow } from "@/services/api/alerts";
 
-import {
-  useAlertChannels,
-  useCreateChannelLink,
-  useDeleteAlertChannel,
-  useTestAlertChannel,
-} from "../hooks/use-channels";
+import { useDeliveryPanel } from "../hooks/use-delivery-panel";
 import { formatRelativeTime } from "../lib/alert-format";
+import { CHANNEL_NAME, CHANNELS, findChannelRow, OPEN_LABEL } from "../lib/delivery-model";
 import { resolveDeliveryState, type DeliveryState, type PendingLink } from "../lib/delivery-state";
 
-const CHANNEL_NAME: Record<AlertChannel, string> = {
-  telegram: "Telegram",
-};
-
-const OPEN_LABEL: Record<AlertChannel, string> = {
-  telegram: "Open Telegram",
-};
-
-const CHANNELS: readonly AlertChannel[] = ["telegram"];
 const SKELETON_KEYS = ["delivery-skeleton-1", "delivery-skeleton-2", "delivery-skeleton-3"];
-
-function errorText(error: unknown, fallback: string): string {
-  return error instanceof Error && error.message !== "" ? error.message : fallback;
-}
 
 async function copyCode(code: string): Promise<void> {
   try {
@@ -58,7 +41,7 @@ function PendingDetails({ channel, link }: { channel: AlertChannel; link: Pendin
         </Badge>
         <Button
           variant="ghost"
-          className="h-control! active:scale-[0.96]"
+          className="h-control!"
           onClick={() => {
             void copyCode(link.code);
           }}
@@ -68,7 +51,7 @@ function PendingDetails({ channel, link }: { channel: AlertChannel; link: Pendin
         {link.deepLink === null ? null : (
           <Button
             variant="secondary"
-            className="h-control! active:scale-[0.96]"
+            className="h-control!"
             render={
               <a
                 href={link.deepLink}
@@ -142,7 +125,7 @@ export function DeliveryChannelRow({
   const ChannelIcon = channel === "telegram" ? Send : Bell;
 
   return (
-    <li className="flex min-h-[3.5rem] flex-col gap-1 px-panel py-3">
+    <li className="flex min-h-[3.5rem] flex-col gap-1 py-3">
       <div className="flex min-w-0 items-center gap-4">
         <div className="flex min-w-0 flex-1 items-center gap-2.5">
           <ChannelIcon
@@ -157,21 +140,13 @@ export function DeliveryChannelRow({
         </div>
 
         {state.kind === "disconnected" ? (
-          <Button
-            variant="ghost"
-            className="h-control! shrink-0 active:scale-[0.96]"
-            onClick={onCreateLink}
-          >
+          <Button variant="ghost" className="h-control! shrink-0" onClick={onCreateLink}>
             Connect
           </Button>
         ) : null}
 
         {state.kind === "pending" ? (
-          <Button
-            variant="ghost"
-            className="h-control! shrink-0 active:scale-[0.96]"
-            onClick={onCancel}
-          >
+          <Button variant="ghost" className="h-control! shrink-0" onClick={onCancel}>
             Cancel
           </Button>
         ) : null}
@@ -180,7 +155,7 @@ export function DeliveryChannelRow({
           <div className="flex shrink-0 items-center gap-2">
             <Button
               variant="ghost"
-              className="h-control! active:scale-[0.96]"
+              className="h-control!"
               disabled={isTesting}
               aria-busy={isTesting}
               onClick={onTest}
@@ -190,7 +165,7 @@ export function DeliveryChannelRow({
             </Button>
             <Button
               variant="ghost"
-              className="h-control! active:scale-[0.96]"
+              className="h-control!"
               onClick={() => {
                 setConfirmOpen(true);
               }}
@@ -206,11 +181,7 @@ export function DeliveryChannelRow({
           <p className="line-clamp-2 min-w-0 flex-1 type-data text-muted-foreground">
             {row.lastError}
           </p>
-          <Button
-            variant="ghost"
-            className="h-control! shrink-0 active:scale-[0.96]"
-            onClick={onRetry}
-          >
+          <Button variant="ghost" className="h-control! shrink-0" onClick={onRetry}>
             Retry
           </Button>
         </div>
@@ -228,7 +199,7 @@ export function DeliveryChannelRow({
             </DialogClose>
             <Button
               variant="destructive"
-              className="h-control! active:scale-[0.96]"
+              className="h-control! hover:bg-destructive"
               disabled={isDeleting}
               onClick={() => {
                 setConfirmOpen(false);
@@ -246,7 +217,7 @@ export function DeliveryChannelRow({
 
 function InAppRow() {
   return (
-    <li className="flex min-h-[3.5rem] items-center gap-4 px-panel py-3">
+    <li className="flex min-h-[3.5rem] items-center gap-4 py-3">
       <div className="flex min-w-0 flex-1 items-center gap-2.5">
         <Bell
           className="size-icon shrink-0 text-muted-foreground"
@@ -264,12 +235,9 @@ function InAppRow() {
 
 function DeliverySkeleton() {
   return (
-    <div
-      aria-busy="true"
-      className="divide-y divide-border/40 overflow-hidden rounded-panel border border-border/40"
-    >
+    <div aria-busy="true" className="divide-y divide-border">
       {SKELETON_KEYS.map((key) => (
-        <div key={key} className="flex items-center gap-4 px-panel py-3">
+        <div key={key} className="flex items-center gap-4 py-3">
           <div className="flex min-w-0 flex-1 flex-col gap-1.5">
             <Skeleton className="h-[1.35em] w-24 type-data" />
             <Skeleton className="h-[1.2em] w-40 type-label" />
@@ -282,80 +250,27 @@ function DeliverySkeleton() {
 }
 
 export function DeliveryPanel() {
-  const [pending, setPending] = useState<PendingLink | null>(null);
-  const { data, isError, refetch, state } = useAlertChannels({ poll: pending !== null });
-  const createLink = useCreateChannelLink();
-  const deleteChannel = useDeleteAlertChannel();
-  const testChannel = useTestAlertChannel();
-
-  // A code stops being valid at `expiresAt`; polling must stop with it.
-  useEffect(() => {
-    if (pending === null) return () => {};
-    const remaining = Date.parse(pending.expiresAt) - Date.now();
-    const timer = setTimeout(
-      () => {
-        setPending(null);
-      },
-      Math.max(0, remaining),
-    );
-    return () => {
-      clearTimeout(timer);
-    };
-  }, [pending]);
-
-  const confirmed =
-    pending !== null &&
-    data !== undefined &&
-    data.channels.some(
-      (channel) => channel.channel === pending.channel && channel.verifiedAt !== null,
-    );
-  const activePending = confirmed ? null : pending;
-
-  const handleConnect = (channel: AlertChannel) => {
-    createLink.mutate(channel, {
-      onSuccess: (link) => {
-        setPending({ channel, ...link });
-      },
-      onError: (error) => {
-        toast.error(errorText(error, "Couldn't create a link"));
-      },
-    });
-  };
-
-  const handleTest = (row: ChannelRow) => {
-    testChannel.mutate(row.id, {
-      onSuccess: () => {
-        toast.success("Test message sent");
-      },
-      onError: (error) => {
-        toast.error(errorText(error, "Couldn't send the test"));
-      },
-    });
-  };
-
-  const handleUnlink = (row: ChannelRow) => {
-    setPending(null);
-    deleteChannel.mutate(row.id, {
-      onSuccess: () => {
-        toast.success(`${CHANNEL_NAME[row.channel]} unlinked`);
-      },
-      onError: (error) => {
-        toast.error(errorText(error, "Couldn't unlink the channel"));
-      },
-    });
-  };
-
-  const activeCount =
-    data === undefined
-      ? null
-      : 1 + data.channels.filter((channel) => channel.verifiedAt !== null).length;
+  const {
+    data,
+    isError,
+    refetch,
+    state,
+    activeCount,
+    pending,
+    isTesting,
+    isDeleting,
+    connect,
+    test,
+    unlink,
+    cancel,
+  } = useDeliveryPanel();
 
   return (
     <section aria-labelledby="delivery-heading" className="flex flex-col">
       <div className="flex items-baseline justify-between gap-4">
         <h2
           id="delivery-heading"
-          className="type-label font-medium tracking-wider text-muted-foreground uppercase"
+          className="type-label font-medium tracking-(--tracking-label) text-muted-foreground uppercase"
         >
           Delivery
         </h2>
@@ -369,11 +284,11 @@ export function DeliveryPanel() {
 
       <div className="mt-[0.75rem]">
         {isError && data === undefined ? (
-          <div className="flex items-center justify-between gap-4 rounded-panel border border-border/40 p-panel">
+          <div className="flex items-center justify-between gap-4">
             <p className="type-label text-muted-foreground">{"Couldn't load delivery channels."}</p>
             <Button
               variant="secondary"
-              className="h-control! active:scale-[0.96]"
+              className="h-control!"
               onClick={() => {
                 void refetch();
               }}
@@ -384,40 +299,33 @@ export function DeliveryPanel() {
         ) : state.status === "loading" ? (
           <DeliverySkeleton />
         ) : data === undefined ? (
-          <div className="rounded-panel border border-border/40 p-panel">
-            <p className="type-label text-muted-foreground">No delivery channels loaded.</p>
-          </div>
+          <p className="py-3 type-label text-muted-foreground">No delivery channels loaded.</p>
         ) : (
-          <ul
-            aria-label="Delivery channels"
-            className="divide-y divide-border/40 overflow-hidden rounded-panel border border-border/40"
-          >
+          <ul aria-label="Delivery channels" className="divide-y divide-border">
             <InAppRow />
             {CHANNELS.map((channel) => {
-              const row = data.channels.find((candidate) => candidate.channel === channel);
+              const row = findChannelRow(data.channels, channel);
               return (
                 <DeliveryChannelRow
                   key={channel}
                   channel={channel}
                   available={data.available[channel]}
                   row={row}
-                  pending={activePending}
-                  isTesting={testChannel.isPending && testChannel.variables === row?.id}
-                  isDeleting={deleteChannel.isPending && deleteChannel.variables === row?.id}
+                  pending={pending}
+                  isTesting={isTesting(row)}
+                  isDeleting={isDeleting(row)}
                   onCreateLink={() => {
-                    handleConnect(channel);
+                    connect(channel);
                   }}
-                  onCancel={() => {
-                    setPending(null);
-                  }}
+                  onCancel={cancel}
                   onTest={() => {
-                    if (row !== undefined) handleTest(row);
+                    if (row !== undefined) test(row);
                   }}
                   onUnlink={() => {
-                    if (row !== undefined) handleUnlink(row);
+                    if (row !== undefined) unlink(row);
                   }}
                   onRetry={() => {
-                    if (row !== undefined) handleTest(row);
+                    if (row !== undefined) test(row);
                   }}
                 />
               );
