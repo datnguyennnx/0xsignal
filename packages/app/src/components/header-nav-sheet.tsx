@@ -49,6 +49,7 @@ export function HeaderNavSheet() {
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent
           data-sheet="nav"
+          layout="dialog"
           showCloseButton={false}
           className="inset-x-0 top-auto bottom-0 m-0 max-h-[85dvh] w-full max-w-none rounded-b-none pb-[env(safe-area-inset-bottom)] [--inset:var(--space-2)]"
         >

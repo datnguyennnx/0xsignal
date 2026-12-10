@@ -25,6 +25,7 @@ function Slider({
       value={value}
       min={min}
       max={max}
+      thumbAlignment="edge"
       onValueChange={
         onValueChange === undefined
           ? undefined

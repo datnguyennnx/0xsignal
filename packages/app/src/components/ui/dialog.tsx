@@ -11,6 +11,9 @@ import { overlayHost, overlayZ } from "./overlay-layer";
 
 type DialogOpenChange = NonNullable<DialogPrimitive.Root.Props["onOpenChange"]>;
 
+/** The frame's width ladder, sized by the shape of the content. */
+type DialogLayoutName = "form" | "dialog" | "split" | "workspace";
+
 type DialogRuntime = {
   /** 0 for the page's dialog, +1 per nested modal: it drives both layer and morph. */
   depth: number;
@@ -125,7 +128,7 @@ function DialogLayout({
   layout,
 }: {
   children: React.ReactNode;
-  layout: "dialog" | "workspace";
+  layout: DialogLayoutName;
 }) {
   if (layout === "workspace") return children;
 
@@ -149,13 +152,13 @@ function DialogLayout({
 function DialogContent({
   className,
   children,
-  layout = "dialog",
+  layout,
   showCloseButton = true,
   style,
   ...props
 }: DialogPrimitive.Popup.Props & {
-  /** Fixes size and material; `workspace` never renders the floating close X. */
-  layout?: "dialog" | "workspace";
+  /** Width ladder by content shape; every layout resolves the same glass frame. */
+  layout: DialogLayoutName;
   showCloseButton?: boolean;
 }) {
   const depth = React.useContext(DialogRuntimeContext)?.depth ?? 0;
@@ -164,7 +167,15 @@ function DialogContent({
   // A nested modal must not reuse the `dialog` snapshot name: both would be captured into the top layer.
   const isNested = depth > 0;
   const lightRef = useLightRef();
-  const surface = surfaceAttrs({ role: layout === "workspace" ? "page" : "overlay" });
+  const popupRef = React.useRef<HTMLDivElement | null>(null);
+  const attachPopup = React.useCallback(
+    (node: HTMLDivElement | null) => {
+      popupRef.current = node;
+      return lightRef(node);
+    },
+    [lightRef],
+  );
+  const surface = surfaceAttrs({ role: "overlay" });
 
   return (
     <DialogPortal>
@@ -173,8 +184,11 @@ function DialogContent({
         data-slot="dialog-content"
         data-layout={layout}
         finalFocus
+        // The surface takes the open focus: no field is focused (and no focus ring painted) on open.
+        initialFocus={popupRef}
+        tabIndex={-1}
         {...surface}
-        ref={lightRef}
+        ref={attachPopup}
         className={cn(
           "fixed inset-0 m-auto flex max-h-[85vh] flex-col gap-0 overflow-hidden rounded-overlay p-0 type-body text-popover-foreground",
           "[&_h1]:m-0 [&_h2]:m-0 [&_h3]:m-0",
@@ -281,13 +295,34 @@ function DialogDescription({ className, ...props }: DialogPrimitive.Description.
   );
 }
 
+/** The title line owns the close: in flow, so it can never sit over the description. */
+function DialogTitleRow({ className, ...props }: React.ComponentProps<"div">) {
+  return (
+    <div
+      data-slot="dialog-title-row"
+      className={cn("flex items-center justify-between gap-inline", className)}
+      {...props}
+    />
+  );
+}
+
+function DialogCloseButton() {
+  return (
+    <DialogClose render={<Button variant="dismiss" size="icon" aria-label="Close" />}>
+      <XIcon />
+    </DialogClose>
+  );
+}
+
 export {
   Dialog,
   DialogBody,
   DialogClose,
+  DialogCloseButton,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  DialogTitleRow,
 };

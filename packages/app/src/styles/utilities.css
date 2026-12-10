@@ -14,6 +14,10 @@
   initial-value: 0px;
 }
 
+:root {
+  --press-scale: 0.95;
+}
+
 @layer utilities {
   .h-control {
     height: var(--control-h);
@@ -273,6 +277,10 @@
     animation: state-enter var(--dur-base) var(--ease-out) both;
   }
 
+  .connect-option-enter {
+    animation-delay: min(calc(var(--i, 0) * 50ms), 200ms);
+  }
+
   @media (prefers-reduced-motion: reduce) {
     /* Hard cut: fully visible instantly, no travel and no fade-from-zero. */
     .content-enter {
@@ -295,7 +303,6 @@
 
   .press,
   [data-role="control"] {
-    scale: calc(1 - (1 - var(--press-scale)) * var(--press, 0));
     transition: var(--motion-state);
   }
 
@@ -365,6 +372,21 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
+    :is(
+      [data-slot="dialog-content"],
+      [data-slot="dropdown-menu-content"],
+      [data-slot="popover-content"],
+      [data-slot="tooltip-content"]
+    )[data-starting-style],
+    :is(
+      [data-slot="dialog-content"],
+      [data-slot="dropdown-menu-content"],
+      [data-slot="popover-content"],
+      [data-slot="tooltip-content"]
+    )[data-ending-style] {
+      transform: none;
+    }
+
     :is(
       [data-slot="dialog-content"],
       [data-slot="dropdown-menu-content"],
@@ -447,53 +469,78 @@
     transition-timing-function: var(--ease-in-out);
   }
 
-  /* Every focused element gets a hairline drawn inside the glass, so focus survives
-     without a class. The colour stays opaque: the 3:1 floor holds by construction. */
-  :focus-visible {
-    outline: none;
-    box-shadow: inset 0 0 0 var(--focus-width) var(--focus-color);
-  }
-
-  /* The liquid upgrade: the same hairline, plus a decorative bloom and a shallow press-in. */
+  :focus-visible,
   .focus-ring:focus-visible,
+  .focus-inset:focus-visible,
   .peer:focus-visible ~ .focus-peer,
   .focus-has:has(:focus-visible),
   .focus-within:focus-within {
+    --focus-glass:
+      inset 0 var(--light-rim-width) 0 0 var(--material-specular-top),
+      var(
+        --material-occlusion,
+        inset 0 calc(-1 * var(--light-rim-width)) 0 0 var(--focus-occlusion)
+      ),
+      0 0 var(--focus-glow) color-mix(in srgb, var(--focus-color) 30%, transparent);
     outline: none;
-    box-shadow:
-      inset 0 0 0 var(--focus-width) var(--focus-color),
-      0 0 var(--focus-glow) color-mix(in srgb, var(--focus-color) 28%, transparent);
-    transform: scale(var(--focus-scale));
+    box-shadow: var(--focus-glass);
   }
 
-  /* Rows and cells keep the hairline alone: a bloom would bleed into their neighbours. */
-  .focus-inset:focus-visible {
-    outline: none;
-    box-shadow: inset 0 0 0 var(--focus-width) var(--focus-color);
+  :focus-visible:active,
+  .press:active,
+  [data-role="control"]:active,
+  .focus-ring:focus-visible:active,
+  .focus-inset:focus-visible:active,
+  .peer:focus-visible ~ .focus-peer:active,
+  .focus-has:has(:focus-visible):active,
+  .focus-within:focus-within:active {
+    --focus-glass:
+      inset 0 var(--light-rim-width) 0 0 var(--focus-occlusion),
+      inset 0 calc(-1 * var(--light-rim-width)) 0 0 var(--material-specular-bottom),
+      0 0 calc(var(--focus-glow) * 0.75) color-mix(in srgb, var(--focus-color) 20%, transparent);
+    --press: 1;
+    box-shadow: var(--focus-glass);
   }
 
-  /* Not glass: the skip link keeps a real outer outline so it reads as an escape hatch. */
-  a[href="#main-content"]:focus-visible {
-    outline: var(--focus-width) solid var(--focus-color);
-    outline-offset: var(--focus-offset);
-    box-shadow: none;
+  /*
+   * Touch-only press compression: a coarse pointer gets the physical squash,
+   * a fine pointer gets the paint response without changing geometry, and
+   * reduced motion gets neither.
+   */
+  @media (hover: none) and (pointer: coarse) and (prefers-reduced-motion: no-preference) {
+    .press,
+    [data-role="control"] {
+      scale: calc(1 - (1 - var(--press-scale)) * var(--press, 0));
+    }
+
+    .press:active,
+    [data-role="control"]:active {
+      scale: calc(1 - (1 - var(--press-scale)) * var(--press, 0));
+    }
   }
 
-  /* The focused element's group paints the line; revert restores its resting shadow. */
   .focus-delegated:focus-visible {
-    outline: none;
     box-shadow: revert-layer;
   }
 
-  /* Invalid paint comes after focus so a red frame outranks the delegated suppression. */
-  .invalid-ring[aria-invalid="true"] {
-    outline: none;
-    box-shadow: inset 0 0 0 var(--focus-width) var(--destructive);
+  .focus-delegated:focus-visible::after {
+    box-shadow: var(--focus-glass);
   }
 
+  .invalid-ring[aria-invalid="true"],
   .peer[aria-invalid="true"] ~ .focus-peer {
+    --focus-glass:
+      inset 0 var(--light-rim-width) 0 0 color-mix(in srgb, var(--destructive) 70%, transparent),
+      inset 0 calc(-1 * var(--light-rim-width)) 0 0
+        color-mix(in srgb, var(--destructive) 40%, transparent),
+      0 0 var(--focus-glow) color-mix(in srgb, var(--destructive) 24%, transparent);
     outline: none;
-    box-shadow: inset 0 0 0 var(--focus-width) var(--destructive);
+    box-shadow: var(--focus-glass);
+  }
+
+  /* The dialog surface receives the open focus, so it must never paint the focus glass. */
+  [data-slot="dialog-content"]:focus-visible {
+    box-shadow: revert-layer;
   }
 
   .scrollbar-none {
@@ -755,10 +802,26 @@
   }
 }
 
+:is([data-layout="form"], [data-layout="dialog"], [data-layout="split"]) {
+  max-height: 85dvh;
+}
+
+[data-layout="form"] {
+  width: var(--dialog-form-w);
+}
+
 [data-layout="dialog"] {
   width: var(--dialog-w);
-  max-width: calc(100vw - 2rem);
-  max-height: 85dvh;
+}
+
+[data-layout="split"] {
+  width: var(--dialog-split-w);
+}
+
+/* A nav sheet is not a dialog: it spans the viewport instead of taking a rung. */
+[data-sheet="nav"] {
+  width: 100%;
+  max-width: none;
 }
 
 [data-layout="workspace"] {
