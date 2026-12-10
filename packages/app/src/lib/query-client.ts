@@ -1,9 +1,6 @@
 import { QueryClient } from "@tanstack/react-query";
 import { ApiError, UnauthenticatedError, VALIDATION_ERROR_CODE } from "@/lib/api-error";
-
-const GC_TIMES = {
-  default: 5 * 60 * 1000,
-} as const;
+import { QUERY_GC_MS, QUERY_STALE_MS, nextReconnectDelay } from "@/lib/timing";
 
 /** Auth failures and missing resources are terminal regardless of the message text. */
 const NON_RETRYABLE_STATUSES: ReadonlySet<number> = new Set([401, 403, 404]);
@@ -20,12 +17,12 @@ export function shouldRetryQuery(failureCount: number, error: Error): boolean {
 export const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      staleTime: 30 * 1000,
+      staleTime: QUERY_STALE_MS,
 
-      gcTime: GC_TIMES.default,
+      gcTime: QUERY_GC_MS,
 
       retry: shouldRetryQuery,
-      retryDelay: (attemptIndex) => Math.min(1000 * 2 ** attemptIndex, 30000),
+      retryDelay: (attemptIndex) => nextReconnectDelay(attemptIndex),
 
       refetchOnWindowFocus: false,
       refetchOnReconnect: true,
