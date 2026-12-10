@@ -100,9 +100,9 @@ export function IndicatorModalExplorer({
                 >
                   <div
                     className={cn(
-                      "w-1.5 h-1.5 rounded-full shrink-0 transition-[background-color,transform]",
+                      "w-1.5 h-1.5 rounded-full shrink-0 transition-[background-color,box-shadow]",
                       activeCount > 0 ? "bg-foreground" : "bg-muted-foreground/25",
-                      isSelected && "scale-105",
+                      isSelected && "shadow-(--selected-shadow)",
                     )}
                   />
                   <span className="flex-1 text-left truncate">{indicator.name}</span>

@@ -41,7 +41,7 @@ export function OrderFormSummary({
         variant="cta"
         onClick={onPlaceOrder}
         disabled={!canPlace || isPending}
-        className="w-full font-semibold uppercase tracking-(--tracking-label) transition-[background-color,scale] duration-(--dur-fast) ease-premium @max-[14rem]:px-1 @max-[14rem]:tracking-(--tracking-body)"
+        className="w-full font-semibold uppercase tracking-(--tracking-label) transition-[background-color] duration-(--dur-fast) ease-premium @max-[14rem]:px-1 @max-[14rem]:tracking-(--tracking-body)"
       >
         {isPending ? "Placing Order..." : "Place Order"}
       </Button>

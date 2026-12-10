@@ -148,10 +148,27 @@ describe("transition discipline", () => {
     expect(`${motion}${material}${utilities}${a11y}`).not.toMatch(/transition:\s*all\b/);
   });
 
-  test("keeps the focus indicator out of the transition graph", () => {
-    const start = utilities.indexOf(".focus-ring:focus-visible,");
-    expect(start).toBeGreaterThan(-1);
-    expect(utilities.slice(start, utilities.indexOf("}", start))).not.toContain("transition:");
+  test("keeps focus on glass and press geometry inside the coarse media", () => {
+    const focusStart = utilities.indexOf(":focus-visible,\n");
+    expect(focusStart).toBeGreaterThan(-1);
+    const focus = utilities.slice(focusStart, utilities.indexOf("}", focusStart));
+    expect(focus).not.toMatch(/(?<![\w-])scale\s*:/);
+    expect(focus).not.toContain("transform:");
+    expect(focus).not.toContain("transition:");
+
+    const activeStart = utilities.indexOf(":focus-visible:active,\n");
+    expect(activeStart).toBeGreaterThan(-1);
+    const active = utilities.slice(activeStart, utilities.indexOf("}", activeStart));
+    expect(active).toContain("--press: 1");
+    expect(active).not.toMatch(/(?<![\w-])scale\s*:/);
+
+    const baseStart = utilities.indexOf(".press,\n");
+    expect(baseStart).toBeGreaterThan(-1);
+    const base = utilities.slice(baseStart, utilities.indexOf("}", baseStart));
+    expect(base).not.toMatch(/(?<![\w-])scale\s*:/);
+    expect(utilities).toContain(
+      "@media (hover: none) and (pointer: coarse) and (prefers-reduced-motion: no-preference) {",
+    );
   });
 
   test("keeps light flow on controls and small overlays only", () => {
@@ -230,8 +247,8 @@ describe("reduced motion", () => {
       expect(reduced).toContain(`${spring}:`);
     }
     expect(reduced).toContain("--motion-light-flow: none");
-    expect(reduced).toContain("--press-scale: 1");
-    expect(reduced).toContain("--focus-scale: 1");
+    expect(reduced).not.toContain("--press-scale");
+    expect(reduced).not.toContain("--focus-scale");
     expect(reduced).toContain(".segmented-indicator");
 
     const instant = durationMs("--dur-instant");

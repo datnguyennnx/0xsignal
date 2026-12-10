@@ -179,7 +179,7 @@ export function OrderFormFields({
             onSideChange("buy");
           }}
           surfaceRole="none"
-          className="relative z-10 flex-1 cursor-pointer bg-(--option-card-bg) font-semibold uppercase tracking-(--tracking-label) transition-[background-color,box-shadow,transform] duration-(--dur-fast) ease-standard hover:bg-(--control-hover-bg) aria-pressed:shadow-(--selected-shadow) active:brightness-90 [--focus-color:var(--gain)] @max-[14rem]:px-1"
+          className="relative z-10 flex-1 cursor-pointer bg-(--option-card-bg) font-semibold uppercase tracking-(--tracking-label) transition-[background-color,box-shadow] duration-(--dur-fast) ease-standard hover:bg-(--control-hover-bg) aria-pressed:shadow-(--selected-shadow) active:brightness-90 [--focus-color:var(--gain)] @max-[14rem]:px-1"
         >
           <span className={side === "buy" ? "text-gain" : "text-muted-foreground"}>
             Buy
@@ -192,7 +192,7 @@ export function OrderFormFields({
             onSideChange("sell");
           }}
           surfaceRole="none"
-          className="relative z-10 flex-1 cursor-pointer bg-(--option-card-bg) font-semibold uppercase tracking-(--tracking-label) transition-[background-color,box-shadow,transform] duration-(--dur-fast) ease-standard hover:bg-(--control-hover-bg) aria-pressed:shadow-(--selected-shadow) active:brightness-90 [--focus-color:var(--destructive)] @max-[14rem]:px-1"
+          className="relative z-10 flex-1 cursor-pointer bg-(--option-card-bg) font-semibold uppercase tracking-(--tracking-label) transition-[background-color,box-shadow] duration-(--dur-fast) ease-standard hover:bg-(--control-hover-bg) aria-pressed:shadow-(--selected-shadow) active:brightness-90 [--focus-color:var(--destructive)] @max-[14rem]:px-1"
         >
           <span className={side === "sell" ? "text-destructive" : "text-muted-foreground"}>
             Sell

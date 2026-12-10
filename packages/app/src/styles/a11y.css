@@ -50,13 +50,20 @@
 
   @media (prefers-contrast: more) {
     :is([data-role], .table-head) {
-      box-shadow: inset 0 0 0 1px var(--ink);
+      border: 1px solid var(--ink);
     }
 
-    /* High contrast discards the decorative bloom; the outline is the indicator here. */
-    :focus-visible {
+    :focus-visible,
+    .peer:focus-visible ~ .focus-peer,
+    .focus-has:has(:focus-visible),
+    .focus-within:focus-within {
       outline: var(--focus-width) solid var(--focus-color);
       outline-offset: var(--focus-offset);
+      box-shadow: none;
+    }
+
+    .focus-delegated:focus-visible::after {
+      box-shadow: none;
     }
   }
 
@@ -109,10 +116,17 @@
       --danger-text: CanvasText;
     }
 
-    /* Forced colours drop box-shadow, so focus falls back to a real outline. */
-    :focus-visible {
+    :focus-visible,
+    .peer:focus-visible ~ .focus-peer,
+    .focus-has:has(:focus-visible),
+    .focus-within:focus-within {
       outline: var(--focus-width) solid Highlight;
       outline-offset: var(--focus-offset);
+      box-shadow: none;
+    }
+
+    .focus-delegated:focus-visible::after {
+      box-shadow: none;
     }
   }
 }
@@ -126,8 +140,6 @@
       --hover var(--dur-instant) ease-out, --press var(--dur-instant) ease-out,
       --sel var(--dur-instant) ease-out, color var(--dur-instant) ease-out;
     --motion-light-flow: none;
-    --press-scale: 1;
-    --focus-scale: 1;
   }
 
   .content-enter,

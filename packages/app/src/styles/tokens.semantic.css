@@ -74,9 +74,8 @@
   --ring: var(--focus-color);
   --focus-width: clamp(1px, 0.09rem, calc(1.5 * 1px));
   --focus-offset: clamp(1px, 0.12rem, 3px);
-  --focus-color: var(--text-primary);
+  --focus-color: var(--moss);
   --focus-glow: clamp(0.25rem, 0.5rem, 0.75rem);
-  --focus-scale: 0.98;
 
   --danger-border: color-mix(in srgb, var(--destructive) 60%, transparent);
   --danger-text: var(--destructive);
