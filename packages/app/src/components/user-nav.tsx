@@ -15,9 +15,9 @@ import {
 } from "@/components/connect-wallet-loader";
 import { HeaderUtilityActions } from "@/components/header-utility-actions";
 import { useWalletAvailable, useWalletConnection } from "@/components/wallet-provider";
-import { truncateAddress } from "@/core/utils/address";
-import { selectAccountView } from "@/hooks/account-view";
+import { isValidAddress, truncateAddress } from "@/core/utils/address";
 import { accountBanner, headerActions } from "@/lib/shell-slots";
+import { useAuthStore } from "@/stores/use-auth-store";
 
 const ACTION_CLASS =
   "h-(--header-control-h) min-w-(--header-cta-w) rounded-(--header-r-inner) px-3 text-[0.75rem]!";
@@ -73,13 +73,27 @@ function WalletNav({ onConnect, onWarm }: ConnectWalletActionProps) {
   const { address, isConnected, disconnect } = useWalletConnection();
   const { address: routeAddress } = useParams<{ address: string }>();
   const navigate = useNavigate();
-  const view = selectAccountView({ routeAddress, connectionAddress: address });
+  const viewedAddress =
+    routeAddress !== undefined && isValidAddress(routeAddress) ? routeAddress : undefined;
   const banner = accountBanner();
+  const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
+  const signOut = useAuthStore((state) => state.signOut);
 
-  if (banner !== undefined && view.viewedAddress !== undefined) {
+  const signOutItem: AccountMenuItem[] = isAuthenticated
+    ? [
+        {
+          label: "Sign out",
+          onSelect: () => {
+            void signOut();
+          },
+        },
+      ]
+    : [];
+
+  if (banner !== undefined && viewedAddress !== undefined) {
     return (
       <AccountMenu
-        label={banner.label(view.viewedAddress)}
+        label={banner.label(viewedAddress)}
         items={[
           {
             label: banner.actionLabel,
@@ -87,6 +101,7 @@ function WalletNav({ onConnect, onWarm }: ConnectWalletActionProps) {
               void navigate(banner.actionPath);
             },
           },
+          ...signOutItem,
         ]}
       />
     );
@@ -103,6 +118,22 @@ function WalletNav({ onConnect, onWarm }: ConnectWalletActionProps) {
               disconnect();
             },
           },
+          ...signOutItem,
+        ]}
+      />
+    );
+  }
+
+  if (isAuthenticated) {
+    return (
+      <AccountMenu
+        label="Account"
+        items={[
+          {
+            label: "Connect Wallet",
+            onSelect: onConnect,
+          },
+          ...signOutItem,
         ]}
       />
     );

@@ -1,8 +1,5 @@
 import { useSearchParams } from "react-router";
-import { ApiConsole } from "@/features/settings/components/api-console";
-import { AgentRegistrationsWarning } from "@/features/settings/components/agent-registrations-warning";
 import { InterfaceSettings } from "@/features/settings/components/interface-settings";
-import { ProfileSettings } from "@/features/settings/components/profile";
 import {
   isSettingsTab,
   SETTINGS_NAV_ITEMS,
@@ -23,14 +20,12 @@ export function SettingsContentFrame({ children }: { children: React.ReactNode }
 }
 
 const SETTINGS_PANES: Record<SettingsTab, () => React.ReactNode> = {
-  profile: () => <ProfileSettings />,
-  "api-console": () => <ApiConsole />,
   interface: () => <InterfaceSettings />,
 };
 
 function resolveTab(value: string | null): SettingsTab {
   if (value === "appearance") return "interface";
-  return isSettingsTab(value) ? value : "profile";
+  return isSettingsTab(value) ? value : "interface";
 }
 
 export function SettingsPage() {
@@ -38,14 +33,12 @@ export function SettingsPage() {
   const activeTab = resolveTab(searchParams.get("tab"));
 
   const selectTab = (tab: SettingsTab) => {
-    setSearchParams(tab === "profile" ? {} : { tab }, { replace: true });
+    setSearchParams({ tab }, { replace: true });
   };
 
   return (
     <div className="mx-auto flex w-full max-w-(--measure-settings) flex-col gap-panel md:h-auto md:max-h-(--trading-region-height) md:min-h-0">
       <h1 className="type-heading font-semibold tracking-(--tracking-heading)">Settings</h1>
-
-      <AgentRegistrationsWarning enabled={activeTab === "api-console"} />
 
       <section className="flex min-h-0 w-full flex-1 flex-col">
         <Tabs
