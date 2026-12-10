@@ -2,12 +2,14 @@
 import { describe, expect, test } from "bun:test";
 
 import {
-  AUTH_EXEMPT_PATHS,
-  PRELOAD_PREFIXES,
-  ROUTE_MANIFEST,
-  isAuthExemptPath,
-  preloadPrefixFor,
-} from "./route-manifest";
+  AUTH_CALLBACK_PATH,
+  BOOTSTRAP_SKIP_PATHS,
+  DEFAULT_INSTRUMENT_PATH,
+  LOGIN_PATH,
+  isBootstrapSkipPath,
+  redirectTargetFor,
+} from "./route-registry";
+import { PRELOAD_PREFIXES, ROUTE_MANIFEST, preloadPrefixFor } from "./route-manifest";
 
 describe("preload prefixes", () => {
   test("/alerts is preloaded", () => {
@@ -23,7 +25,7 @@ describe("preload prefixes", () => {
       page: "whale-detail",
     });
     expect(preloadPrefixFor("/whales")).toEqual({ prefix: "/whales", page: "whales" });
-    expect(preloadPrefixFor("/trade/BTC")).toEqual({
+    expect(preloadPrefixFor(DEFAULT_INSTRUMENT_PATH)).toEqual({
       prefix: "/trade/",
       page: "asset-detail",
     });
@@ -42,15 +44,29 @@ describe("preload prefixes", () => {
   });
 });
 
-describe("auth-exempt paths", () => {
-  test("login, callback and alerts skip the session check", () => {
-    expect(AUTH_EXEMPT_PATHS).toEqual(["/login", "/auth/callback", "/alerts"]);
-    for (const path of AUTH_EXEMPT_PATHS) expect(isAuthExemptPath(path)).toBe(true);
+describe("route registry", () => {
+  test("the manifest reads its paths and redirect from the registry", () => {
+    const login = ROUTE_MANIFEST.find((entry) => entry.page === "login");
+    const callback = ROUTE_MANIFEST.find((entry) => entry.page === "auth-callback");
+    const trade = ROUTE_MANIFEST.find((entry) => entry.path === "/trade");
+
+    expect(login?.path).toBe(LOGIN_PATH);
+    expect(callback?.path).toBe(AUTH_CALLBACK_PATH);
+    expect(trade?.redirectTo).toBe(DEFAULT_INSTRUMENT_PATH);
+    expect(redirectTargetFor("/trade")).toBe(DEFAULT_INSTRUMENT_PATH);
+  });
+});
+
+describe("bootstrap-skip paths", () => {
+  test("login and the callback skip the boot session restore", () => {
+    expect(BOOTSTRAP_SKIP_PATHS).toEqual([LOGIN_PATH, AUTH_CALLBACK_PATH]);
+    for (const path of BOOTSTRAP_SKIP_PATHS) expect(isBootstrapSkipPath(path)).toBe(true);
+    expect(isBootstrapSkipPath("/alerts")).toBe(false);
   });
 
-  test("the match is exact, so nested paths still require a session", () => {
-    expect(isAuthExemptPath("/alerts/1")).toBe(false);
-    expect(isAuthExemptPath("/")).toBe(false);
-    expect(isAuthExemptPath("/login?next=/trade")).toBe(false);
+  test("the match is exact, so nested paths still restore the session", () => {
+    expect(isBootstrapSkipPath("/alerts/1")).toBe(false);
+    expect(isBootstrapSkipPath("/")).toBe(false);
+    expect(isBootstrapSkipPath(`${LOGIN_PATH}?next=/trade`)).toBe(false);
   });
 });

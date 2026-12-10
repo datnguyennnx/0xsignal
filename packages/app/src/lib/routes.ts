@@ -6,7 +6,7 @@ import {
   AuthHydrateFallback,
   PageHydrateFallback,
 } from "@/components/route-fallback";
-import { preloadChartChunk } from "@/features/chart/lib/preload-chart";
+import { defaultInstrumentPath } from "@/lib/route-registry";
 import {
   ROUTE_MANIFEST,
   type PageStem,
@@ -33,7 +33,7 @@ export interface RouteRecord {
   path: string;
   title?: string;
   navLabel?: string;
-  authExempt?: boolean;
+  navIcon?: string;
   redirectTo?: string;
   /** `bare` renders outside the main layout; omitted means inside it. */
   shell?: "bare";
@@ -54,7 +54,11 @@ const loadAssetDetail = (): Promise<ComponentType> =>
 const AssetDetailRoute: LazyRouteComponent = { Component: loadAssetDetail };
 
 /** `/trade` warms the page chunk and the chart it renders above the fold. */
-const preloadTrade = (): Promise<unknown> => Promise.all([loadAssetDetail(), preloadChartChunk()]);
+const preloadTrade = (): Promise<unknown> =>
+  Promise.all([
+    loadAssetDetail(),
+    import("@/features/chart/lib/preload-chart").then((module) => module.preloadChartChunk()),
+  ]);
 
 function pageRoute(load: () => Promise<ComponentType>): PageChunkSpec {
   return { lazy: { Component: load }, preload: load };
@@ -82,12 +86,12 @@ const HYDRATE_FALLBACKS: Record<RouteFallback, ComponentType> = {
 
 function toRouteRecord(entry: RouteManifestEntry): RouteRecord {
   const chunk = PAGE_CHUNKS[entry.page];
-  const { path, title, navLabel, authExempt, redirectTo, shell, fallback } = entry;
+  const { path, title, navLabel, navIcon, redirectTo, shell, fallback } = entry;
   return {
     path,
     ...(title === undefined ? {} : { title }),
     ...(navLabel === undefined ? {} : { navLabel }),
-    ...(authExempt === undefined ? {} : { authExempt }),
+    ...(navIcon === undefined ? {} : { navIcon }),
     ...(redirectTo === undefined ? {} : { redirectTo }),
     ...(shell === undefined ? {} : { shell }),
     ...(redirectTo === undefined ? { lazy: chunk.lazy } : {}),
@@ -103,10 +107,10 @@ function toRouteRecord(entry: RouteManifestEntry): RouteRecord {
 
 export const ROUTES: RouteRecord[] = ROUTE_MANIFEST.map((entry) => toRouteRecord(entry));
 
-export type NavRoute = RouteRecord & { navLabel: string };
+export type NavRoute = RouteRecord & { navLabel: string; navIcon: string };
 
 export const NAV_ROUTES: NavRoute[] = ROUTES.filter(
-  (route): route is NavRoute => route.navLabel !== undefined,
+  (route): route is NavRoute => route.navLabel !== undefined && route.navIcon !== undefined,
 );
 
 /** Longest matching record; redirect prefixes such as `/trade` win only on an exact path. */
@@ -163,7 +167,7 @@ export const ROUTE_OBJECTS: RouteObject[] = [
       {
         lazy: MainLayoutRoute,
         children: [
-          { index: true, loader: () => redirect("/trade/BTC") },
+          { index: true, loader: () => redirect(defaultInstrumentPath()) },
           ...mainRoutes.map((record) => toRouteObject(record)),
         ],
       },

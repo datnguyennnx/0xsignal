@@ -3,8 +3,8 @@ import { queryClient } from "@/lib/query-client";
 import { matchRouteRecord, ROUTES } from "@/lib/routes";
 import { queryKeys } from "@/lib/query-keys";
 import { getMarkets, getMarketPrice, getTradeAnnotation } from "@/services/api/market";
-import { normalizeSymbol, parseSymbol } from "@/features/trade/lib/symbol";
-import { CHART_CANDLE_LIMIT } from "@/features/trade/lib/candle-limit";
+import { normalizeSymbol, parseSymbol } from "@0xsignal/shared";
+import { CHART_CANDLE_LIMIT, isSpot } from "@/core/utils/instrument";
 import { mapToHLInterval, type HLInterval } from "@/core/utils/hyperliquid";
 
 /** How long the idle scheduler may wait for a free window before forcing the run. */
@@ -34,7 +34,7 @@ export function candlePrefetchTarget(rawCoin: string): {
   };
 }
 
-/** `/trade/BTC`, `/trade/PURR/USDC`, `/trade/xyz:TSLA`; other paths return null. */
+/** Accepts a perp, spot or HIP-3 trade path; other paths return null. */
 function tradeCoinFromPath(pathname: string): string | null {
   const segments = pathname.split("/").filter((segment) => segment !== "");
   if (segments[0] !== "trade" || segments.length < 2) return null;
@@ -64,7 +64,7 @@ export function prefetchCriticalQueries(pathname: string): void {
 
   // Spot shows no annotation panel, so do not spend a request on it.
   const coin = parseSymbol(rawCoin).coin;
-  if (coin !== "" && !rawCoin.includes("/")) {
+  if (coin !== "" && !isSpot(rawCoin)) {
     void queryClient
       .query({
         queryKey: queryKeys.asset.annotation(coin),
@@ -118,7 +118,7 @@ export function preloadRoute(pathname: string): void {
 }
 
 /** Idle-time warm of every route chunk; the dynamic imports dedupe themselves. */
-export function preloadAll(): void {
+function preloadAll(): void {
   for (const record of ROUTES) void record.handle.preload().catch(() => null);
 }
 

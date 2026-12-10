@@ -3,6 +3,12 @@ import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 
 import { apiFetch, isAuthScopedUrl } from "./api-base";
 import { registerAuthTokenBridge } from "./auth-token";
+import { AUTHED_PREFIXES, REFRESH_TOKEN_PATH, isAuthedApiPath } from "./route-registry";
+import { ALERTS_API_ROOT } from "@/services/api/alerts";
+import { AUTH_ME_API_ROOT } from "@/services/api/auth";
+import { WALLETS_API_ROOT } from "@/services/api/credentials";
+import { EXCHANGE_API_ROOT } from "@/services/api/exchange";
+import { USER_API_ROOT } from "@/services/api/user";
 
 const realFetch = globalThis.fetch;
 let token: string | null = null;
@@ -61,11 +67,30 @@ describe("isAuthScopedUrl", () => {
       "/api/market/BTC",
       "/api/whales/positions",
       "/api/calendar",
-      "/api/auth/refresh",
-      "/auth/refresh",
-      "https://api.example.com/api/auth/refresh",
+      `/api${REFRESH_TOKEN_PATH}`,
+      REFRESH_TOKEN_PATH,
+      `https://api.example.com/api${REFRESH_TOKEN_PATH}`,
     ]) {
       expect(isAuthScopedUrl(url)).toBe(false);
+    }
+  });
+});
+
+describe("authed API roots", () => {
+  test("every service root registers itself with the auth gate", () => {
+    const roots = [
+      ALERTS_API_ROOT,
+      AUTH_ME_API_ROOT,
+      WALLETS_API_ROOT,
+      EXCHANGE_API_ROOT,
+      USER_API_ROOT,
+    ];
+
+    expect(new Set(AUTHED_PREFIXES)).toEqual(new Set(roots));
+    for (const root of roots) {
+      expect(isAuthedApiPath(root)).toBe(true);
+      expect(isAuthedApiPath(`/api${root}`)).toBe(true);
+      expect(isAuthedApiPath(`/api${root}/next-endpoint`)).toBe(true);
     }
   });
 });

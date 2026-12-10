@@ -2,8 +2,8 @@
 import { describe, expect, test } from "bun:test";
 
 import { mapToHLInterval } from "../core/utils/hyperliquid";
-import { CHART_CANDLE_LIMIT } from "../features/trade/lib/candle-limit";
-import { normalizeSymbol } from "../features/trade/lib/symbol";
+import { CHART_CANDLE_LIMIT } from "@/core/utils/instrument";
+import { normalizeSymbol } from "@0xsignal/shared";
 
 import { candlePrefetchTarget } from "./preload-routes";
 import { queryKeys } from "./query-keys";

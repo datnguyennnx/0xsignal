@@ -4,6 +4,8 @@
  * imports it, so it must never reach a page component, a store or the router.
  */
 
+import { AUTH_CALLBACK_PATH, LOGIN_PATH, redirectTargetFor } from "./route-registry";
+
 /** Page module stems, matching `src/pages/<stem>.tsx`. */
 export type PageStem =
   | "alerts"
@@ -27,7 +29,7 @@ export interface RouteManifestEntry {
   readonly page: PageStem;
   readonly title?: string;
   readonly navLabel?: string;
-  readonly authExempt?: boolean;
+  readonly navIcon?: string;
   readonly redirectTo?: string;
   /** `bare` renders outside the main layout. */
   readonly shell?: "bare";
@@ -37,27 +39,43 @@ export interface RouteManifestEntry {
 /** Table order is render order; the dynamic trade paths share one page chunk. */
 export const ROUTE_MANIFEST: readonly RouteManifestEntry[] = [
   {
-    path: "/login",
+    path: LOGIN_PATH,
     page: "login",
     title: "Welcome back",
-    authExempt: true,
     shell: "bare",
   },
   {
-    path: "/auth/callback",
+    path: AUTH_CALLBACK_PATH,
     page: "auth-callback",
-    authExempt: true,
     shell: "bare",
     fallback: "auth",
   },
-  { path: "/trade", page: "asset-detail", navLabel: "Trade", redirectTo: "/trade/BTC" },
+  {
+    path: "/trade",
+    page: "asset-detail",
+    navLabel: "Trade",
+    navIcon: "candlestick",
+    redirectTo: redirectTargetFor("/trade"),
+  },
   { path: "/trade/:base/:quote", page: "asset-detail", fallback: "asset" },
   { path: "/trade/:symbol", page: "asset-detail", fallback: "asset" },
-  { path: "/portfolio", page: "portfolio", title: "Portfolio", navLabel: "Portfolio" },
-  { path: "/whales", page: "whales", title: "Whales", navLabel: "Whales" },
+  {
+    path: "/portfolio",
+    page: "portfolio",
+    title: "Portfolio",
+    navLabel: "Portfolio",
+    navIcon: "wallet",
+  },
+  { path: "/whales", page: "whales", title: "Whales", navLabel: "Whales", navIcon: "fish" },
   { path: "/whales/:address", page: "whale-detail", title: "Whale" },
-  { path: "/calendar", page: "calendar", title: "Calendar", navLabel: "Calendar" },
-  { path: "/alerts", page: "alerts", title: "Alerts", authExempt: true },
+  {
+    path: "/calendar",
+    page: "calendar",
+    title: "Calendar",
+    navLabel: "Calendar",
+    navIcon: "calendar",
+  },
+  { path: "/alerts", page: "alerts", title: "Alerts" },
   { path: "/settings", page: "settings", title: "Settings" },
   { path: "*", page: "not-found", title: "Not Found" },
 ];
@@ -94,15 +112,4 @@ export function preloadPrefixFor(pathname: string): PreloadPrefix | undefined {
     if (best === undefined || entry.prefix.length > best.prefix.length) best = entry;
   }
   return best;
-}
-
-export const AUTH_EXEMPT_PATHS: readonly string[] = ROUTE_MANIFEST.filter(
-  (entry) => entry.authExempt === true,
-).map((entry) => entry.path);
-
-const authExemptPaths = new Set(AUTH_EXEMPT_PATHS);
-
-/** Exact match: no exempt route carries a parameter. */
-export function isAuthExemptPath(pathname: string): boolean {
-  return authExemptPaths.has(pathname);
 }
