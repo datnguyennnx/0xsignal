@@ -1,0 +1,8 @@
+:root {
+  --module-h: 3rem;
+  --module-inner-h: 2rem;
+  --module-gap: 0.875rem;
+  --module-inset: 0.5rem;
+  --module-r: calc(1.625rem * var(--radius-k));
+  --module-r-inner: calc(1.625rem * var(--radius-k) - var(--module-inset));
+}

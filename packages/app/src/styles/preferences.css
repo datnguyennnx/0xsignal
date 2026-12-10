@@ -1,25 +1,3 @@
-:root {
-  --glass-alpha-k: 1;
-  --glass-blur-k: 1;
-  --glass-edge-k: 1;
-  --glass-sat-k: 1;
-  --glass-bright-k: 1;
-  --frost-alpha-k: 1;
-  --noise-a: 1;
-}
-
-html[data-ambient="off"] {
-  --ambient-k: 0;
-}
-
-html[data-ambient="subtle"] {
-  --ambient-k: 0.55;
-}
-
-html[data-ambient="vivid"] {
-  --ambient-k: 1.25;
-}
-
 html[data-density="compact"] {
   --density-k: 0.9;
 }
@@ -33,19 +11,15 @@ html[data-density="spacious"] {
 }
 
 html[data-ui-scale="small"] {
-  --ui-scale: 0.9;
-}
-
-html[data-ui-scale="default"] {
-  --ui-scale: 1;
+  --ui-scale: 0.85;
 }
 
 html[data-ui-scale="large"] {
-  --ui-scale: 1.12;
+  --ui-scale: 1.075;
 }
 
 html[data-ui-scale="xl"] {
-  --ui-scale: 1.25;
+  --ui-scale: 1.15;
 }
 
 html[data-radius="sharp"] {
@@ -62,25 +36,20 @@ html[data-radius="round"] {
 
 /* One owner for the gain/loss pair; the presets below override only what differs. */
 :root {
-  --gain: var(--mkt-up);
-  --loss: var(--mkt-down);
+  --gain: var(--market-up);
+  --loss: var(--market-down);
   --gain-foreground: var(--market-up-foreground);
   --loss-foreground: var(--market-down-foreground);
 }
 
 html[data-market-colors="swapped"] {
-  --gain: var(--mkt-down);
-  --loss: var(--mkt-up);
+  --gain: var(--market-down);
+  --loss: var(--market-up);
 }
 
 html[data-market-colors="colorblind"] {
-  --gain: var(--mkt-cb-up);
-  --loss: var(--mkt-cb-down);
-  --gain-foreground: var(--mkt-cb-up-fg);
-  --loss-foreground: var(--mkt-cb-down-fg);
-}
-
-[data-dense] {
-  --control-h: 1.75rem;
-  --control-px: 0.625rem;
+  --gain: var(--market-cb-up);
+  --loss: var(--market-cb-down);
+  --gain-foreground: var(--market-cb-up-foreground);
+  --loss-foreground: var(--market-cb-down-foreground);
 }

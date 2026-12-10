@@ -6,7 +6,6 @@
  */
 :root {
   --measure-settings: clamp(48rem, 84vw, 80rem);
-  --settings-nav-w: 16rem;
 }
 
 @layer utilities {
@@ -44,15 +43,25 @@
     flex-shrink: 0;
   }
 
-  .hit-area {
-    min-width: var(--hit-min);
-    min-height: var(--hit-min);
+  /* Zero specificity: a real positioning utility must outrank the tap-target anchor. */
+  :where(.hit-area) {
+    position: relative;
+  }
+
+  .hit-group {
+    gap: max(var(--control-gap), 0.5rem);
   }
 
   .row-actions {
     display: flex;
     align-items: center;
-    gap: var(--gap-inline);
+    gap: var(--row-actions-gap, var(--control-gap));
+  }
+
+  .row-groups {
+    display: flex;
+    align-items: center;
+    gap: var(--group-gap);
   }
 
   .row-actions > button,
@@ -60,8 +69,25 @@
     height: var(--action-h);
   }
 
-  .p-panel {
+  :is(.p-panel, .p-panel-rail) {
     padding: var(--panel-pad);
+  }
+
+  @media (min-width: 48rem) {
+    .p-panel-rail {
+      padding-right: max(
+        var(--panel-pad),
+        calc(var(--panel-rail-clear) + env(safe-area-inset-right, 0px))
+      );
+    }
+  }
+
+  /* Page gap utilities follow so an explicit rhythm beats the container default. */
+  .container-fluid {
+    width: 100%;
+    margin-left: auto;
+    margin-right: auto;
+    gap: var(--panel-gap);
   }
 
   .gap-inline {
@@ -171,11 +197,10 @@
     font-size: var(--text-label);
     line-height: var(--line-height-label);
     text-transform: uppercase;
-    letter-spacing: 0.04em;
+    letter-spacing: var(--tracking-label);
     position: sticky;
     top: 0;
-    z-index: var(--z-content);
-    background-color: var(--surface-raised);
+    z-index: var(--z-table-head);
   }
 
   .col-fit {
@@ -203,18 +228,11 @@
   }
 
   .motion-control {
-    transition:
-      background-color var(--dur-fast) var(--ease-out),
-      box-shadow var(--dur-fast) var(--ease-out),
-      border-color var(--dur-fast) var(--ease-out),
-      color var(--dur-fast) var(--ease-out),
-      opacity var(--dur-fast) var(--ease-out);
+    transition: var(--motion-state);
   }
 
   .motion-row {
-    transition:
-      background-color var(--dur-fast) var(--ease-out),
-      color var(--dur-fast) var(--ease-out);
+    transition: color var(--dur-fast) var(--ease-out);
   }
 
   .motion-fade {
@@ -231,22 +249,22 @@
     animation: content-enter var(--dur-route) cubic-bezier(0.2, 0, 0, 1) both;
   }
 
-  /* Skeleton fades in over 200ms: long enough to read, short enough not to linger. */
   .content-fade {
     transition: opacity var(--dur-fade) var(--ease-out);
   }
 
   /*
-   * Hold the placeholder at zero opacity for 300ms, so a load that resolves
-   * faster than that never flashes a skeleton. Pure CSS, no timer to cancel.
+   * Hold the placeholder at zero opacity for the hold beat, so a load that
+   * resolves faster than that never flashes a skeleton. Pure CSS, no timer to cancel.
    */
   .state-delay {
-    animation: state-delay-pulse 2s var(--ease-in-out) 300ms infinite both;
+    animation: state-delay-pulse var(--motion-pulse) var(--ease-in-out) var(--motion-hold) infinite
+      both;
   }
 
   /* One entry beat for a state region; the live region speaks for the change. */
   .state-enter {
-    animation: state-enter 160ms var(--ease-out) both;
+    animation: state-enter var(--dur-base) var(--ease-out) both;
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -269,20 +287,146 @@
     }
   }
 
-  .press {
-    transition: scale var(--dur-fast) var(--ease-out);
+  .press,
+  [data-role="control"] {
+    scale: calc(1 - (1 - var(--press-scale)) * var(--press, 0));
+    transition: var(--motion-state);
   }
 
-  .press:active {
-    scale: var(--press-scale);
+  [data-role="control"] {
+    transition: var(--motion-state), var(--motion-light-flow);
   }
 
-  .press-lg {
-    transition: scale var(--dur-fast) var(--ease-out);
+  .press:active,
+  [data-role="control"]:not([data-semantic-fill]):active:not(:disabled):not(
+      [aria-disabled="true"]
+    ) {
+    transition:
+      --hover var(--dur-fade) var(--spring-snap),
+      --press var(--dur-fast) var(--ease-out),
+      --sel var(--dur-slow) var(--spring-fluid),
+      color var(--dur-fast) var(--ease-out),
+      var(--motion-light-flow);
   }
 
-  .press-lg:active {
-    scale: var(--press-scale-lg);
+  :is(
+    [data-slot="dialog-content"],
+    [data-slot="dropdown-menu-content"],
+    [data-slot="popover-content"],
+    [data-slot="tooltip-content"]
+  ) {
+    --mat: 1;
+    opacity: clamp(0, var(--mat, 0), 1);
+    transform: scale(1);
+    transform-origin: var(--transform-origin, center);
+    transition:
+      --mat var(--motion-enter) var(--spring-fluid),
+      transform var(--motion-enter) var(--spring-fluid);
+  }
+
+  :is(
+    [data-slot="dropdown-menu-content"],
+    [data-slot="popover-content"],
+    [data-slot="tooltip-content"]
+  ) {
+    transition:
+      var(--motion-light-flow),
+      --mat var(--motion-enter) var(--spring-fluid),
+      transform var(--motion-enter) var(--spring-fluid);
+  }
+
+  :is(
+    [data-slot="dialog-content"],
+    [data-slot="dropdown-menu-content"],
+    [data-slot="popover-content"],
+    [data-slot="tooltip-content"]
+  )[data-starting-style] {
+    --mat: 0;
+    transform: scale(0.96);
+  }
+
+  :is(
+    [data-slot="dialog-content"],
+    [data-slot="dropdown-menu-content"],
+    [data-slot="popover-content"],
+    [data-slot="tooltip-content"]
+  )[data-ending-style] {
+    --mat: 0;
+    transform: scale(0.98);
+    transition:
+      --mat var(--motion-exit) var(--ease-out),
+      transform var(--motion-exit) var(--ease-out);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :is(
+      [data-slot="dialog-content"],
+      [data-slot="dropdown-menu-content"],
+      [data-slot="popover-content"],
+      [data-slot="tooltip-content"],
+      [data-sonner-toast]
+    ) {
+      transition: none;
+    }
+  }
+
+  [data-slot="dialog-content"][data-sheet="nav"][data-open]:not([data-ending-style]) {
+    animation: nav-sheet-enter var(--dur-slow) var(--spring-liquid) both;
+  }
+
+  [data-slot="dialog-content"][data-sheet="nav"][data-ending-style] {
+    animation: nav-sheet-exit var(--motion-exit) var(--ease-out) both;
+  }
+
+  [data-dragging]
+    :is(
+      [data-role="control"],
+      [data-slot="dropdown-menu-content"],
+      [data-slot="popover-content"],
+      [data-slot="tooltip-content"]
+    ) {
+    transition: var(--motion-state);
+  }
+
+  .segmented-indicator {
+    position: absolute;
+    top: var(--seg-inset);
+    bottom: var(--seg-inset);
+    left: 0;
+    width: clamp(0px, calc(var(--puck-w, 0) * 1px), 100%);
+    translate: calc(var(--puck-x, 0) * 1px) 0;
+    border-radius: var(--r-inner);
+    background-color: var(--state-selected-fill);
+    box-shadow: var(--selected-shadow);
+    pointer-events: none;
+    transition:
+      --puck-x var(--dur-slow) var(--spring-fluid),
+      --puck-w var(--dur-slow) var(--spring-fluid);
+  }
+
+  .nav-active-pill {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: clamp(0px, calc(var(--puck-w, 0) * 1px), 100%);
+    translate: calc(var(--puck-x, 0) * 1px) 0;
+    border-radius: var(--r-inner);
+    background-color: var(--selected-fill);
+    box-shadow: var(--selected-shadow);
+    pointer-events: none;
+    transition:
+      --puck-x var(--dur-slow) var(--spring-fluid),
+      --puck-w var(--dur-slow) var(--spring-fluid);
+  }
+
+  [data-slot="segmented"] [data-role="control"] {
+    --sel: 0;
+  }
+
+  [data-slot="segmented"]
+    [data-role="control"]:is([data-active]:not([data-active="false"]), :active) {
+    color: var(--state-selected-ink);
   }
 
   .ease-standard {
@@ -297,45 +441,60 @@
     transition-timing-function: var(--ease-in-out);
   }
 
+  /* Every focused element gets a hairline drawn inside the glass, so focus survives
+     without a class. The colour stays opaque: the 3:1 floor holds by construction. */
+  :focus-visible {
+    outline: none;
+    box-shadow: inset 0 0 0 var(--focus-width) var(--focus-color);
+  }
+
+  /* The liquid upgrade: the same hairline, plus a decorative bloom and a shallow press-in. */
   .focus-ring:focus-visible,
-  .peer:focus-visible ~ .focus-ring-peer,
-  .focus-ring-has:has(:focus-visible),
-  .focus-ring-within:focus-within {
+  .peer:focus-visible ~ .focus-peer,
+  .focus-has:has(:focus-visible),
+  .focus-within:focus-within {
+    outline: none;
+    box-shadow:
+      inset 0 0 0 var(--focus-width) var(--focus-color),
+      0 0 var(--focus-glow) color-mix(in srgb, var(--focus-color) 28%, transparent);
+    transform: scale(var(--focus-scale));
+  }
+
+  /* Rows and cells keep the hairline alone: a bloom would bleed into their neighbours. */
+  .focus-inset:focus-visible {
+    outline: none;
+    box-shadow: inset 0 0 0 var(--focus-width) var(--focus-color);
+  }
+
+  /* Not glass: the skip link keeps a real outer outline so it reads as an escape hatch. */
+  a[href="#main-content"]:focus-visible {
     outline: var(--focus-width) solid var(--focus-color);
     outline-offset: var(--focus-offset);
+    box-shadow: none;
   }
 
-  .focus-ring-inset:focus-visible {
-    outline: var(--focus-width) solid var(--focus-color);
-    outline-offset: calc(-1 * var(--focus-width));
-  }
-
-  /* The focused element's group paints the line; this member must not paint a second one. */
-  .focus-ring-delegated:focus-visible {
+  /* The focused element's group paints the line; revert restores its resting shadow. */
+  .focus-delegated:focus-visible {
     outline: none;
+    box-shadow: revert-layer;
   }
 
   /* Invalid paint comes after focus so a red frame outranks the delegated suppression. */
   .invalid-ring[aria-invalid="true"] {
-    outline: var(--focus-width) solid var(--destructive);
-    outline-offset: var(--focus-offset);
+    outline: none;
+    box-shadow: inset 0 0 0 var(--focus-width) var(--destructive);
   }
 
-  /* `today` yields to focus: one accent line at a time. */
-  .today-ring {
-    box-shadow: inset 0 0 0 1px var(--ring);
+  .peer[aria-invalid="true"] ~ .focus-peer {
+    outline: none;
+    box-shadow: inset 0 0 0 var(--focus-width) var(--destructive);
   }
 
-  .today-ring:has(:focus-visible) {
-    box-shadow: none;
-  }
-
-  /* One rule, two spellings: `scrollbar-hide` is the alias older call sites kept. */
-  :is(.scrollbar-hide, .scrollbar-none) {
+  .scrollbar-none {
     scrollbar-width: none;
   }
 
-  :is(.scrollbar-hide, .scrollbar-none)::-webkit-scrollbar {
+  .scrollbar-none::-webkit-scrollbar {
     display: none;
   }
 
@@ -344,15 +503,12 @@
     scrollbar-gutter: stable;
   }
 
-  .container-fluid {
-    width: 100%;
-    margin-left: auto;
-    margin-right: auto;
-    gap: var(--panel-gap);
-  }
-
   .container-query {
     container-type: inline-size;
+  }
+
+  .container-none {
+    container-type: normal;
   }
 
   .panel-contain {
@@ -367,28 +523,33 @@
     overscroll-behavior: none;
   }
 
-  /* `scrim` is written by callers; `tier-scrim` is the class the tier table emits. */
-  :is(.scrim, .tier-scrim) {
-    background-color: var(--scrim);
-  }
-
   /* The selected page of a pagination control; one owner for that state. */
   .page-selected {
-    background-color: var(--control-active-bg);
-    color: var(--foreground);
-    box-shadow: var(--rim-line);
+    background-color: var(--selected-fill);
+    box-shadow: var(--selected-shadow);
+    color: var(--selected-ink);
   }
 
   .ambient-canvas {
     position: fixed;
     inset: 0;
     z-index: -10;
+    overflow: hidden;
     pointer-events: none;
     background:
       radial-gradient(ellipse 40rem 14rem at 50% -6%, var(--ambient-1), transparent 72%),
-      radial-gradient(ellipse 60rem 38rem at 14% -8%, var(--ambient-2), transparent 68%),
-      radial-gradient(circle 42rem at 92% 54%, var(--ambient-3), transparent 70%),
-      radial-gradient(circle 46rem at 8% 86%, var(--ambient-1), transparent 72%), var(--app-bg);
+      radial-gradient(circle 46rem at 8% 86%, var(--ambient-1), transparent 72%),
+      var(--canvas-gradient), var(--app-bg);
+  }
+
+  .ambient-canvas::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--ambient-overlay), var(--wallpaper-image);
+    background-position: center;
+    background-size: cover;
+    pointer-events: none;
   }
 
   .ambient-canvas::after {
@@ -405,174 +566,40 @@
     position: sticky;
     top: 0;
     height: 0;
+    z-index: var(--z-scroll-edge);
     pointer-events: none;
-    z-index: var(--z-header);
+  }
+
+  .scroll-edge:not(:first-child) {
+    display: none;
   }
 
   .scroll-edge::before {
     content: "";
     position: absolute;
     inset: 0 0 auto;
-    height: 200%;
+    height: var(--scroll-edge-h);
     background: var(--scroll-edge-fill);
+    opacity: calc(0.16 * var(--material-alpha));
   }
 
-  :where(.tier-content, .tier-solid, .tier-control, .tier-floating)[data-material="plate"] {
-    background-color: var(--plate-fill);
-    box-shadow: var(--rim-line);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
+  @supports (animation-timeline: scroll()) {
+    .scroll-edge {
+      animation: scroll-edge-enter linear both;
+      animation-duration: auto;
+      animation-timeline: scroll(nearest block);
+      animation-range: 0 var(--scroll-edge-h);
+    }
   }
 
-  .tier-content[data-material="frost"] {
-    background-color: var(--frost-fill);
-    background-image: var(--frost-sheen);
-    box-shadow: var(--frost-shadow);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
+  @keyframes scroll-edge-enter {
+    from {
+      opacity: 0;
+    }
 
-  .tier-solid[data-material="frost"] {
-    background-color: var(--frost-fill-raised);
-    background-image: var(--frost-sheen);
-    box-shadow: var(--frost-shadow);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
-
-  .tier-well {
-    background-color: var(--well-bg);
-    box-shadow: var(--well-shadow);
-  }
-
-  /*
-   * A control's rest state is the input's rest state: the same `--control-bg` fill,
-   * `--control-border` border and `--shadow-e1` lift, one shared recipe. Only hover/active
-   * tint toward the moss accent; the surface never becomes an opaque raised plate.
-   */
-  .tier-control[data-material]:not([data-material="none"]) {
-    background-color: var(--control-bg);
-    background-image: none;
-    border-color: var(--control-border);
-    box-shadow: var(--shadow-e1);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-    transition:
-      background-color var(--dur-fast) var(--ease-out),
-      box-shadow var(--dur-fast) var(--ease-out),
-      border-color var(--dur-fast) var(--ease-out),
-      transform var(--dur-fast) var(--ease-out);
-  }
-
-  .tier-control[data-material]:not([data-material="none"]):hover:not(:disabled):not(
-      [aria-disabled="true"]
-    ) {
-    background-color: color-mix(in oklab, var(--accent) 55%, var(--control-bg));
-    border-color: color-mix(in oklab, var(--control-active-rim) 60%, var(--control-border));
-    box-shadow: var(--shadow-e1);
-  }
-
-  .tier-control[data-material]:not([data-material="none"]):is(
-      :active:not(:disabled):not([aria-disabled="true"]),
-      [data-state="active"],
-      [aria-pressed="true"],
-      [aria-expanded="true"],
-      [data-active]:not([data-active="false"])
-    ) {
-    background-color: color-mix(in oklab, var(--accent) 80%, var(--control-bg));
-    border-color: var(--control-active-rim);
-    box-shadow: var(--shadow-press);
-  }
-
-  .tier-control[data-material]:not([data-material="none"]):is(:disabled, [aria-disabled="true"]) {
-    background-color: var(--control-bg);
-    background-image: none;
-    border-color: var(--border-subtle);
-    box-shadow: none;
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-
-  /* One active-pill recipe: a checked segmented label is the same selected state. */
-  .tier-well
-    :is(
-      [data-active]:not([data-active="false"]),
-      [data-state="active"],
-      [aria-pressed="true"],
-      label:has(> input:checked)
-    ):not([data-semantic-fill]) {
-    background-color: var(--control-active-bg);
-    color: var(--foreground);
-    box-shadow:
-      /* control-active-rim is green-accent, not the neutral specular */
-      inset 0 1px 0 var(--control-active-rim),
-      var(--rim-line),
-      var(--shadow-press);
-  }
-
-  .tier-floating[data-material="glass"] {
-    background-color: color-mix(in oklab, var(--surface-floating) 88%, transparent);
-    box-shadow: var(--rim-line);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
-
-  .tier-floating[data-material="glass"]:not([data-radius]) {
-    border-radius: var(--glass-radius);
-  }
-
-  .tier-content[data-material="solid"] {
-    background-color: var(--layer-content-fill);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-    box-shadow: var(--layer-content-shadow);
-  }
-
-  .tier-solid[data-material="solid"] {
-    background-color: var(--layer-raised-fill);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-    box-shadow: var(--layer-content-shadow);
-  }
-
-  .tier-floating[data-material="glass"] .tier-floating[data-material="glass"] {
-    background-color: var(--plate-fill);
-    background-image: none;
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-    box-shadow: var(--shadow-overlay);
-  }
-
-  .glass-no-specular {
-    --glass-rim-top: transparent;
-  }
-
-  .variant-clear {
-    position: relative;
-    background-color: color-mix(in oklab, var(--canvas) 22%, transparent);
-  }
-
-  .variant-clear::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    background: var(--clear-dimming);
-    pointer-events: none;
-  }
-
-  .variant-clear > * {
-    position: relative;
-  }
-
-  .tier-interactive {
-    transition:
-      transform var(--dur-enter) var(--ease-in-out),
-      background-color var(--dur-enter) var(--ease-in-out);
-  }
-
-  .tier-interactive:active {
-    transform: scale(var(--press-scale-lg));
+    to {
+      opacity: 1;
+    }
   }
 
   .chart-panel:fullscreen,
@@ -583,10 +610,11 @@
     box-shadow: none;
   }
 
-  .chart-panel:fullscreen > [data-tier],
-  .chart-panel:-webkit-full-screen > [data-tier] {
+  .chart-panel:fullscreen > [data-role],
+  .chart-panel:-webkit-full-screen > [data-role] {
     border-radius: 0;
     background-color: transparent;
+    background-image: none;
     box-shadow: none;
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
@@ -595,68 +623,25 @@
 
   @media (min-width: 1920px) {
     .container-fluid {
-      max-width: 150rem;
+      max-width: var(--measure-page);
     }
   }
 
   @media (min-width: 2200px) {
     .container-fluid {
-      max-width: 200rem;
-      gap: var(--app-page-gap);
+      max-width: var(--measure-page);
     }
-  }
-
-  @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-    .tier-floating[data-material="glass"]:not([data-thickness="thick"]) {
-      background-color: var(--glass-fill-regular);
-      background-image: var(--glass-sheen);
-      box-shadow: var(--glass-shadow);
-      -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate))
-        brightness(var(--glass-brightness));
-      backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate))
-        brightness(var(--glass-brightness));
-    }
-
-    .tier-floating[data-material="glass"][data-thickness="thick"] {
-      background-color: var(--glass-fill-thick);
-      background-image: var(--glass-sheen);
-      box-shadow: var(--glass-shadow);
-      -webkit-backdrop-filter: blur(var(--glass-blur-heavy)) saturate(var(--glass-saturate-heavy))
-        brightness(var(--glass-brightness-heavy));
-      backdrop-filter: blur(var(--glass-blur-heavy)) saturate(var(--glass-saturate-heavy))
-        brightness(var(--glass-brightness-heavy));
-    }
-  }
-
-  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-    .tier-floating[data-material="glass"] {
-      background: var(--glass-fallback-fill);
-      -webkit-backdrop-filter: none;
-      backdrop-filter: none;
-    }
-  }
-}
-
-/*
- * Identity paints nothing. It sits in its own cascade layer, declared after
- * `utilities`, so it outranks every glass recipe without specificity tripling.
- */
-@layer identity {
-  .tier-identity {
-    background-color: transparent;
-    border: none;
-    box-shadow: none;
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
   }
 }
 
 @keyframes content-enter {
   from {
+    --mat: 0.9;
     opacity: 0.9;
     transform: translateY(6px);
   }
   to {
+    --mat: 1;
     opacity: 1;
     transform: none;
   }
@@ -664,16 +649,44 @@
 
 @keyframes state-enter {
   from {
+    --mat: 0;
     opacity: 0;
   }
   to {
+    --mat: 1;
     opacity: 1;
+  }
+}
+
+@keyframes nav-sheet-enter {
+  from {
+    --mat: 0;
+    opacity: 0;
+    transform: translateY(2rem);
+  }
+  to {
+    --mat: 1;
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes nav-sheet-exit {
+  from {
+    --mat: 1;
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    --mat: 0;
+    opacity: 0;
+    transform: translateY(1.5rem);
   }
 }
 
 /*
  * The first frame is transparent so `animation-fill-mode: both` hides the
- * skeleton during its 300ms delay; the brief 8% ramp is the shimmer's arrival.
+ * skeleton during its hold; the brief 8% ramp is the shimmer's arrival.
  */
 @keyframes state-delay-pulse {
   0% {
@@ -692,6 +705,7 @@
 
 [data-layout="dialog"] {
   width: var(--dialog-w);
+  max-width: calc(100vw - 2rem);
   max-height: 85dvh;
 }
 
@@ -699,24 +713,8 @@
   width: var(--workspace-w);
   height: var(--workspace-h);
   max-height: calc(100dvh - 2rem);
-  background-color: var(--glass-fill-thick);
-  background-image: var(--glass-sheen);
-  box-shadow: var(--glass-shadow);
-  -webkit-backdrop-filter: blur(var(--glass-blur-heavy)) saturate(var(--glass-saturate-heavy))
-    brightness(var(--glass-brightness-heavy));
-  backdrop-filter: blur(var(--glass-blur-heavy)) saturate(var(--glass-saturate-heavy))
-    brightness(var(--glass-brightness-heavy));
   border: 0;
   border-radius: var(--radius-overlay);
-}
-
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  [data-layout="workspace"] {
-    background-color: var(--glass-fallback-fill);
-    background-image: none;
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
 }
 
 /*
@@ -727,36 +725,57 @@
  * recipe instead of Sonner's opaque `--normal-bg` default.
  */
 [data-sonner-toaster] {
-  --normal-bg: var(--glass-fill-regular);
-  --normal-border: var(--glass-rim-line);
+  --normal-bg: var(--material-thick-fill);
+  --normal-border: transparent;
   --normal-text: var(--text-primary);
-  --normal-shadow: var(--glass-shadow);
+  --normal-shadow: var(--material-thick-edge), var(--material-thick-shadow);
 }
 
 [data-sonner-toaster] [data-sonner-toast][data-styled="true"],
 [data-sonner-toast] {
-  /* Direct assignment on the toast beats the vars Sonner themes on the toaster,
-     which the close button inside the toast inherits. */
-  --normal-bg: var(--glass-fill-regular);
-  --normal-border: var(--glass-rim-line);
+  --normal-bg: var(--material-thick-fill);
+  --normal-border: transparent;
   --normal-text: var(--text-primary);
-  --normal-shadow: var(--glass-shadow);
-  background-color: var(--glass-fill-regular);
-  background-image: var(--glass-sheen);
-  border-color: var(--glass-rim-line);
-  box-shadow: var(--glass-shadow);
+  --normal-shadow: var(--material-thick-edge), var(--material-thick-shadow);
+  --mat: 1;
+  --surface-key-raw: var(--light-key-strength-2);
+  --surface-thickness-raw: var(--light-thickness-2);
+  background-color: var(--material-thick-fill);
+  background-image: var(--l-overlay-light), var(--material-thick-sheen);
+  border-color: transparent;
+  box-shadow: var(--material-thick-edge), var(--material-thick-shadow);
   color: var(--text-primary);
-  -webkit-backdrop-filter: var(
-    --glass-backdrop,
-    blur(var(--glass-blur)) saturate(var(--glass-saturate)) brightness(var(--glass-brightness))
-  );
-  backdrop-filter: var(
-    --glass-backdrop,
-    blur(var(--glass-blur)) saturate(var(--glass-saturate)) brightness(var(--glass-brightness))
-  );
+  -webkit-backdrop-filter: var(--material-thick-backdrop);
+  backdrop-filter: var(--material-thick-backdrop);
+  transition: --mat var(--motion-enter) var(--spring-fluid);
 }
 
-[data-layout="workspace"] :is(.tier-content, .tier-solid, .tier-floating, [data-material="frost"]) {
+[data-sonner-toast][data-mounted="false"] {
+  --mat: 0;
+}
+
+[data-sonner-toast][data-removed="true"] {
+  --mat: 0;
+  transition: --mat var(--motion-exit) var(--ease-out);
+}
+
+[data-sonner-toaster] [data-sonner-toast][data-stack="material"],
+[data-sonner-toast][data-stack="material"] {
+  background-color: var(--material-opaque-fill);
+  background-image: none;
+  border-color: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-sonner-toast] {
+    transition: none;
+  }
+}
+
+[data-layout="workspace"] [data-role="card"] {
   background-color: transparent;
   background-image: none;
   backdrop-filter: none;
@@ -775,22 +794,22 @@
   font-size: var(--text-data);
   font-weight: 600;
   color: var(--primary-foreground);
-  box-shadow: 0 0 0 1px color-mix(in oklab, var(--foreground) 25%, transparent);
+  box-shadow: var(--state-fill-rim);
   line-height: 1;
 }
 
 .hl-trade-marker--buy {
-  background-color: var(--candle-up);
+  background-color: var(--market-up);
 }
 
 .hl-trade-marker--sell {
-  background-color: var(--candle-down);
+  background-color: var(--market-down);
 }
 
 .hl-trade-marker--overflow {
   background-color: var(--muted-foreground);
   font-size: calc(var(--text-data) * 0.8);
-  letter-spacing: -0.5px;
+  letter-spacing: var(--tracking-label);
 }
 
 .hl-trade-tooltip {
@@ -812,26 +831,189 @@
   animation-timing-function: var(--ease-in-out);
 }
 
-::view-transition-group(overlay-panel) {
-  animation-duration: var(--dur-enter);
-  animation-timing-function: var(--ease-in-out);
-}
-
-#trade-market-dropdown-content {
-  view-transition-name: overlay-panel;
-}
-
 html[data-view-transition="active"] [data-slot="dialog-content"] {
   animation: none !important;
+  transition: none !important;
 }
 
 /*
  * Theme swap: the snapshots cross-fade in place, so nothing reflows and only
- * opacity animates. `--dur-base` is the 180ms calm step; `a11y.css` stops these
- * animations outright under `prefers-reduced-motion`.
+ * opacity animates. `a11y.css` stops these animations outright under
+ * `prefers-reduced-motion`.
  */
 ::view-transition-old(root),
 ::view-transition-new(root) {
-  animation-duration: var(--dur-base);
+  animation-duration: 260ms;
   animation-timing-function: var(--ease-out);
+}
+
+@layer components {
+  [data-slot="dialog-content"] {
+    --r-outer: var(--radius-overlay);
+    --inset: var(--panel-pad);
+    --r-inner: max(calc(var(--r-outer) - var(--inset)), var(--r-rect));
+  }
+
+  [data-role="overlay"][data-shape="capsule"] {
+    --r-outer: var(--r-cap);
+    --inset: var(--space-4);
+    --r-inner: max(calc(var(--r-outer) - var(--inset)), var(--r-rect));
+  }
+
+  [data-slot="dropdown-menu-content"] {
+    --r-outer: var(--menu-r-outer);
+    --inset: var(--menu-inset);
+    --r-inner: max(calc(var(--r-outer) - var(--inset)), 0px);
+  }
+
+  [data-slot="dropdown-menu-content"] [data-slot="dropdown-menu-item"] {
+    border-radius: var(--menu-r-inner);
+  }
+
+  [data-slot="tooltip-content"] {
+    --r-outer: var(--radius-control);
+    --inset: var(--space-1);
+    --r-inner: max(calc(var(--r-outer) - var(--inset)), 0px);
+  }
+
+  [data-slot="table-container"] {
+    --r-outer: var(--radius-panel);
+    --inset: var(--panel-pad);
+    --r-inner: max(calc(var(--r-outer) - var(--inset)), var(--r-rect));
+  }
+
+  [data-role="well"] {
+    --r-outer: var(--r-rect);
+    --inset: 0px;
+    --r-inner: max(calc(var(--r-outer) - var(--inset)), 0px);
+    border-radius: var(--r-rect);
+  }
+
+  :is([data-shape], [data-group="capsule"]) {
+    --r-cap: calc(var(--ctl-h) / 2 * var(--radius-k));
+  }
+
+  [data-shape="capsule"] {
+    --r-outer: var(--r-cap);
+    --inset: var(--space-1);
+    --r-inner: max(calc(var(--r-outer) - var(--inset)), 0px);
+    border-radius: var(--r-cap);
+  }
+
+  [data-header-section] {
+    --r-outer: var(--header-r-outer);
+    --inset: var(--header-inset);
+    --r-inner: max(calc(var(--r-outer) - var(--inset)), 0px);
+    --ctl-h: var(--header-control-h);
+    border-radius: var(--header-r-outer);
+  }
+
+  [data-shape="rect"] {
+    --r-outer: var(--r-rect);
+    --inset: 0px;
+    --r-inner: max(calc(var(--r-outer) - var(--inset)), 0px);
+    border-radius: var(--r-rect);
+  }
+
+  [data-shape="circle"] {
+    --r-outer: 50%;
+    aspect-ratio: 1;
+    border-radius: 50%;
+  }
+
+  [data-slot="button"][data-shape="capsule"] {
+    padding-inline: var(--ctl-px-cap);
+  }
+
+  [data-group="capsule"] {
+    --ctl-h: var(--action-h);
+    --r-outer: var(--r-cap);
+    --inset: var(--seg-inset);
+    --r-inner: max(calc(var(--r-outer) - var(--inset)), 0px);
+    border-radius: var(--r-cap);
+  }
+
+  [data-group="capsule"] > :is([data-role="control"], [data-slot="button"], a) {
+    border-radius: var(--r-inner);
+  }
+
+  [data-group="capsule"] [data-slot="native-select"] {
+    --r-outer: var(--r-cap);
+    --inset: 0px;
+    --r-inner: max(calc(var(--r-outer) - var(--inset)), 0px);
+    border-radius: var(--r-cap);
+  }
+
+  [data-group="segmented"] {
+    --ctl-h: var(--action-h);
+    --r-outer: var(--r-cap);
+    --inset: var(--seg-inset);
+    --r-inner: max(calc(var(--r-outer) - var(--inset)), 0px);
+    gap: var(--seg-inset);
+    padding: var(--seg-inset);
+    border-radius: var(--r-cap);
+  }
+
+  [data-group="segmented"]
+    > :is([data-role="control"], [data-slot="button"], [data-slot="native-select-wrapper"]),
+  [data-group="segmented"] [data-slot="native-select"] {
+    border-radius: var(--r-inner);
+  }
+
+  [data-role="pane"] > [data-role="card"] {
+    --r-outer: var(--r-rect);
+    --inset: var(--panel-pad);
+    --r-inner: max(calc(var(--r-outer) - var(--inset)), var(--r-rect));
+    border-radius: var(--r-inner);
+  }
+
+  [data-role="overlay"] > [data-role="card"] {
+    --r-outer: var(--r-rect);
+    --inset: var(--panel-pad);
+    --r-inner: max(calc(var(--r-outer) - var(--inset)), var(--r-rect));
+    border-radius: var(--r-inner);
+  }
+
+  [data-slot="tabs-list"][data-variant="default"],
+  [data-slot="segmented"] {
+    --r-outer: var(--r-cap);
+    --inset: var(--seg-inset);
+    --r-inner: max(calc(var(--r-outer) - var(--inset)), 0px);
+    border-radius: var(--r-cap);
+  }
+
+  [data-slot="segmented"] {
+    gap: var(--seg-inset);
+    padding: var(--seg-inset);
+  }
+
+  [data-slot="tabs-list"][data-variant="default"] > [data-slot="tabs-trigger"],
+  [data-slot="segmented"] > [data-role="control"] {
+    border-radius: var(--r-inner);
+  }
+
+  [data-role="pane"] {
+    container-type: inline-size;
+  }
+
+  @media (pointer: coarse) {
+    .hit-area::before {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 100%;
+      height: 100%;
+      min-width: var(--hit-min);
+      min-height: var(--hit-min);
+      translate: -50% -50%;
+    }
+  }
+
+  @supports (corner-shape: squircle) {
+    [data-shape="capsule"],
+    [data-shape="rect"] {
+      corner-shape: squircle;
+    }
+  }
 }
