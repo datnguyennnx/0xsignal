@@ -4,17 +4,19 @@ import { API_ERROR_CODES } from "@0xsignal/shared";
 
 import { ApiError } from "../../lib/api-error";
 import { readAuthToken, registerAuthTokenBridge } from "../../lib/auth-token";
+import { refreshTokenPath } from "../../lib/route-registry";
 import { fetchJson, shouldAttemptSilentRefresh } from "./client";
+import "./exchange";
 
 const TOKEN = "access-token";
 
 describe("shouldAttemptSilentRefresh", () => {
   test("never refreshes from the refresh endpoint itself", () => {
     for (const url of [
-      "/api/auth/refresh",
-      "/auth/refresh",
-      "https://api.example.com/api/auth/refresh",
-      "/api/auth/refresh?redirect=/trade",
+      `/api${refreshTokenPath()}`,
+      refreshTokenPath(),
+      `https://api.example.com/api${refreshTokenPath()}`,
+      `/api${refreshTokenPath()}?redirect=/trade`,
     ]) {
       expect(
         shouldAttemptSilentRefresh({ url, status: 401, isRetry: false, authToken: TOKEN }),
@@ -143,7 +145,7 @@ interface CallLog {
 function routeFetch(log: CallLog, refreshStatus = 200): typeof fetch {
   const fetcher = (input: RequestInfo | URL): Promise<Response> => {
     const url = input instanceof Request ? input.url : String(input);
-    if (url.endsWith("/auth/refresh")) {
+    if (url.endsWith(refreshTokenPath())) {
       log.refresh += 1;
       return Promise.resolve(
         refreshStatus === 200

@@ -1,8 +1,13 @@
 import type { AuthMeResponse } from "@0xsignal/shared";
+import { refreshTokenPath, registerAuthedApiRoot } from "@/lib/route-registry";
 import { API_BASE, fetchJson } from "./client";
 
+export const AUTH_ME_API_ROOT = "/auth/me";
+
+registerAuthedApiRoot(AUTH_ME_API_ROOT);
+
 export function getAuthMe() {
-  return fetchJson<AuthMeResponse>(`${API_BASE}/auth/me`);
+  return fetchJson<AuthMeResponse>(`${API_BASE}${AUTH_ME_API_ROOT}`);
 }
 
 export function logout() {
@@ -17,7 +22,7 @@ export function updateProfile(params: { displayName: string }) {
     provider: string;
     avatarUrl: string | null;
     displayName: string | null;
-  }>(`${API_BASE}/auth/me/profile`, {
+  }>(`${API_BASE}${AUTH_ME_API_ROOT}/profile`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(params),
@@ -41,7 +46,7 @@ export function refreshToken() {
     accessToken: string;
     tokenType: "Bearer";
     expiresIn: number;
-  }>(`${API_BASE}/auth/refresh`, {
+  }>(`${API_BASE}${refreshTokenPath()}`, {
     method: "POST",
   });
 }

@@ -1,11 +1,11 @@
 /// <reference types="bun-types" />
 import { describe, expect, test } from "bun:test";
 import { asDecimal, toWirePrice, toWireSize, type Transport } from "@0xsignal/sdk-hyperliquid";
+import type { OrderAction } from "@0xsignal/sdk-hyperliquid/exchange";
 import { mnemonicToAccount } from "viem/accounts";
 import {
   UntrustedEnvelopeError,
   assertArbitrum,
-  buildOrderAction,
   createGuardedExchangeClient,
   signGuardedAction,
 } from "./client";
@@ -20,7 +20,7 @@ const deps: GuardedWalletDeps = {
   getChainId: () => Promise.resolve(42161),
 };
 
-const orderAction = buildOrderAction({
+const orderAction: OrderAction = {
   orders: [
     {
       a: 0,
@@ -32,7 +32,7 @@ const orderAction = buildOrderAction({
     },
   ],
   grouping: "na",
-});
+};
 
 const EXCHANGE_OK = {
   status: "ok",

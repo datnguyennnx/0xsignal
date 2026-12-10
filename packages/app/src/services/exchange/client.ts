@@ -20,6 +20,7 @@ import {
   type OrderAction,
   type UpdateLeverageAction,
 } from "@0xsignal/sdk-hyperliquid/exchange";
+import { isRecord } from "@/core/utils/identity";
 import {
   ARBITRUM_CHAIN_ID,
   createGuardedWallet,
@@ -37,9 +38,6 @@ export class UntrustedEnvelopeError extends Error {
   }
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
 /** Only an allowlisted action may be signed at all, so this runs before the wallet. */
 function assertActionAllowed(action: unknown): void {
   if (!isRecord(action)) throw new UntrustedEnvelopeError("action is not an object");
@@ -56,18 +54,6 @@ export function signGuardedAction<T>(
 ): Promise<T> {
   assertActionAllowed(action);
   return sign();
-}
-
-export function buildOrderAction(params: OrderAction): OrderAction {
-  return params;
-}
-
-export function buildCancelAction(params: CancelAction): CancelAction {
-  return params;
-}
-
-export function buildLeverageAction(params: UpdateLeverageAction): UpdateLeverageAction {
-  return params;
 }
 
 export type PreviewableAction =

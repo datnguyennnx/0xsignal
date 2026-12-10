@@ -1,14 +1,12 @@
 import { isApiErrorCode, type ApiErrorBody, type ApiErrorCode } from "@0xsignal/shared";
+import { isRecord } from "@/core/utils/identity";
 import { readAuthToken, writeAuthToken } from "@/lib/auth-token";
 import { ApiError, NetworkError } from "@/lib/api-error";
 import { API_BASE, apiFetch, isAuthScopedUrl, UnauthenticatedError } from "@/lib/api-base";
+import { refreshTokenPath } from "@/lib/route-registry";
 
 /** Callers import `API_BASE` from this module; the value is owned by `lib/api-base`. */
 export { API_BASE };
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
 
 export function toNumberOrNull(value: unknown): number | null {
   const parsed =
@@ -86,7 +84,7 @@ const refreshManager = {
 
     this.activePromise = (async () => {
       try {
-        const res = await fetch(`${API_BASE}/auth/refresh`, {
+        const res = await fetch(`${API_BASE}${refreshTokenPath()}`, {
           method: "POST",
           credentials: "include",
         });

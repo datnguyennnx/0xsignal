@@ -1,10 +1,10 @@
 /// <reference types="bun-types" />
 import { describe, expect, test } from "bun:test";
 import { asDecimal, encodeL1Action, toWirePrice, toWireSize } from "@0xsignal/sdk-hyperliquid";
+import type { OrderAction } from "@0xsignal/sdk-hyperliquid/exchange";
 import { l1ActionHashHex, signL1With, type L1TypedData } from "@0xsignal/sdk-hyperliquid/signing";
 import { concat, recoverTypedDataAddress, toHex } from "viem";
 import { mnemonicToAccount } from "viem/accounts";
-import { buildOrderAction } from "./client";
 import {
   ARBITRUM_CHAIN_ID,
   WrongChainError,
@@ -68,21 +68,23 @@ const recover = (params: {
     signature: params.signature,
   } as RecoveryParams);
 
+const order: OrderAction = {
+  orders: [
+    {
+      a: 0,
+      b: true,
+      p: toWirePrice(asDecimal("50000"), 5, "perp"),
+      s: toWireSize(asDecimal("0.01"), 5),
+      r: false,
+      t: { limit: { tif: "Gtc" } },
+    },
+  ],
+  grouping: "na",
+};
+
 const action = {
   type: "order",
-  ...buildOrderAction({
-    orders: [
-      {
-        a: 0,
-        b: true,
-        p: toWirePrice(asDecimal("50000"), 5, "perp"),
-        s: toWireSize(asDecimal("0.01"), 5),
-        r: false,
-        t: { limit: { tif: "Gtc" } },
-      },
-    ],
-    grouping: "na",
-  }),
+  ...order,
 };
 
 const nonce = 1_700_000_000_000n;

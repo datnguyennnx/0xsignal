@@ -1,4 +1,4 @@
-import { normalizeCandle } from "@0xsignal/shared";
+import { normalizeCandle, normalizeSymbol } from "@0xsignal/shared";
 import type {
   AggregatedMarket,
   Candle,
@@ -8,7 +8,6 @@ import type {
   RecentCandleResponse,
   WsMarketInterval,
 } from "@0xsignal/shared";
-import { normalizeSymbol } from "@/features/trade/lib/symbol";
 import { API_BASE, fetchJson, toNumberOrNull } from "./client";
 import type { MarketPrice, MarketQuote } from "./types";
 

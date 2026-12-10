@@ -1,7 +1,12 @@
 import type { Rule } from "@0xsignal/shared/alerts/index.ts";
 import { apiFetch } from "@/lib/api-base";
 import { ApiError } from "@/lib/api-error";
+import { registerAuthedApiRoot } from "@/lib/route-registry";
 import { API_BASE, fetchJson } from "./client";
+
+export const ALERTS_API_ROOT = "/alerts";
+
+registerAuthedApiRoot(ALERTS_API_ROOT);
 
 export type ApiRule = Rule & { id: string; createdAt: string };
 
@@ -58,12 +63,12 @@ interface AlertResponse {
 }
 
 export async function listAlerts(): Promise<ApiRule[]> {
-  const { rules } = await fetchJson<AlertListResponse>(`${API_BASE}/alerts`);
+  const { rules } = await fetchJson<AlertListResponse>(`${API_BASE}${ALERTS_API_ROOT}`);
   return rules;
 }
 
 export async function createAlert(rule: Rule): Promise<ApiRule> {
-  const body = await fetchJson<AlertResponse>(`${API_BASE}/alerts`, {
+  const body = await fetchJson<AlertResponse>(`${API_BASE}${ALERTS_API_ROOT}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ rule }),
@@ -72,11 +77,14 @@ export async function createAlert(rule: Rule): Promise<ApiRule> {
 }
 
 export async function updateAlert(id: string, patch: AlertPatch): Promise<ApiRule> {
-  const body = await fetchJson<AlertResponse>(`${API_BASE}/alerts/${encodeURIComponent(id)}`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(patch),
-  });
+  const body = await fetchJson<AlertResponse>(
+    `${API_BASE}${ALERTS_API_ROOT}/${encodeURIComponent(id)}`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(patch),
+    },
+  );
   return body.rule;
 }
 
@@ -91,7 +99,7 @@ function requireOk(response: Response): void {
 }
 
 export async function deleteAlert(id: string): Promise<void> {
-  const response = await apiFetch(`${API_BASE}/alerts/${encodeURIComponent(id)}`, {
+  const response = await apiFetch(`${API_BASE}${ALERTS_API_ROOT}/${encodeURIComponent(id)}`, {
     method: "DELETE",
     credentials: "include",
   });
@@ -99,11 +107,11 @@ export async function deleteAlert(id: string): Promise<void> {
 }
 
 export function listAlertDeliveries(): Promise<AlertDeliveries> {
-  return fetchJson<AlertDeliveries>(`${API_BASE}/alerts/deliveries?limit=50`);
+  return fetchJson<AlertDeliveries>(`${API_BASE}${ALERTS_API_ROOT}/deliveries?limit=50`);
 }
 
 export async function markAlertDeliveriesSeen(): Promise<void> {
-  const response = await apiFetch(`${API_BASE}/alerts/deliveries/seen`, {
+  const response = await apiFetch(`${API_BASE}${ALERTS_API_ROOT}/deliveries/seen`, {
     method: "POST",
     credentials: "include",
   });
@@ -111,11 +119,11 @@ export async function markAlertDeliveriesSeen(): Promise<void> {
 }
 
 export function listAlertChannels(): Promise<AlertChannels> {
-  return fetchJson<AlertChannels>(`${API_BASE}/alerts/channels`);
+  return fetchJson<AlertChannels>(`${API_BASE}${ALERTS_API_ROOT}/channels`);
 }
 
 export function createChannelLink(channel: AlertChannel): Promise<ChannelLink> {
-  return fetchJson<ChannelLink>(`${API_BASE}/alerts/channels/link`, {
+  return fetchJson<ChannelLink>(`${API_BASE}${ALERTS_API_ROOT}/channels/link`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ channel }),
@@ -123,16 +131,20 @@ export function createChannelLink(channel: AlertChannel): Promise<ChannelLink> {
 }
 
 export async function deleteAlertChannel(id: string): Promise<void> {
-  const response = await apiFetch(`${API_BASE}/alerts/channels/${encodeURIComponent(id)}`, {
-    method: "DELETE",
-    credentials: "include",
-  });
+  const response = await apiFetch(
+    `${API_BASE}${ALERTS_API_ROOT}/channels/${encodeURIComponent(id)}`,
+    {
+      method: "DELETE",
+      credentials: "include",
+    },
+  );
   requireOk(response);
 }
 
 /** A failed test arrives as a 502 with the server's error text, so `fetchJson` throws it. */
 export function testAlertChannel(id: string): Promise<{ ok: true }> {
-  return fetchJson<{ ok: true }>(`${API_BASE}/alerts/channels/${encodeURIComponent(id)}/test`, {
-    method: "POST",
-  });
+  return fetchJson<{ ok: true }>(
+    `${API_BASE}${ALERTS_API_ROOT}/channels/${encodeURIComponent(id)}/test`,
+    { method: "POST" },
+  );
 }

@@ -14,13 +14,6 @@ export class StaleNonceError extends Error {
   }
 }
 
-export class MissingWebLocksError extends Error {
-  constructor() {
-    super("Cannot sign: the Web Locks API is unavailable, so two tabs could issue the same nonce.");
-    this.name = "MissingWebLocksError";
-  }
-}
-
 /** Hyperliquid rejects actions outside (now - 2 days, now + 1 day). */
 export function assertNonceWithinWindow(nonce: number, now: number): void {
   if (!Number.isSafeInteger(nonce) || nonce < now - TWO_DAYS_MS || nonce > now + ONE_DAY_MS) {
@@ -28,16 +21,18 @@ export function assertNonceWithinWindow(nonce: number, now: number): void {
   }
 }
 
+type WithLock = <T>(address: string, run: () => Promise<T>) => Promise<T>;
+
 export interface NonceIssuerOptions {
   readonly storage: NonceStorage;
   readonly now?: () => number;
-  readonly withLock?: <T>(address: string, run: () => Promise<T>) => Promise<T>;
+  readonly withLock?: WithLock;
 }
 
 /**
- * One nonce per signer for the whole origin. The Web Locks lock is shared by
- * every tab, so two tabs cannot read the same stored value and sign with it;
- * the stored value is advanced even when a signature is later rejected.
+ * One nonce per signer. Web Locks serialises signing across tabs; the document
+ * queue serialises it within a tab, so signing calls never interleave. The
+ * stored value is advanced even when a signature is later rejected.
  */
 export function createNonceIssuer({
   storage,
@@ -74,24 +69,46 @@ const getLockManager = (): LockManagerLike | null => {
   return isLockManager(locks) ? locks : null;
 };
 
+/** FIFO per key: a call starts only after every earlier call for that key settled. */
+function createSerialQueue(): WithLock {
+  const tails = new Map<string, Promise<unknown>>();
+  return (key, run) => {
+    const previous = tails.get(key) ?? Promise.resolve();
+    const result = previous.then(run, run);
+    const settled = result.then(
+      () => null,
+      () => null,
+    );
+    tails.set(key, settled);
+    void settled.finally(() => {
+      if (tails.get(key) === settled) tails.delete(key);
+    });
+    return result;
+  };
+}
+
+const documentQueue = createSerialQueue();
+
 export interface BrowserNonceIssuerOptions {
   readonly storage: NonceStorage;
   readonly locks: LockManagerLike | null;
+  readonly now?: () => number;
 }
 
-/** No Web Locks means no cross-tab exclusion, so a collision is possible; refuse instead. */
+/**
+ * Web Locks gives cross-tab exclusion. Without it the document queue still
+ * gives same-tab exclusion, so signing stays available instead of refusing.
+ */
 export function createLockedNonceIssuer({
   storage,
   locks,
+  now,
 }: BrowserNonceIssuerOptions): (address: string) => Promise<number> {
-  if (locks === null) {
-    return () => Promise.reject(new MissingWebLocksError());
-  }
-  return createNonceIssuer({
-    storage,
-    withLock: <T>(name: string, run: () => Promise<T>) =>
-      locks.request(`0xsignal-nonce:${name}`, run),
-  });
+  const withLock: WithLock =
+    locks === null
+      ? documentQueue
+      : <T>(name: string, run: () => Promise<T>) => locks.request(`0xsignal-nonce:${name}`, run);
+  return createNonceIssuer({ storage, now: now ?? Date.now, withLock });
 }
 
 export function createBrowserNonceIssuer(): (address: string) => Promise<number> {

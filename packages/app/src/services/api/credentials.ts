@@ -1,4 +1,9 @@
+import { registerAuthedApiRoot } from "@/lib/route-registry";
 import { API_BASE, fetchJson } from "./client";
+
+export const WALLETS_API_ROOT = "/wallets";
+
+registerAuthedApiRoot(WALLETS_API_ROOT);
 
 export function listWallets() {
   return fetchJson<
@@ -9,7 +14,7 @@ export function listWallets() {
       isPrimary: boolean;
       verified: boolean;
     }>
-  >(`${API_BASE}/wallets`);
+  >(`${API_BASE}${WALLETS_API_ROOT}`);
 }
 
 export interface WalletChallenge {
@@ -19,7 +24,7 @@ export interface WalletChallenge {
 }
 
 export function requestWalletChallenge(address: string) {
-  return fetchJson<WalletChallenge>(`${API_BASE}/wallets/challenge`, {
+  return fetchJson<WalletChallenge>(`${API_BASE}${WALLETS_API_ROOT}/challenge`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ address }),
@@ -36,7 +41,7 @@ export function createWallet(params: {
     accountId: string;
     walletAddress: string;
     isPrimary: boolean;
-  }>(`${API_BASE}/wallets`, {
+  }>(`${API_BASE}${WALLETS_API_ROOT}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -59,5 +64,5 @@ export interface AgentRegistration {
 }
 
 export function listAgentRegistrations() {
-  return fetchJson<AgentRegistration[]>(`${API_BASE}/wallets/agent-registrations`);
+  return fetchJson<AgentRegistration[]>(`${API_BASE}${WALLETS_API_ROOT}/agent-registrations`);
 }

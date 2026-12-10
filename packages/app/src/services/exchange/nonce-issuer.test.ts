@@ -1,7 +1,6 @@
 /// <reference types="bun-types" />
 import { describe, expect, test } from "bun:test";
 import {
-  MissingWebLocksError,
   StaleNonceError,
   assertNonceWithinWindow,
   createLockedNonceIssuer,
@@ -98,8 +97,29 @@ describe("nonce issuer", () => {
     expect(error).toBeInstanceOf(StaleNonceError);
   });
 
-  test("refuses to issue a nonce when Web Locks is unavailable", async () => {
-    const issue = createLockedNonceIssuer({ storage: memoryStorage(), locks: null });
-    expect(await rejectionOf(() => issue(ADDRESS))).toBeInstanceOf(MissingWebLocksError);
+  test("serialises two concurrent calls when Web Locks is unavailable", async () => {
+    const values = new Map<string, string>();
+    const reentrant: Promise<number>[] = [];
+    let issue: (address: string) => Promise<number>;
+    let reentered = false;
+    const storage: NonceStorage = {
+      getItem: (key) => values.get(key) ?? null,
+      setItem: (key, value) => {
+        if (!reentered) {
+          reentered = true;
+          reentrant.push(issue(ADDRESS));
+        }
+        values.set(key, value);
+      },
+    };
+    issue = createLockedNonceIssuer({ storage, locks: null, now });
+
+    const first = await issue(ADDRESS);
+    const second = await reentrant[0];
+
+    expect(first).toBe(NOW);
+    expect(second).toBe(NOW + 1);
+    expect(new Set([first, second]).size).toBe(2);
+    expect(values.get(`0xsignal:hyperliquid:nonce:${ADDRESS}`)).toBe(String(second));
   });
 });
