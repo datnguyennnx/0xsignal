@@ -21,6 +21,8 @@ import {
   formatSize,
 } from "@/core/utils/formatters";
 import { toAsyncState } from "@/lib/async-state";
+import { toneClass } from "@/lib/state-classes";
+import { derivePositionDisplay, type PositionDisplay } from "@/features/trade/lib/position-display";
 
 import { useWhaleClearinghouseState } from "../hooks/use-portfolio-data";
 
@@ -30,17 +32,24 @@ const CELL_NUM = "px-2 py-1 text-right tabular-nums";
 
 const SKELETON_ROW_KEYS = Array.from({ length: 3 }, (_, index) => `position-row-${index}`);
 
-function toneClass(value: number): string {
-  return value >= 0 ? "text-gain" : "text-loss";
-}
-
 type Position = ClearinghouseState["assetPositions"][number]["position"];
+
+const POSITION_DISPLAY_CONTEXT = {
+  markPrice: { kind: "none" },
+  liquidation: "non-zero",
+} as const;
+
+interface PositionCellInput {
+  position: Position;
+  display: PositionDisplay;
+  onOpenCoin: (coin: string) => void;
+}
 
 interface PositionColumn {
   label: string;
   /** Right-aligned tabular cells; the header and the skeleton read the same flag. */
   numeric: boolean;
-  cell: (position: Position, onOpenCoin: (coin: string) => void) => ReactNode;
+  cell: (input: PositionCellInput) => ReactNode;
 }
 
 /** One ordered descriptor drives the header, the skeleton and the body, so the eight columns cannot drift. */
@@ -48,13 +57,13 @@ const POSITION_COLUMNS: readonly PositionColumn[] = [
   {
     label: "Asset",
     numeric: false,
-    cell: (position, onOpenCoin) => (
+    cell: ({ position, onOpenCoin }) => (
       <button
         type="button"
         onClick={() => {
           onOpenCoin(position.coin);
         }}
-        className="font-medium underline-offset-2 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+        className="font-medium underline-offset-2 hover:underline focus-inset"
       >
         {position.coin}
       </button>
@@ -63,52 +72,46 @@ const POSITION_COLUMNS: readonly PositionColumn[] = [
   {
     label: "Side",
     numeric: false,
-    cell: (position) => {
-      const signedSize = Number(position.szi);
-      return (
-        <span className={signedSize >= 0 ? "text-gain" : "text-loss"}>
-          {signedSize >= 0 ? "Long" : "Short"}
-        </span>
-      );
-    },
+    cell: ({ display }) => (
+      <span className={display.side === "long" ? "text-gain" : "text-loss"}>
+        {display.side === "long" ? "Long" : "Short"}
+      </span>
+    ),
   },
   {
     label: "Size",
     numeric: true,
-    cell: (position) => `${formatSize(Math.abs(Number(position.szi)))} ${position.coin}`,
+    cell: ({ position, display }) => `${formatSize(display.absoluteSize)} ${position.coin}`,
   },
   {
     label: "Notional",
     numeric: true,
-    cell: (position) => formatCompactUsd(Number(position.positionValue)),
+    cell: ({ display }) => formatCompactUsd(display.notional),
   },
   {
     label: "PnL",
     numeric: true,
-    cell: (position) => (
-      <span className={toneClass(Number(position.unrealizedPnl))}>
-        {formatSignedUsd(Number(position.unrealizedPnl))}{" "}
-        {formatSignedPercent(Number(position.returnOnEquity) * 100)}
+    cell: ({ display }) => (
+      <span className={toneClass(display.unrealizedPnl)}>
+        {formatSignedUsd(display.unrealizedPnl)} {formatSignedPercent(display.roePercent)}
       </span>
     ),
   },
   {
     label: "Entry",
     numeric: true,
-    cell: (position) => formatPrice(Number(position.entryPx)),
+    cell: ({ display }) => formatPrice(display.entryPrice),
   },
   {
     label: "Liq.",
     numeric: true,
-    cell: (position) =>
-      position.liquidationPx === null || Number(position.liquidationPx) === 0
-        ? "—"
-        : formatPrice(Number(position.liquidationPx)),
+    cell: ({ display }) =>
+      display.liquidationPrice === null ? "—" : formatPrice(display.liquidationPrice),
   },
   {
     label: "Leverage",
     numeric: false,
-    cell: (position) => (
+    cell: ({ position }) => (
       <span className="text-muted-foreground">
         {position.leverage.type === "isolated"
           ? `Isolated ${position.leverage.value}x`
@@ -129,11 +132,12 @@ function PositionRow({
   position: Position;
   onOpenCoin: (coin: string) => void;
 }) {
+  const display = derivePositionDisplay(position, POSITION_DISPLAY_CONTEXT);
   return (
     <TableRow>
       {POSITION_COLUMNS.map((column) => (
         <TableCell key={column.label} className={columnClass(column)}>
-          {column.cell(position, onOpenCoin)}
+          {column.cell({ position, display, onOpenCoin })}
         </TableCell>
       ))}
     </TableRow>
@@ -180,7 +184,7 @@ export function WhaleAccountPositions({ address }: { address: string }) {
   });
 
   return (
-    <Surface tier="content" radius="panel" className={`${SURFACE} overflow-hidden`}>
+    <Surface surfaceRole="card" radius="panel" className={`${SURFACE} overflow-hidden`}>
       <Region
         state={state}
         label="Whale open positions"

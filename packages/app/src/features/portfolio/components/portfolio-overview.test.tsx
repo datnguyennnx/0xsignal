@@ -1,15 +1,20 @@
 /// <reference types="bun-types" />
 import "../../../../test/setup";
-import { afterAll, afterEach, describe, expect, mock, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { Window } from "happy-dom";
 import { createElement } from "react";
 import { MemoryRouter } from "react-router";
 
 import { stubFetch } from "../../../test/fixtures";
+import { captureGlobals, stubModule } from "../../../../test/isolate";
+import { queryKeys } from "@/lib/query-keys";
+import * as preloadPnlChartModule from "@/features/portfolio/lib/preload-pnl-chart";
+import { getClearinghouseStatePublic } from "@/services/hl-rest-client";
 
-// Other suites in this Bun process delete the DOM globals without restoring
-// them, so reinstall a window when this file runs after one of them.
-if (!("document" in globalThis)) {
+const restoreGlobals = captureGlobals(["window", "document", "navigator"]);
+
+function ensureDom(): void {
+  if ("document" in globalThis) return;
   const window = new Window({ url: "http://localhost/" });
   for (const [name, value] of [
     ["window", window],
@@ -31,32 +36,53 @@ let chartLoads = 0;
 let ownAddress: string | undefined;
 const realFetch = globalThis.fetch;
 
-mock.module("@/hooks/use-effective-address", () => ({
-  useOwnAddress: () => ownAddress,
-  useWhaleAddress: () => undefined,
-  useIsSigningDisabled: () => false,
-}));
+let effectiveAddress: ReturnType<typeof stubModule>;
+let portfolioData: ReturnType<typeof stubModule>;
+let userData: ReturnType<typeof stubModule>;
+let preloadPnlChart: ReturnType<typeof spyOn>;
 
-mock.module("@/features/portfolio/hooks/use-portfolio-data", () => ({
-  usePortfolio: noQuery,
-  useWhalePortfolio: noQuery,
-  useUserVaultEquities: noQuery,
-  useWhaleClearinghouseState: noQuery,
-  useWhaleSpotClearinghouseState: noQuery,
-  useWhaleVaultEquities: noQuery,
-}));
+beforeAll(async () => {
+  ensureDom();
 
-mock.module("@/features/trade/hooks/use-user-data", () => ({
-  useClearinghouseState: noQuery,
-  useSpotClearinghouseState: noQuery,
-}));
+  effectiveAddress = stubModule(await import("@/hooks/use-effective-address"), () => ({
+    useOwnAddress: () => ownAddress,
+    useWhaleAddress: () => undefined,
+    useIsSigningDisabled: () => false,
+  }));
 
-mock.module("@/features/portfolio/lib/preload-pnl-chart", () => ({
-  preloadPnlChart: () => {
+  portfolioData = stubModule(await import("@/features/portfolio/hooks/use-portfolio-data"), () => ({
+    usePortfolio: noQuery,
+    useWhalePortfolio: noQuery,
+    useUserVaultEquities: noQuery,
+    useWhaleClearinghouseState: noQuery,
+    useWhaleSpotClearinghouseState: noQuery,
+    useWhaleVaultEquities: noQuery,
+    isOwnAccountQueryEnabled: (
+      enabled: boolean,
+      ownAddress: string | undefined,
+      isAuthenticated: boolean,
+    ) => enabled && isAuthenticated && ownAddress !== undefined,
+    whaleClearinghouseStateQuery: (address?: string) => ({
+      queryKey: queryKeys.whales.clearinghouseState(address ?? ""),
+      queryFn: () => getClearinghouseStatePublic(address ?? ""),
+      enabled: address !== undefined && address !== "",
+      staleTime: 10 * 1000,
+      refetchOnWindowFocus: false,
+    }),
+  }));
+
+  userData = stubModule(await import("@/features/trade/hooks/use-user-data"), () => ({
+    useClearinghouseState: noQuery,
+    useSpotClearinghouseState: noQuery,
+  }));
+
+  preloadPnlChart = spyOn(preloadPnlChartModule, "preloadPnlChart").mockImplementation(() => {
     chartLoads += 1;
-    return Promise.resolve({ PortfolioPnLChart: () => null });
-  },
-}));
+    return Promise.resolve({
+      PortfolioPnLChart: () => null,
+    } as unknown as typeof import("@/features/portfolio/components/portfolio-pnl-chart"));
+  });
+});
 
 const { PortfolioOverview } = await import("./portfolio-overview");
 const { useAuthStore } = await import("@/stores/use-auth-store");
@@ -70,7 +96,11 @@ afterEach(() => {
   cleanup();
 });
 afterAll(() => {
-  mock.restore();
+  effectiveAddress?.restore();
+  portfolioData?.restore();
+  userData?.restore();
+  preloadPnlChart?.mockRestore();
+  restoreGlobals();
 });
 
 describe("PortfolioOverview without a wallet", () => {

@@ -87,7 +87,7 @@ export function PortfolioSummarySections({ perps, spot, vaults }: PortfolioSumma
       <ScrollEdge />
       {rows.map((row) => (
         <div key={row.label} className="flex items-center justify-between">
-          <span className="type-data font-medium text-muted-foreground tracking-wide">
+          <span className="type-data font-medium text-muted-foreground tracking-(--tracking-label)">
             {row.label}
           </span>
           <span className={cn("type-data tabular-nums font-medium", accentClass(row.accent))}>

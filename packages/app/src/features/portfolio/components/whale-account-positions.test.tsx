@@ -1,10 +1,16 @@
 /// <reference types="bun-types" />
-import { afterAll, afterEach, describe, expect, mock, test } from "bun:test";
+import { afterAll, afterEach, describe, expect, test } from "bun:test";
 import { Window } from "happy-dom";
 import { createElement } from "react";
 import { MemoryRouter } from "react-router";
 
-import { cleanup, fireEvent, hasDom, renderDom } from "../../../../test/render";
+import { cleanup, fireEvent, renderDom } from "../../../../test/render";
+import { captureGlobals, stubModule } from "../../../../test/isolate";
+
+import * as portfolioDataModule from "../hooks/use-portfolio-data";
+import * as sidePanelModule from "@/components/app-side-panel-context";
+
+const restoreGlobals = captureGlobals(["window", "document", "navigator"]);
 
 // Other suites in this Bun process delete the DOM globals without restoring
 // them, so reinstall a window when this file runs after one of them.
@@ -32,7 +38,7 @@ const POSITION = {
   leverage: { type: "cross", value: 10 },
 };
 
-mock.module("../hooks/use-portfolio-data", () => ({
+const portfolioData = stubModule(portfolioDataModule, () => ({
   useWhaleClearinghouseState: () => ({
     data: { assetPositions: [{ position: POSITION }] },
     isLoading: false,
@@ -42,7 +48,7 @@ mock.module("../hooks/use-portfolio-data", () => ({
 }));
 
 const openedCoins: string[] = [];
-mock.module("@/components/app-side-panel-context", () => ({
+const sidePanel = stubModule(sidePanelModule, () => ({
   useOpenCoin: () => (coin: string) => {
     openedCoins.push(coin);
   },
@@ -61,10 +67,21 @@ afterEach(() => {
   cleanup();
 });
 afterAll(() => {
-  mock.restore();
+  portfolioData.restore();
+  sidePanel.restore();
+  restoreGlobals();
 });
 
-describe.skipIf(!hasDom)("WhaleAccountPositions asset cell", () => {
+describe("WhaleAccountPositions asset cell", () => {
+  if (typeof document === "undefined") {
+    test("fails loudly because the DOM is missing", () => {
+      throw new Error(
+        "WhaleAccountPositions tests need a DOM; test/setup did not install happy-dom. Fail instead of skipping.",
+      );
+    });
+    return;
+  }
+
   test("opens the coin panel with the raw coin when the asset button is clicked", () => {
     const view = renderPositions();
 

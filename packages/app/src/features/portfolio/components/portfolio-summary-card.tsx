@@ -32,7 +32,7 @@ export function PortfolioSummaryCard({
       };
 
   return (
-    <Surface tier="content" className={SURFACE}>
+    <Surface surfaceRole="card" className={SURFACE}>
       <PortfolioSummaryGate state={state} onRetry={retryAll} empty={empty}>
         {() => (
           <>

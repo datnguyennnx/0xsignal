@@ -3,6 +3,7 @@ import { memo, use, useMemo, useSyncExternalStore } from "react";
 import { Segmented } from "@/components/ui/segmented";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 
+import { formatDayTick, type ChartView } from "../lib/pnl-series";
 import {
   PERIOD_LABELS,
   PERIOD_KEYS,
@@ -11,8 +12,6 @@ import {
 } from "../utils/constants";
 import { formatAxis, formatCompactUsd, formatSignedUsd } from "@/core/utils/formatters";
 import { getRootFontSizePx, remToPxAt, subscribeRootFontSize } from "@/core/utils/rem";
-
-export type ChartView = "account-value" | "pnl" | "perps-pnl";
 
 /** One module promise for every mount; the overview's boundary shows the skeleton until it resolves. */
 const recharts = import("recharts");
@@ -24,11 +23,6 @@ const VIEW_LABELS: Record<ChartView, string> = {
   "perps-pnl": "Perps PnL",
 };
 const VIEW_OPTIONS = VIEW_KEYS.map((key) => ({ value: key, label: VIEW_LABELS[key] }));
-
-function formatXAxisTick(ts: number): string {
-  const date = new Date(ts > 1e12 ? ts : ts * 1000);
-  return date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-}
 
 function ChartTooltip({
   active,
@@ -43,11 +37,7 @@ function ChartTooltip({
   const val = payload[0].value;
   const rawTs = payload[0].payload?.time;
 
-  let dateStr = "";
-  if (rawTs !== undefined && rawTs !== 0) {
-    const ts = rawTs > 1e12 ? rawTs : rawTs * 1000;
-    dateStr = new Date(ts).toLocaleDateString("en-US", { month: "short", day: "numeric" });
-  }
+  const dateStr = rawTs !== undefined && rawTs !== 0 ? formatDayTick(rawTs) : "";
 
   const valueTone = signed ? (val >= 0 ? "text-gain" : "text-loss") : "text-foreground";
 
@@ -150,7 +140,7 @@ export const PortfolioPnLChart = memo(function PortfolioPnLChart({
 
   return (
     <>
-      <div data-dense className="flex items-end justify-between">
+      <div className="flex items-end justify-between">
         <Segmented
           aria-label="Chart view"
           value={chartView}
@@ -188,7 +178,7 @@ export const PortfolioPnLChart = memo(function PortfolioPnLChart({
                   axisLine={AXIS_LINE}
                   tickLine={false}
                   tick={xAxisTick}
-                  tickFormatter={formatXAxisTick}
+                  tickFormatter={formatDayTick}
                   {...(xAxisTicks !== null && { ticks: xAxisTicks })}
                   minTickGap={tickGapPx}
                 />

@@ -16,8 +16,8 @@ export function PortfolioSummaryHeader({
   onPeriodChange: (period: PortfolioPeriod) => void;
 }) {
   return (
-    <div data-dense className="flex items-center justify-between">
-      <span className="type-data font-medium tracking-wider text-muted-foreground">
+    <div className="flex items-center justify-between">
+      <span className="type-data font-medium tracking-(--tracking-label) text-foreground">
         Perps + Spot + Vaults
       </span>
       <NativeSelect

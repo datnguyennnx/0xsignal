@@ -1,35 +1,73 @@
 /// <reference types="bun-types" />
 import "../../../../test/setup";
-import { afterAll, afterEach, describe, expect, mock, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { createElement, type ReactNode } from "react";
 import { MemoryRouter } from "react-router";
+import { waitFor } from "@testing-library/react";
+
+import * as walletProviderModule from "@/components/wallet-provider";
+import * as connectWalletDialogModule from "@/components/connect-wallet-dialog";
+import * as positionManagementModule from "@/features/trade/components/position-management";
+import * as portfolioOverviewModule from "@/features/portfolio/components/portfolio-overview";
+import * as effectiveAddressModule from "@/hooks/use-effective-address";
 
 import { stubFetch } from "../../../test/fixtures";
+import { stubModule } from "../../../../test/isolate";
 
 let positionMounts = 0;
 let ownAddress: string | undefined;
 const realFetch = globalThis.fetch;
 
-mock.module("@/components/wallet-provider", () => ({
-  WalletProvider: ({ children }: { children: ReactNode }) => children,
-}));
+const stubs: Array<ReturnType<typeof stubModule>> = [];
 
-mock.module("@/features/trade/components/position-management", () => ({
-  PositionManagement: () => {
-    positionMounts += 1;
-    return null;
-  },
-}));
-
-mock.module("@/features/portfolio/components/portfolio-overview", () => ({
-  PortfolioOverview: () => createElement("div", null, "portfolio overview"),
-}));
-
-mock.module("@/hooks/use-effective-address", () => ({
-  useOwnAddress: () => ownAddress,
-  useWhaleAddress: () => undefined,
-  useIsSigningDisabled: () => false,
-}));
+beforeAll(() => {
+  stubs.push(
+    stubModule(walletProviderModule, () => ({
+      WalletProvider: ({ children }: { children: ReactNode }) => children,
+      useWalletAvailable: () => false,
+      useWalletConnection: () => ({ address: undefined, isConnected: false, disconnect: () => {} }),
+    })),
+    stubModule(connectWalletDialogModule, () => ({
+      ConnectWalletDialog: ({
+        open,
+        onOpenChange,
+      }: {
+        open: boolean;
+        onOpenChange: (open: boolean) => void;
+      }) =>
+        open
+          ? createElement(
+              "div",
+              { "data-connect-dialog": "" },
+              createElement(
+                "button",
+                {
+                  type: "button",
+                  onClick: () => {
+                    onOpenChange(false);
+                  },
+                },
+                "dismiss",
+              ),
+            )
+          : null,
+    })),
+    stubModule(positionManagementModule, () => ({
+      PositionManagement: () => {
+        positionMounts += 1;
+        return null;
+      },
+    })),
+    stubModule(portfolioOverviewModule, () => ({
+      PortfolioOverview: () => createElement("div", null, "portfolio overview"),
+    })),
+    stubModule(effectiveAddressModule, () => ({
+      useOwnAddress: () => ownAddress,
+      useWhaleAddress: () => undefined,
+      useIsSigningDisabled: () => false,
+    })),
+  );
+});
 
 const { PortfolioView } = await import("./portfolio-view");
 const { useAppStore } = await import("@/stores/use-app-store");
@@ -49,16 +87,16 @@ afterEach(() => {
   useAppStore.setState({ connectWalletOpen: {} });
 });
 afterAll(() => {
-  mock.restore();
+  for (const stub of stubs) stub.restore();
 });
 
 describe("PortfolioView without a wallet", () => {
-  test("keeps the positions panel, its balances copy, and a working connect action", () => {
+  test("keeps the positions panel, its balances copy, and mounts one connect dialog", async () => {
     ownAddress = undefined;
     useAuthStore.setState({ token: null, isAuthenticated: false });
     const view = renderView();
 
-    const panel = view.container.querySelector('[data-tier="content"][data-radius="panel"]');
+    const panel = view.container.querySelector('[data-role="card"][data-radius="panel"]');
     expect(panel).not.toBeNull();
 
     const text = view.container.textContent ?? "";
@@ -69,10 +107,17 @@ describe("PortfolioView without a wallet", () => {
       (node) => node.textContent?.trim() === "Connect Wallet",
     );
     expect(connect).toBeDefined();
-    expect(useAppStore.getState().connectWalletOpen["portfolio-positions"] ?? false).toBe(false);
+    expect(view.container.querySelectorAll("[data-connect-dialog]")).toHaveLength(0);
 
     fireEvent.click(connect as HTMLButtonElement);
-    expect(useAppStore.getState().connectWalletOpen["portfolio-positions"]).toBe(true);
+    await waitFor(() => {
+      expect(view.container.querySelectorAll("[data-connect-dialog]")).toHaveLength(1);
+    });
+
+    fireEvent.click(view.getByText("dismiss"));
+    await waitFor(() => {
+      expect(view.container.querySelectorAll("[data-connect-dialog]")).toHaveLength(0);
+    });
 
     expect(positionMounts).toBe(0);
   });

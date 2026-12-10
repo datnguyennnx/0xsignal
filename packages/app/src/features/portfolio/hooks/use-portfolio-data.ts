@@ -66,7 +66,7 @@ function readWhaleStatus(address: string, channel: WhaleStreamChannel): WhaleCha
 }
 
 /** Reads the stream status the bridge publishes; it never subscribes itself. */
-export function useWhaleChannelStatus(
+function useWhaleChannelStatus(
   address: string | undefined,
   channel: WhaleStreamChannel,
 ): WhaleChannelStatus {
