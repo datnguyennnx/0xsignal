@@ -77,8 +77,6 @@
       var(--material-ambient-tint)
     );
 
-    --field-edge: color-mix(in srgb, var(--text-primary) 52%, transparent);
-
     --material-thin-sheen: linear-gradient(
       180deg,
       transparent 0,
@@ -149,6 +147,7 @@
     --material-chrome-sheen: none;
     --material-opaque-sheen: none;
 
+    --dialog-surface-fill: color-mix(in srgb, var(--surface-base) 82%, transparent);
     --material-opaque-fill: var(--surface-base);
     --material-thin-fallback: var(--surface-base);
     --material-regular-fallback: var(--surface-base);
@@ -164,7 +163,7 @@
     --ambient-overlay: none;
     --wallpaper-image: linear-gradient(transparent, transparent);
 
-    --control-bg: var(--material-chrome-fill);
+    --control-bg: var(--material-thin-fill);
   }
 
   @media (min-resolution: 2dppx) {
@@ -269,15 +268,15 @@
     --light-sun-tint: oklch(0.99 0.006 140);
     --light-sun-gain: 2.6;
 
-    --material-rim-top: oklch(1 0 0 / calc(0.52 * var(--material-edge)));
-    --material-rim-bright: oklch(1 0 0 / calc(0.7 * var(--material-edge)));
-    --material-rim-specular: oklch(1 0 0 / calc(0.84 * var(--material-edge)));
-    --material-rim-shoulder: oklch(1 0 0 / calc(0.38 * var(--material-edge)));
+    --material-rim-top: oklch(1 0 0 / calc(0.72 * var(--material-edge)));
+    --material-rim-bright: oklch(1 0 0 / calc(0.92 * var(--material-edge)));
+    --material-rim-specular: oklch(1 0 0 / calc(0.94 * var(--material-edge)));
+    --material-rim-shoulder: oklch(1 0 0 / calc(0.5 * var(--material-edge)));
     --material-rim-ambient: oklch(0.99 0.004 140);
     --material-rim-wall: oklch(0.02 0.01 145 / calc(0.48 * var(--material-edge)));
     --material-rim-body: oklch(0.02 0.01 145 / calc(0.24 * var(--material-edge)));
-    --material-rim-occlusion: oklch(0.02 0.01 145 / calc(0.44 * var(--material-edge)));
-    --material-rim-bounce: oklch(1 0 0 / calc(0.18 * var(--material-edge)));
+    --material-rim-occlusion: oklch(0.02 0.01 145 / calc(0.34 * var(--material-edge)));
+    --material-rim-bounce: oklch(1 0 0 / calc(0.42 * var(--material-edge)));
     --material-rim-exit: oklch(1 0 0 / calc(0.54 * var(--material-edge)));
     --material-rim-fill: oklch(0.92 0.01 140 / calc(0.26 * var(--material-edge)));
     --material-rim-well: oklch(0 0 0 / calc(0.34 * var(--material-edge)));

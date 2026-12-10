@@ -23,7 +23,7 @@ const RECIPE: Record<SurfaceRole, Omit<SurfaceRecipe, "role">> = {
   page: { material: "opaque", elevation: 0, blur: false },
   pane: { material: "thin", elevation: 0, blur: true },
   card: { material: "regular", elevation: 1, blur: true },
-  control: { material: "chrome", elevation: 1, blur: false },
+  control: { material: "thin", elevation: 1, blur: true },
   well: { material: "opaque", elevation: 0, blur: false },
   overlay: { material: "thick", elevation: 2, blur: true },
 };

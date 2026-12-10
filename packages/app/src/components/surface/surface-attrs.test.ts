@@ -13,7 +13,7 @@ const ROLE_TABLE = [
   ["page", "opaque", 0, false],
   ["pane", "thin", 0, true],
   ["card", "regular", 1, true],
-  ["control", "chrome", 1, false],
+  ["control", "thin", 1, true],
   ["well", "opaque", 0, false],
   ["overlay", "thick", 2, true],
 ] as const satisfies readonly (readonly [SurfaceRole, Material, Elevation, boolean])[];
@@ -25,11 +25,11 @@ describe("role resolution", () => {
     }
   });
 
-  test("keeps control on chrome without blur", () => {
+  test("keeps control on glass with a backdrop", () => {
     const control = resolveSurfaceRole("control");
 
-    expect(control.material).toBe("chrome");
-    expect(control.blur).toBe(false);
+    expect(control.material).toBe("thin");
+    expect(control.blur).toBe(true);
   });
 
   test("emits the deepest attrs for overlay", () => {

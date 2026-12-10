@@ -11,6 +11,8 @@ const read = (name: string): string => readFileSync(new URL(`../${name}`, import
 
 const primitiveSource = read("tokens.primitive.css");
 const semanticSource = read("tokens.semantic.css");
+const utilitiesSource = read("utilities.css");
+const materialSource = read("material.css");
 
 function declarations(block: string): Map<string, string> {
   const map = new Map<string, string>();
@@ -110,18 +112,42 @@ function offenders(pattern: RegExp): string[] {
   return sources.filter((file) => pattern.test(file.text)).map((file) => file.path);
 }
 
+function classNames(source: string): string[] {
+  const found: string[] = [];
+  for (const match of source.matchAll(
+    /className=(?:"([^"]*)"|\{`([^`]*)`\}|\{cn\(([\s\S]*?)\)\})/g,
+  )) {
+    const value = match[1] ?? match[2] ?? match[3];
+    if (value !== undefined) found.push(value);
+  }
+  return found;
+}
+
+const PAINT_CLASS = /(?:^|\s)(?:border-|ring-|bg-|outline\b|shadow-\[)/;
+
+const MODAL_CHILDREN = [
+  "features/trade/components/margin-mode-options.tsx",
+  "features/trade/components/adjust-leverage-panel.tsx",
+  "features/trade/components/adjust-leverage-modal.tsx",
+  "components/wallet-connect-options.tsx",
+].map((path) => ({ path, text: readFileSync(join(SRC, path), "utf8") }));
+
+const MARGIN_MODE_PATH = join(SRC, "features/trade/components/margin-mode-options.tsx");
+const marginMode = readFileSync(MARGIN_MODE_PATH, "utf8");
+const stateClasses = readFileSync(join(SRC, "lib/state-classes.ts"), "utf8");
+const recipeConsumers = sources.filter((file) => file.text.includes("@/lib/state-classes"));
+
 describe("state layers", () => {
-  test("keeps focus neutral and distinct from the moss selection", () => {
+  test("owns one moss glow ink for focus", () => {
+    const declared = [...semanticSource.matchAll(/--focus-color\s*:\s*([^;]+);/g)];
+    expect(declared).toHaveLength(1);
+    expect(declared[0]?.[1]?.trim()).toBe("var(--moss)");
     for (const mode of ["light", "dark"] as const) {
-      const focus = color("--focus-color", mode);
-      const moss = color("--moss", mode);
-      expect(focus.c).toBeLessThanOrEqual(0.02);
-      expect(focus.c).toBeLessThan(moss.c);
-      expect(focus).not.toEqual(moss);
+      expect(color("--focus-color", mode)).toEqual(color("--moss", mode));
     }
   });
 
-  test("paints focus from opaque ink, never a translucent ring", () => {
+  test("paints the glow from opaque ink", () => {
     for (const mode of ["light", "dark"] as const) {
       expect(color("--focus-color", mode).alpha).toBe(1);
     }
@@ -165,6 +191,81 @@ describe("state layers", () => {
       offenders(
         /(?:data-state|data-active|aria-selected|aria-checked)[^"'`\s]*:bg-(?:gain|loss)\b/,
       ),
+    ).toEqual([]);
+    for (const file of recipeConsumers) {
+      expect(file.text).not.toMatch(
+        /bg-\(--(?:selected-fill|state-selected-fill|option-card-active-bg|control-active-bg)\)/,
+      );
+    }
+  });
+
+  test("owns the selected recipe as material light, never a drawn edge", () => {
+    expect(stateClasses).toMatch(
+      /SELECTED_CARD_CLASS\s*=\s*"text-foreground shadow-\(--selected-shadow\)"/,
+    );
+    const surfaceRecipe = /SELECTED_SURFACE_CLASS\s*=\s*"([^"]*)"/.exec(stateClasses)?.[1] ?? "";
+    expect(surfaceRecipe).toBe("text-foreground");
+    expect(surfaceRecipe).not.toMatch(PAINT_CLASS);
+
+    expect(materialSource).toMatch(/--l-sel-gain:\s*calc\(1 \+ 0\.75 \* var\(--sel, 0\)\)/);
+    expect(materialSource).toMatch(/--l-rim:[\s\S]*?var\(--l-sel-gain\)/);
+    expect(materialSource).toMatch(/--l-tint-strength:[\s\S]*?var\(--sel, 0\) \* 16%/);
+  });
+
+  test("lets the material stack own the option card boundary", () => {
+    expect(utilitiesSource).not.toContain(".option-card");
+    expect(materialSource).not.toContain(".option-card");
+
+    const surfacePaint = /\[data-material\]\s*\{[^}]*}/.exec(materialSource)?.[0] ?? "";
+    expect(surfacePaint).toContain("var(--surface-edge)");
+    expect(surfacePaint).toContain("var(--material-inset-edge)");
+    expect(surfacePaint).toContain("var(--material-inner-glow)");
+
+    const controlRule = /\[data-role="control"\]\s*\{[^}]*}/.exec(materialSource)?.[0] ?? "";
+    expect(controlRule).not.toMatch(/(?:^|[\s{;])border(?:-|:)/);
+    expect(controlRule).toContain("--material-inset-edge");
+    expect(controlRule).toContain("--material-inner-glow");
+  });
+
+  test("marks the selected margin card through the role channel and a non-colour cue", () => {
+    expect(recipeConsumers.map((file) => file.path)).toContain(MARGIN_MODE_PATH);
+    expect(marginMode).toMatch(/surfaceAttrs\(\{\s*role:\s*"control"\s*\}\)/);
+    expect(marginMode).toContain("SELECTED_SURFACE_CLASS");
+    expect(marginMode).toContain("aria-pressed");
+    expect(marginMode).not.toContain("option-card");
+    expect(marginMode).toMatch(/<Check className/);
+    expect(marginMode).toContain("aria-describedby");
+    expect(marginMode).toContain("sr-only");
+    expect(marginMode).toMatch(/value === "isolated"[\s\S]*?Recommended/);
+    expect(marginMode).toContain("gap-1");
+    expect(marginMode).toContain("px-3 py-2");
+  });
+
+  test("keeps every modal child on the role surface, free of drawn paint", () => {
+    for (const file of MODAL_CHILDREN) {
+      for (const names of classNames(file.text)) {
+        expect({ path: file.path, paint: PAINT_CLASS.exec(names)?.[0] }).toEqual({
+          path: file.path,
+          paint: undefined,
+        });
+      }
+      for (const constant of file.text.matchAll(
+        /(?:ROW_CLASS|CARD_CLASS|CONNECT_ICON_TILE_CLASS)\s*=\s*"([^"]*)"/g,
+      )) {
+        expect(constant[1]).not.toMatch(PAINT_CLASS);
+      }
+    }
+
+    expect(MODAL_CHILDREN[1]?.text.match(/surfaceRole="control"/g)).toHaveLength(1);
+    expect(MODAL_CHILDREN[1]?.text).not.toContain('surfaceRole="well"');
+    expect(MODAL_CHILDREN[2]?.text).toMatch(/variant="cta"/);
+    expect(MODAL_CHILDREN[3]?.text).toContain("data-active");
+  });
+
+  test("lets no component re-declare the focus paint", () => {
+    const paint = /focus-visible:[^"'`\s]*shadow-\[/;
+    expect(
+      sources.filter((file) => paint.test(file.text) && !file.text.includes("focus-delegated")),
     ).toEqual([]);
   });
 });
