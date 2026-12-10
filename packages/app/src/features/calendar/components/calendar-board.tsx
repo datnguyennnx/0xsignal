@@ -2,6 +2,7 @@ import { useMemo, useState, useTransition } from "react";
 import type { JSX, ReactNode } from "react";
 
 import { useCalendarDayPanel } from "@/components/app-side-panel";
+import { PageHeader } from "@/components/page-header";
 import { Region } from "@/components/region";
 import { Surface } from "@/components/surface/surface";
 import { Button } from "@/components/ui/button";
@@ -58,24 +59,25 @@ export function CalendarMonthGridSkeleton({ days }: { days: readonly Date[] }): 
   return (
     <Surface
       as="output"
-      tier="content"
+      surfaceRole="pane"
       aria-live="polite"
       aria-busy="true"
       aria-label="Loading calendar events"
       className={MONTH_GRID_SURFACE_CLASS}
     >
-      <div className="grid grid-cols-7 gap-1" aria-hidden="true">
+      <div className="grid grid-cols-7 gap-1 md:gap-3" aria-hidden="true">
         {Array.from({ length: CALENDAR_SKELETON_COLUMNS }, (_, index) => (
           <Skeleton key={index} data-calendar-skeleton-head className="mx-1 h-4 rounded-control" />
         ))}
       </div>
-      <div className="grid min-h-0 flex-1 auto-rows-fr grid-cols-7 gap-1" aria-hidden="true">
+      <div
+        className="grid min-h-0 flex-1 auto-rows-fr grid-cols-7 gap-1 md:gap-3"
+        aria-hidden="true"
+      >
         {days.map((date) => (
-          <Skeleton
-            key={dayKey(date)}
-            data-calendar-skeleton-cell
-            className="h-full min-h-0 rounded-control"
-          />
+          <div key={dayKey(date)} data-calendar-skeleton-cell className="min-h-0 p-1 md:p-3">
+            <Skeleton className="h-full min-h-0 rounded-control" />
+          </div>
         ))}
       </div>
     </Surface>
@@ -124,22 +126,29 @@ export function CalendarBoard(): JSX.Element {
   };
 
   return (
-    <div className="flex w-full flex-1 min-h-0 flex-col gap-panel">
-      <CalendarHeader
-        title={monthTitle}
-        rangeLabel={formatRangeLabel(anchor)}
-        category={category}
-        onCategoryChange={changeCategory}
-        onPrev={() => {
-          changeMonth((current) => shiftAnchor(current, -1));
-        }}
-        onNext={() => {
-          changeMonth((current) => shiftAnchor(current, 1));
-        }}
-        onToday={handleToday}
-        onRefresh={handleRefresh}
-        isRefreshing={isFetching || isPending}
-      />
+    <div className="flex h-full min-h-0 w-full flex-col gap-panel">
+      <div className="flex flex-wrap items-center gap-inline">
+        <PageHeader
+          title="Calendar"
+          subtitle={monthTitle}
+          metric={formatRangeLabel(anchor)}
+          className="min-w-0 flex-1"
+        />
+
+        <CalendarHeader
+          category={category}
+          onCategoryChange={changeCategory}
+          onPrev={() => {
+            changeMonth((current) => shiftAnchor(current, -1));
+          }}
+          onNext={() => {
+            changeMonth((current) => shiftAnchor(current, 1));
+          }}
+          onToday={handleToday}
+          onRefresh={handleRefresh}
+          isRefreshing={isFetching || isPending}
+        />
+      </div>
 
       <Region
         state={state}

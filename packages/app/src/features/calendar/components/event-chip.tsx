@@ -24,15 +24,24 @@ const CATEGORY_ICON_CLASS: Record<CalendarCategory, string> = {
   crypto: "text-(--data-series-3)",
 };
 
+const CATEGORY_TINT_CLASS: Record<CalendarCategory, string> = {
+  macro: "bg-(--data-series-1)/10",
+  fx: "bg-(--data-series-2)/10",
+  crypto: "bg-(--data-series-3)/10",
+};
+
 const CHIP_CLASS =
-  "flex h-8 w-full min-w-0 shrink-0 items-center gap-2 overflow-hidden rounded-control bg-secondary px-2 type-data text-secondary-foreground";
+  "flex h-(--calendar-date-size) w-full min-w-0 shrink-0 items-center gap-2 overflow-hidden [--r-inner:var(--radius-chip)] rounded-(--r-inner) px-2 type-data text-secondary-foreground";
 
 export function EventChip({ event, className }: EventChipProps): JSX.Element {
   const time = event.allDay ? null : formatEventTime(event.scheduledAt);
   const CategoryIcon = CATEGORY_ICON[event.category];
 
   return (
-    <span title={event.title} className={cn(CHIP_CLASS, className)}>
+    <span
+      title={event.title}
+      className={cn(CHIP_CLASS, CATEGORY_TINT_CLASS[event.category], className)}
+    >
       <CategoryIcon
         aria-hidden="true"
         strokeWidth={1.5}

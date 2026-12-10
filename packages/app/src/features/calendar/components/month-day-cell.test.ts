@@ -4,7 +4,7 @@ import { createElement } from "react";
 
 import type { EconomicEvent } from "@0xsignal/shared";
 
-import { cleanup, hasDom, renderDom } from "../../../../test/render";
+import { cleanup, renderDom } from "../../../../test/render";
 
 import { MonthDayCell } from "./month-day-cell";
 
@@ -46,7 +46,16 @@ function renderCell(events: EconomicEvent[], onSelect = noop) {
 
 afterEach(cleanup);
 
-describe.skipIf(!hasDom)("a month day cell", () => {
+describe("a month day cell", () => {
+  if (typeof document === "undefined") {
+    test("fails loudly because the DOM is missing", () => {
+      throw new Error(
+        "month-day-cell tests need a DOM; test/setup did not install happy-dom. Fail instead of skipping.",
+      );
+    });
+    return;
+  }
+
   test("keeps three chip slots and labels the rest as overflow", () => {
     let selected = 0;
     const view = renderCell(["a", "b", "c", "d", "e"].map(event), () => {

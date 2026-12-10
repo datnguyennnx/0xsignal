@@ -8,25 +8,29 @@ import { formatDateLabel } from "../lib/date-utils";
 import { EventChip } from "./event-chip";
 import { areMonthDayCellPropsEqual, type MonthDayCellProps } from "./month-day-cell-logic";
 
-/** Fixed slots: the cell's grid rows define capacity, so no height measurement is needed. */
 const VISIBLE_CHIP_SLOTS = 3;
 
 const CELL_CLASS =
-  "relative flex h-full min-h-0 min-w-0 flex-col gap-1 rounded-panel border bg-(--surface-raised) p-3 text-left motion-control hover:bg-(--control-hover-bg) data-[state=selected]:border-(--control-active-rim) data-[state=out-of-month]:text-muted-foreground";
+  "relative flex h-full min-h-0 min-w-0 flex-col gap-0.5 [--r-inner:var(--radius-control)] rounded-(--r-inner) p-1 text-left motion-control hover:bg-(--control-hover-bg) data-[state=selected]:bg-(--selected-fill) data-[state=selected]:hover:bg-(--selected-fill) data-[state=out-of-month]:text-muted-foreground md:gap-1 md:p-3";
 
-const HEADER_CLASS = "pointer-events-none relative z-10 flex min-w-0 items-center gap-2";
+const HEADER_CLASS = "pointer-events-none relative z-10 flex min-w-0 items-center gap-1 md:gap-2";
 
-const WEEKDAY_CLASS = "type-label font-medium tracking-wider text-muted-foreground uppercase";
+const WEEKDAY_CLASS =
+  "hidden type-label font-medium tracking-(--tracking-label) text-muted-foreground uppercase md:inline";
 
 const DATE_CLASS = "type-data font-semibold tabular-nums";
 
-const COUNT_CLASS = "ml-auto type-label tabular-nums text-muted-foreground";
+const COUNT_CLASS = "ml-auto hidden type-label tabular-nums text-muted-foreground md:inline";
 
-const EVENT_LIST_CLASS =
-  "pointer-events-none relative z-10 flex min-h-0 min-w-0 flex-1 flex-col gap-1 overflow-hidden";
+const CHIP_HOST_CLASS = "[--r-inner:var(--radius-chip)]";
 
-const OVERFLOW_CLASS =
-  "pointer-events-auto relative z-10 h-8 w-full shrink-0 rounded-control px-2 text-left type-label font-medium text-muted-foreground motion-control hover:bg-(--control-hover-bg) hover:text-foreground focus-ring-inset";
+const EVENT_LIST_CLASS = `pointer-events-none relative z-10 hidden min-h-0 min-w-0 flex-1 flex-col gap-1 overflow-hidden md:flex ${CHIP_HOST_CLASS}`;
+
+const DOT_ROW_CLASS = "pointer-events-none relative z-10 flex flex-wrap gap-1 md:hidden";
+
+const DOT_CLASS = "size-1 rounded-full bg-current opacity-60";
+
+const OVERFLOW_CLASS = `pointer-events-auto relative z-10 hidden h-(--calendar-date-size) w-full shrink-0 rounded-(--r-inner) px-2 text-left type-label font-medium text-muted-foreground motion-control hover:bg-(--control-hover-bg) hover:text-foreground focus-inset md:block ${CHIP_HOST_CLASS}`;
 
 type DayState = "selected" | "today" | "default" | "out-of-month";
 
@@ -91,17 +95,22 @@ export const MonthDayCell = memo(function MonthDayCell({
         onClick={() => {
           onSelect(date);
         }}
-        className="absolute inset-0 z-0 cursor-pointer rounded-panel focus-ring-inset"
+        className="absolute inset-0 z-0 cursor-pointer rounded-(--r-inner) focus-inset"
       />
 
       <div className={HEADER_CLASS}>
-        {isToday && (
-          <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-primary" />
-        )}
         <span className={WEEKDAY_CLASS}>{format(date, "EEE")}</span>
-        <span className={DATE_CLASS}>{date.getDate()}</span>
+        <span className={isToday ? `${DATE_CLASS} text-info` : DATE_CLASS}>{date.getDate()}</span>
         <span className={COUNT_CLASS}>{eventLabel}</span>
       </div>
+
+      {events.length > 0 && (
+        <div className={DOT_ROW_CLASS} aria-hidden="true">
+          {events.slice(0, VISIBLE_CHIP_SLOTS).map((event) => (
+            <span key={event.id} className={DOT_CLASS} />
+          ))}
+        </div>
+      )}
 
       <DayEventList events={events} date={date} onSelect={onSelect} />
     </div>

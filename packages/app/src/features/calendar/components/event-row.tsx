@@ -1,25 +1,21 @@
 import type { EconomicEvent } from "@0xsignal/shared";
 import type { JSX } from "react";
 
-import { Bell, ExternalLink } from "lucide-react";
+import { ExternalLink } from "lucide-react";
 
 import { cn } from "cn";
-import { Button } from "@/components/ui/button";
+import { surfaceAttrs } from "@/components/surface/surface-attrs";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 import { formatEventTime } from "../lib/date-utils";
 
 interface EventRowProps {
   event: EconomicEvent;
-  now: number;
   className?: string;
-  onAlert?: (event: EconomicEvent) => void;
 }
 
-export function EventRow({ event, now, className, onAlert }: EventRowProps): JSX.Element {
+export function EventRow({ event, className }: EventRowProps): JSX.Element {
   const hasSource = event.sourceUrl !== null && event.sourceUrl !== "";
-  const alertDisabled =
-    event.impact === "low" || event.currency === null || Date.parse(event.scheduledAt) <= now;
 
   const content = (
     <div className="flex min-w-0 items-baseline gap-2">
@@ -39,17 +35,17 @@ export function EventRow({ event, now, className, onAlert }: EventRowProps): JSX
   );
 
   const cardClass = cn(
-    "group rounded-control bg-(--control-bg) p-2 motion-control",
-    onAlert !== undefined && "min-w-0 flex-1",
-    hasSource && "cursor-pointer hover:bg-(--control-hover-bg)",
+    "group [--r-inner:var(--radius-control)] rounded-(--r-inner) p-2 motion-control focus-ring",
+    hasSource && "cursor-pointer",
     className,
   );
 
-  const card = hasSource ? (
+  return hasSource ? (
     <Tooltip>
       <TooltipTrigger
         render={
           <a
+            {...surfaceAttrs({ role: "control" })}
             href={event.sourceUrl ?? undefined}
             target="_blank"
             rel="noopener noreferrer"
@@ -62,25 +58,8 @@ export function EventRow({ event, now, className, onAlert }: EventRowProps): JSX
       <TooltipContent>{event.attribution}</TooltipContent>
     </Tooltip>
   ) : (
-    <div className={cardClass}>{content}</div>
-  );
-
-  if (onAlert === undefined) return card;
-
-  return (
-    <div className="flex items-center gap-1">
-      {card}
-      <Button
-        variant="ghost"
-        size="icon"
-        aria-label={`Alert me before ${event.title}`}
-        disabled={alertDisabled}
-        onClick={() => {
-          onAlert(event);
-        }}
-      >
-        <Bell aria-hidden="true" />
-      </Button>
+    <div {...surfaceAttrs({ role: "control" })} className={cardClass}>
+      {content}
     </div>
   );
 }

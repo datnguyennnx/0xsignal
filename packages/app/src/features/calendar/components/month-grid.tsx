@@ -27,7 +27,7 @@ const NO_EVENTS: EconomicEvent[] = [];
 
 /** The month surface shape, shared with the loading skeleton so the ladder cannot drift. */
 export const MONTH_GRID_SURFACE_CLASS =
-  "flex w-full min-h-0 flex-1 flex-col gap-inline overflow-hidden p-2 md:p-panel";
+  "flex w-full min-h-0 flex-1 flex-col gap-inline overflow-hidden p-(--space-2) md:p-(--panel-pad) [--r-outer:var(--radius-panel)] [--inset:var(--space-2)] [--r-inner:max(calc(var(--r-outer)_-_var(--inset)),var(--r-rect))] md:[--inset:var(--panel-pad)]";
 
 interface MonthGridCell {
   date: Date;
@@ -68,19 +68,19 @@ export function MonthGrid({
   );
 
   return (
-    <Surface tier="content" className={MONTH_GRID_SURFACE_CLASS}>
-      <div className="grid grid-cols-7 gap-3">
+    <Surface surfaceRole="pane" className={MONTH_GRID_SURFACE_CLASS}>
+      <div className="grid grid-cols-7 gap-1 md:gap-3">
         {HEADER_LABELS.map((label) => (
           <div
             key={label}
-            className="px-1 py-1 text-left type-label font-medium tracking-wider text-muted-foreground uppercase"
+            className="px-1 py-1 text-left type-label font-medium tracking-(--tracking-label) text-muted-foreground uppercase"
           >
             {label}
           </div>
         ))}
       </div>
 
-      <div className="grid min-h-0 flex-1 auto-rows-fr grid-cols-7 gap-3">
+      <div className="grid min-h-0 flex-1 auto-rows-fr grid-cols-7 gap-1 md:gap-3">
         {cells.map(({ key, date, events, isCurrentMonth, isToday, isSelected }) => (
           <MonthDayCell
             key={key}

@@ -1,13 +1,15 @@
-import { Fragment, useState, type JSX } from "react";
+import { Fragment, type JSX } from "react";
 import type { EconomicEvent } from "@0xsignal/shared";
 
 import { isSameDay } from "date-fns";
+import { XIcon } from "lucide-react";
 
 import { Region } from "@/components/region";
+import { usePanelHeader, useSidePanel } from "@/components/side-panel";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { AlertSheet, type AlertSheetEvent } from "@/features/alerts/components/alert-sheet";
 import type { AsyncState } from "@/lib/async-state";
 
 import { useNow } from "../hooks/use-now";
@@ -52,34 +54,46 @@ function NowBar({ now }: { now: Date }): JSX.Element {
   );
 }
 
+interface DayHeaderProps {
+  heading: string;
+  countLabel: string | undefined;
+  onClose: () => void;
+}
+
+function DayHeader({ heading, countLabel, onClose }: DayHeaderProps): JSX.Element {
+  return (
+    <div className="flex items-center justify-between gap-inline">
+      <h2 className="flex min-w-0 flex-1 items-center gap-inline type-title font-semibold tracking-(--tracking-title) text-foreground">
+        <span className="truncate">{heading}</span>
+        {countLabel !== undefined && (
+          <Badge
+            variant="secondary"
+            className="bg-muted font-normal text-muted-foreground tabular-nums"
+          >
+            {countLabel}
+          </Badge>
+        )}
+      </h2>
+      <Button variant="dismiss" size="icon" aria-label="Close panel" onClick={onClose}>
+        <XIcon />
+      </Button>
+    </div>
+  );
+}
+
 export function DayDetailPanel({ date, state, onRetry }: DayDetailPanelProps): JSX.Element {
   const heading = formatDayHeading(date);
   const now = useNow();
-  const [alertEvent, setAlertEvent] = useState<AlertSheetEvent | null>(null);
   const showNowBar = isSameDay(date, now);
   const empty = emptyCopyFor(state.status === "empty" ? state.reason : "no-results");
-
-  const openAlertFor = (event: EconomicEvent) => {
-    if (event.currency === null) return;
-    setAlertEvent({
-      currency: event.currency,
-      scheduledAt: new Date(event.scheduledAt).getTime(),
-      impact: event.impact,
-      title: event.title,
-      country: event.country,
-    });
-  };
+  const count = state.status === "ready" ? state.data.length : null;
+  const countLabel = count === null ? undefined : `${count} ${count === 1 ? "event" : "events"}`;
+  const hasShellHeader = usePanelHeader(heading, countLabel);
+  const { close } = useSidePanel();
 
   return (
     <div className="flex h-full flex-col gap-stack">
-      <h3 className="flex items-baseline justify-between gap-inline type-title font-semibold tracking-tight text-foreground">
-        <span>{heading}</span>
-        {state.status === "ready" && (
-          <span className="type-data font-normal text-muted-foreground">
-            {state.data.length} {state.data.length === 1 ? "event" : "events"}
-          </span>
-        )}
-      </h3>
+      {!hasShellHeader && <DayHeader heading={heading} countLabel={countLabel} onClose={close} />}
 
       <Region
         state={state}
@@ -112,7 +126,7 @@ export function DayDetailPanel({ date, state, onRetry }: DayDetailPanelProps): J
                   {sorted.map((event, index) => (
                     <Fragment key={event.id}>
                       {index === nowBarIndex && <NowBar now={now} />}
-                      <EventRow event={event} now={now.getTime()} onAlert={openAlertFor} />
+                      <EventRow event={event} />
                     </Fragment>
                   ))}
                 </div>
@@ -122,16 +136,6 @@ export function DayDetailPanel({ date, state, onRetry }: DayDetailPanelProps): J
           );
         }}
       </Region>
-
-      {alertEvent !== null && (
-        <AlertSheet
-          open
-          onOpenChange={(next) => {
-            if (!next) setAlertEvent(null);
-          }}
-          initialEvent={alertEvent}
-        />
-      )}
     </div>
   );
 }
