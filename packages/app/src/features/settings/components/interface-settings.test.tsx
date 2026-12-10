@@ -1,190 +1,400 @@
 /// <reference types="bun-types" />
-import { afterEach, describe, expect, test } from "bun:test";
+import { act } from "@testing-library/react";
+import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
 
-import { cleanup, renderDom } from "../../../../test/render";
+import { cleanup, fireEvent, renderDom } from "../../../../test/render";
+import { useAppStore } from "@/stores/use-app-store";
+import { flushAppearanceStorage, useAppearanceStore } from "@/stores/use-appearance-store";
+import { useLayoutStore } from "@/stores/use-layout-store";
+import { DEFAULT_APPEARANCE, DEFAULT_MATERIAL } from "@/lib/appearance";
 
 import { InterfaceSettings } from "./interface-settings";
 
-// The glass control reads "Preset" after the sliders merge (interface-settings.tsx
-// SegmentedRow label) — not the SettingGroup title "Glass". Don't relabel it back.
-const ROW_LABELS = [
-  "Preset",
-  "Ambient glow",
-  "Density",
-  "Text size",
-  "Corners",
-  "Market colors",
-] as const;
+const readStore = () => useAppearanceStore.getState();
 
-const SLIDER_LABELS = [
-  "Transparency",
-  "Blur",
-  "Edge definition",
-  "Saturation",
-  "Brightness",
-  "Ambient intensity",
-  "Noise",
-] as const;
+const initialLayoutState = useLayoutStore.getState();
 
-const SLIDER_NAMES: ReadonlySet<string> = new Set(SLIDER_LABELS);
+const frame = (): Promise<void> =>
+  new Promise((resolve) => {
+    requestAnimationFrame(() => {
+      resolve();
+    });
+  });
 
-const SHARED_GRID = "md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]";
-const AUTO_GRID = "md:grid-cols-[minmax(0,1fr)_auto]";
-
-const classTokens = (element: Element): string[] =>
-  (element.getAttribute("class") ?? "").split(/\s+/).filter(Boolean);
-
-const hasToken = (element: Element, token: string): boolean => classTokens(element).includes(token);
-
-function valueChipIn(cell: Element): Element {
-  const chip = Array.from(cell.querySelectorAll("*")).find(
-    (element) =>
-      hasToken(element, "tabular-nums") &&
-      hasToken(element, "rounded-chip") &&
-      hasToken(element, "shrink-0"),
-  );
-  if (chip === undefined) throw new Error("slider cell has no value chip");
-  return chip;
+function syncStore() {
+  flushAppearanceStorage();
+  localStorage.clear();
+  readStore().reset();
+  flushAppearanceStorage();
+  localStorage.clear();
+  useAppStore.setState({ theme: "dark", systemTheme: "dark" });
 }
 
-function labelCellIn(row: Element, controlCell: Element): Element {
-  const cell = Array.from(row.children).find(
-    (child) =>
-      child !== controlCell &&
-      hasToken(child, "flex-col") &&
-      hasToken(child, "min-w-0") &&
-      !hasToken(child, "items-center"),
-  );
-  if (cell === undefined) throw new Error("slider row has no label cell");
-  return cell;
-}
-
-function mountInterface() {
-  const view = renderDom(<InterfaceSettings />);
-
-  const rowFor = (label: string) => {
-    const control = view.getByRole("radiogroup", { name: label });
-    const row = control.closest('[class*="md:grid-cols-"]');
-    if (row === null) throw new Error(`row for "${label}" has no grid template`);
-    if (control.parentElement === null) throw new Error(`control for "${label}" has no cell`);
-    return { control, cell: control.parentElement, row };
-  };
-
-  // The slider's accessible name lives on the Base UI group; the range input
-  // nested in the thumb is visually hidden and exposes no slider role.
-  const sliderFor = (label: string) => {
-    const control = view.getByRole("group", { name: label });
-    const slider = control.querySelector('input[type="range"]');
-    if (!(slider instanceof HTMLInputElement)) {
-      throw new Error(`slider for "${label}" has no range input`);
-    }
-    const cell = control.parentElement;
-    if (cell === null) throw new Error(`slider for "${label}" has no cell`);
-    const row = control.closest('[class*="md:grid-cols-"]');
-    if (row === null) throw new Error(`row for "${label}" has no grid template`);
-    return { control, slider, cell, row };
-  };
-
-  return { ...view, rowFor, sliderFor };
-}
-
-describe("interface settings rows", () => {
-  afterEach(() => {
-    cleanup();
-  });
-
-  test("renders the six interface rows as labelled segmented controls", () => {
-    const view = mountInterface();
-
-    expect(view.getAllByRole("radiogroup")).toHaveLength(ROW_LABELS.length);
-    for (const label of ROW_LABELS) {
-      expect(view.getByRole("radiogroup", { name: label })).toBeDefined();
-    }
-  });
-
-  test("every row splits label and control with the shared 2fr/3fr grid template", () => {
-    const view = mountInterface();
-
-    for (const label of ROW_LABELS) {
-      const { row } = view.rowFor(label);
-      expect(hasToken(row, SHARED_GRID)).toBe(true);
-      expect(hasToken(row, AUTO_GRID)).toBe(false);
-    }
-  });
-
-  test("every segmented control fills its column instead of tracking content width", () => {
-    const view = mountInterface();
-
-    for (const label of ROW_LABELS) {
-      const { control, cell } = view.rowFor(label);
-      expect(hasToken(control, "w-full")).toBe(true);
-      expect(hasToken(control, "w-fit")).toBe(false);
-      expect(hasToken(cell, "md:justify-end")).toBe(false);
-    }
-  });
-
-  test("the control cell keeps its full-width, shrinkable box", () => {
-    const view = mountInterface();
-
-    for (const label of ROW_LABELS) {
-      const { cell } = view.rowFor(label);
-      expect(hasToken(cell, "w-full")).toBe(true);
-      expect(hasToken(cell, "min-w-0")).toBe(true);
-      expect(hasToken(cell, "md:w-auto")).toBe(false);
-    }
-  });
+beforeEach(() => {
+  syncStore();
 });
 
-describe("interface slider rows", () => {
-  afterEach(() => {
-    cleanup();
+afterEach(() => {
+  cleanup();
+  syncStore();
+});
+
+afterAll(() => {
+  useLayoutStore.setState(initialLayoutState);
+});
+
+function mount() {
+  return renderDom(<InterfaceSettings />);
+}
+
+function classesOf(node: HTMLElement): string[] {
+  return node.className.split(/\s+/).filter(Boolean);
+}
+
+function groupIds(container: ParentNode): (string | undefined)[] {
+  return Array.from(
+    container.querySelectorAll<HTMLElement>("[data-settings-group]"),
+    (node) => node.dataset.settingsGroup,
+  );
+}
+
+function sliderInput(view: ReturnType<typeof mount>, label: string): HTMLInputElement {
+  const group = view.getByRole("group", { name: label });
+  const input = group.querySelector('input[type="range"]');
+  if (!(input instanceof HTMLInputElement)) throw new Error(`no range input for ${label}`);
+  return input;
+}
+
+function setSlider(view: ReturnType<typeof mount>, label: string, value: number): void {
+  const input = sliderInput(view, label);
+  const control = input.closest<HTMLElement>("[data-base-ui-slider-control]");
+  if (control === null) throw new Error(`no slider control for ${label}`);
+  control.getBoundingClientRect = () =>
+    ({
+      x: 0,
+      y: 0,
+      left: 0,
+      top: 0,
+      right: 100,
+      bottom: 10,
+      width: 100,
+      height: 10,
+      toJSON: () => ({}),
+    }) as DOMRect;
+  const min = Number(input.min);
+  const max = Number(input.max);
+  fireEvent.focus(input);
+  fireEvent.pointerDown(control, {
+    button: 0,
+    pointerId: 1,
+    pointerType: "mouse",
+    clientX: ((value - min) / (max - min)) * 100,
+    clientY: 5,
+  });
+}
+
+describe("interface settings", () => {
+  test("renders theme cards and the light groups without a preview", () => {
+    const view = mount();
+
+    expect(view.container.querySelectorAll("[data-theme-card]")).toHaveLength(3);
+    for (const name of ["Light", "Dark", "System"]) {
+      expect(view.getByRole("radio", { name, hidden: true })).toBeDefined();
+    }
+    for (const title of ["Theme", "Layout", "Material", "Lighting", "Data"]) {
+      expect(view.getByRole("heading", { name: title })).toBeDefined();
+    }
+    expect(view.container.querySelectorAll("[aria-controls$='-body']")).toHaveLength(0);
+    const presets = Array.from(
+      view.container.querySelectorAll<HTMLInputElement>(
+        '[role="radiogroup"][aria-label="Preset"] input[type="radio"]',
+      ),
+      (input) => input.value,
+    );
+    expect(presets).toEqual(["clear", "frosted", "liquid", "satin", "smoked"]);
+    expect(view.queryByRole("button", { name: /^Glass/ })).toBeNull();
+    expect(view.queryByRole("button", { name: /^Milky/ })).toBeNull();
+    expect(view.queryByRole("button", { name: /^Soft/ })).toBeNull();
+    const headings = Array.from(
+      view.container.querySelectorAll("h1, h2, h3, h4, h5, h6"),
+      (heading) => heading.textContent,
+    );
+    expect(headings).not.toContain("Live preview");
+    expect(view.container.querySelectorAll("[data-preview-mode]")).toHaveLength(0);
   });
 
-  test("renders the seven advanced knobs as labelled sliders", () => {
-    const view = mountInterface();
+  test("every group renders expanded and frameless inside the pane", () => {
+    const view = mount();
+    const groups = Array.from(
+      view.container.querySelectorAll<HTMLElement>('[data-slot="settings-group"]'),
+    );
+    const pane = view.container.querySelector<HTMLElement>('[data-slot="settings-section"]');
 
-    const groups = view.getAllByRole("group", { name: (name: string) => SLIDER_NAMES.has(name) });
-    expect(groups).toHaveLength(SLIDER_LABELS.length);
-    for (const label of SLIDER_LABELS) {
-      const control = view.getByRole("group", { name: label });
-      expect(control.querySelector('input[type="range"]')).not.toBeNull();
+    expect(groups).toHaveLength(5);
+    expect(pane).not.toBeNull();
+    for (const id of ["theme", "layout", "material", "lighting", "data"]) {
+      expect(groups.map((group) => group.dataset.settingsGroup)).toContain(id);
+    }
+    for (const group of groups) {
+      expect(group.closest('[data-slot="settings-section"]')).toBe(pane);
+      expect(group.hasAttribute("hidden")).toBe(false);
+      expect(group.querySelector("button")).toBeNull();
+      expect(group.querySelector("[aria-expanded]")).toBeNull();
+      expect(group.querySelector('[data-slot="settings-section"]')).toBeNull();
+      expect(group.querySelector('[data-role="card"]')).toBeNull();
+      expect(group.className).not.toContain("rounded-panel");
+      expect(group.className).not.toContain("p-(--settings-pane-pad)");
+    }
+
+    expect(view.container.querySelectorAll("[hidden]")).toHaveLength(0);
+    expect(view.getByRole("radiogroup", { name: "Density" })).toBeDefined();
+    expect(view.getByRole("group", { name: "Fill alpha" })).toBeDefined();
+    expect(view.getByRole("group", { name: "Ambient intensity" })).toBeDefined();
+    expect(view.getByRole("radiogroup", { name: "Market colors" })).toBeDefined();
+  });
+
+  test("the pane owns one card and splits into two independent columns", () => {
+    const view = mount();
+    const panes = Array.from(
+      view.container.querySelectorAll<HTMLElement>('[data-slot="settings-section"]'),
+    );
+    const grid = view.container.querySelector<HTMLElement>('[data-slot="interface-settings-grid"]');
+    if (grid === null) throw new Error("no interface grid");
+
+    expect(panes).toHaveLength(1);
+    expect(view.container.querySelectorAll('[data-role="card"]')).toHaveLength(1);
+
+    const pane = panes[0]!;
+    expect(pane.querySelector('[data-role="card"]')?.className).toContain("rounded-panel");
+    expect(pane.querySelector("[class*='p-(--settings-pane-pad)']")).not.toBeNull();
+
+    expect(classesOf(grid)).toEqual(
+      expect.arrayContaining([
+        "grid",
+        "grid-cols-1",
+        "items-start",
+        "gap-section",
+        "xl:grid-cols-2",
+        "xl:gap-x-(--settings-column-gap)",
+      ]),
+    );
+    expect(view.container.innerHTML).not.toMatch(/col-start|row-start|row-span/);
+
+    const columns = Array.from(grid.children).filter(
+      (child): child is HTMLElement => child instanceof HTMLElement,
+    );
+    expect(columns).toHaveLength(2);
+    expect(groupIds(columns[0]!)).toEqual(["theme", "layout", "lighting"]);
+    expect(groupIds(columns[1]!)).toEqual(["material", "data"]);
+    for (const column of columns) {
+      expect(classesOf(column)).toEqual(
+        expect.arrayContaining(["flex", "flex-col", "gap-section"]),
+      );
+    }
+
+    for (const group of view.container.querySelectorAll<HTMLElement>("[data-settings-group]")) {
+      expect(group.querySelector('[data-role="card"]')).toBeNull();
+      expect(group.closest('[data-slot="settings-section"]')).toBe(pane);
     }
   });
 
-  test("every slider row uses the shared 2fr/3fr grid template", () => {
-    const view = mountInterface();
+  test("the card edge resolves from the card role token, not a border", () => {
+    const view = mount();
+    const pane = view.container.querySelector<HTMLElement>('[data-slot="settings-section"]');
+    const surface = pane?.querySelector<HTMLElement>('[data-role="card"]');
 
-    for (const label of SLIDER_LABELS) {
-      const { row } = view.sliderFor(label);
-      expect(hasToken(row, SHARED_GRID)).toBe(true);
-      expect(hasToken(row, AUTO_GRID)).toBe(false);
+    expect(view.container.querySelectorAll('[data-slot="settings-section"]')).toHaveLength(1);
+    if (surface === null || surface === undefined) throw new Error("no card surface");
+    expect(surface.dataset.material).toBe("regular");
+    expect(surface.dataset.elevation).toBe("1");
+    expect(classesOf(surface)).toEqual(
+      expect.arrayContaining([
+        "[--material-regular-edge:inset_0_0_0_1px_var(--material-rim-exit)]",
+      ]),
+    );
+    expect(surface.className).not.toMatch(/(?:^|\s)(?:[\w-]+:)?(?:border|ring)(?:-|\s|$)/);
+  });
+
+  test("field rows stack inside their card and cap the control", () => {
+    const view = mount();
+    const rows = Array.from(
+      view.container.querySelectorAll<HTMLElement>('[data-slot="settings-field-row"]'),
+    );
+
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of rows) {
+      const classes = classesOf(row);
+      expect(classes).toContain("flex-col");
+      expect(classes).not.toContain("grid");
+      expect(row.className).not.toContain("grid-cols-[");
+
+      const control = row.lastElementChild;
+      if (!(control instanceof HTMLElement)) throw new Error("field row has no control");
+      expect(control.className).toContain("max-w-(--field-control-max)");
+      expect(row.closest('[data-slot="settings-section"]')).not.toBeNull();
     }
   });
 
-  test("every slider shrinks beside its chip inside a centred cell", () => {
-    const view = mountInterface();
+  test("small segmented controls keep their natural width", () => {
+    const view = mount();
+    const segmented = new Map(
+      Array.from(
+        view.container.querySelectorAll<HTMLElement>('[data-slot="segmented"]'),
+        (node) => [node.getAttribute("aria-label"), node],
+      ),
+    );
 
-    for (const label of SLIDER_LABELS) {
-      const { control, cell } = view.sliderFor(label);
-      expect(hasToken(control, "min-w-0")).toBe(true);
-      expect(hasToken(control, "flex-1")).toBe(true);
-      expect(hasToken(cell, "items-center")).toBe(true);
+    const density = segmented.get("Density");
+    expect(density?.dataset.sizing).toBe("intrinsic");
+    expect(density?.classList.contains("w-full")).toBe(false);
+
+    const preset = segmented.get("Preset");
+    expect(preset?.dataset.sizing).toBe("fill");
+    expect(preset?.classList.contains("w-full")).toBe(true);
+  });
+
+  test("sliders share one track cap with the value beside the track", () => {
+    const view = mount();
+    const sliders = Array.from(
+      view.container.querySelectorAll<HTMLElement>('[data-slot="slider"]'),
+    );
+
+    expect(sliders.length).toBeGreaterThan(0);
+    for (const slider of sliders) {
+      expect(slider.className).toContain("max-w-(--slider-track-max)");
+      expect(slider.parentElement?.className).toContain("gap-field");
+      expect(slider.nextElementSibling?.className).toContain("w-14");
     }
   });
 
-  test("every slider row keeps its value chip in the control cell, never the label cell", () => {
-    const view = mountInterface();
+  test("light motion writes the dataset and the store", () => {
+    const view = mount();
 
-    for (const label of SLIDER_LABELS) {
-      const { cell, row, slider } = view.sliderFor(label);
-      const chip = valueChipIn(cell);
+    fireEvent.click(view.getByRole("radio", { name: "Full" }));
 
-      expect(cell.contains(slider)).toBe(true);
-      expect(cell.contains(chip)).toBe(true);
+    expect(readStore().lightMotion).toBe("full");
+    expect(document.documentElement.dataset.lightMotion).toBe("full");
+    expect(readStore().sunAzimuth).toBe(DEFAULT_APPEARANCE.sunAzimuth);
+  });
 
-      const labelCell = labelCellIn(row, cell);
-      expect(labelCell.contains(chip)).toBe(false);
-      expect(labelCell.querySelectorAll("input").length).toBe(0);
-    }
+  test("sun sliders write the store", async () => {
+    const view = mount();
+
+    const azimuthHintId = view
+      .getByRole("group", { name: "Sun azimuth" })
+      .getAttribute("aria-describedby");
+    expect(azimuthHintId).not.toBeNull();
+    expect(view.container.querySelector(`[id="${azimuthHintId ?? ""}"]`)?.textContent).toBe(
+      "Bearing of the key light in degrees.",
+    );
+
+    setSlider(view, "Sun azimuth", 200);
+    await frame();
+
+    expect(Math.abs(readStore().sunAzimuth - 200)).toBeLessThanOrEqual(1);
+
+    setSlider(view, "Sun elevation", 60);
+    await frame();
+
+    expect(Math.abs(readStore().sunElevation - 60)).toBeLessThanOrEqual(1);
+  });
+
+  test("lighting sliders write the store", async () => {
+    const view = mount();
+
+    setSlider(view, "Ambient intensity", 1.25);
+    await frame();
+
+    expect(readStore().ambientIntensity).toBeCloseTo(1.25, 2);
+
+    setSlider(view, "Noise", 0.4);
+    await frame();
+
+    expect(readStore().noise).toBeCloseTo(0.4, 2);
+  });
+
+  test("market colors repaint the root", async () => {
+    const view = mount();
+
+    fireEvent.click(view.getByRole("radio", { name: "Swapped" }));
+
+    expect(readStore().marketColors).toBe("swapped");
+    await frame();
+    expect(document.documentElement.dataset.marketColors).toBe("swapped");
+  });
+
+  test("reset all restores theme, material and light defaults", () => {
+    const view = mount();
+
+    setSlider(view, "Sun azimuth", 200);
+    setSlider(view, "Fill alpha", 0.8);
+    setSlider(view, "Scrim", 0.4);
+    setSlider(view, "Ambient intensity", 1.2);
+    setSlider(view, "Noise", 0.4);
+
+    expect(readStore().sunAzimuth).not.toBe(DEFAULT_APPEARANCE.sunAzimuth);
+    expect(readStore().materialAlpha).not.toBe(DEFAULT_MATERIAL.materialAlpha);
+    expect(readStore().scrim).not.toBe(DEFAULT_MATERIAL.scrim);
+    expect(readStore().ambientIntensity).not.toBe(DEFAULT_APPEARANCE.ambientIntensity);
+    expect(readStore().noise).not.toBe(DEFAULT_APPEARANCE.noise);
+
+    act(() => {
+      useAppStore.setState({ theme: "light", systemTheme: "light" });
+    });
+    useLayoutStore.setState({ items: [] });
+
+    expect(view.queryByRole("button", { name: "Reset a settings group" })).toBeNull();
+    expect(view.queryByRole("menuitem", { name: "Reset Layout" })).toBeNull();
+
+    const resetAll = view.getByRole("button", { name: "Reset all interface settings" });
+    expect(resetAll.dataset.role).toBe("control");
+    expect(resetAll.className).toContain("h-control");
+    expect(resetAll.className).not.toMatch(/\b(?:absolute|fixed|ml-auto)\b/);
+    expect(resetAll.querySelector(".type-label")?.textContent).toBe("Reset all");
+    expect(useLayoutStore.getState().items).toHaveLength(0);
+
+    const header = view.container.querySelector<HTMLElement>(
+      '[data-slot="interface-settings-header"]',
+    );
+    const grid = view.container.querySelector<HTMLElement>('[data-slot="interface-settings-grid"]');
+    if (header === null || grid === null) throw new Error("no pane header");
+    expect(header.contains(resetAll)).toBe(true);
+    expect(header.textContent).toContain("Theme, light and layout for this device.");
+    expect(header.className).toContain("justify-between");
+    expect(header.parentElement).toBe(grid.parentElement);
+    expect(
+      view.container.textContent?.match(/Theme, light and layout for this device/g),
+    ).toHaveLength(1);
+
+    fireEvent.click(resetAll);
+
+    expect(readStore().sunAzimuth).toBe(DEFAULT_APPEARANCE.sunAzimuth);
+    expect(readStore().sunElevation).toBe(DEFAULT_APPEARANCE.sunElevation);
+    expect(readStore().ambientIntensity).toBe(DEFAULT_APPEARANCE.ambientIntensity);
+    expect(readStore().noise).toBe(DEFAULT_APPEARANCE.noise);
+    expect(readStore().materialAlpha).toBe(DEFAULT_MATERIAL.materialAlpha);
+    expect(readStore().materialBlur).toBe(DEFAULT_MATERIAL.materialBlur);
+    expect(readStore().materialEdge).toBe(DEFAULT_MATERIAL.materialEdge);
+    expect(readStore().materialSheen).toBe(DEFAULT_MATERIAL.materialSheen);
+    expect(readStore().scrim).toBe(DEFAULT_MATERIAL.scrim);
+    expect(readStore().wallpaper).toEqual({ preset: "sage" });
+    expect(useAppStore.getState().theme).toBe("system");
+    expect(useLayoutStore.getState().items.length).toBeGreaterThan(0);
+  });
+
+  test("wallpaper defaults to sage and stores preset changes", () => {
+    const view = mount();
+
+    expect(readStore().wallpaper).toEqual({ preset: "sage" });
+
+    act(() => {
+      useAppStore.setState({ theme: "light", systemTheme: "light" });
+    });
+
+    expect(readStore().wallpaper).toEqual({ preset: "sage" });
+
+    fireEvent.click(view.getByRole("radio", { name: "None" }));
+
+    expect(readStore().wallpaper).toEqual({ preset: "none" });
   });
 });

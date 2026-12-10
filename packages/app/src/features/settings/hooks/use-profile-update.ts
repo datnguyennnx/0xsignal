@@ -3,43 +3,39 @@ import { toast } from "sonner";
 
 import { useQueryClient } from "@tanstack/react-query";
 
+import type { AsyncState } from "@/lib/async-state";
 import { queryKeys } from "@/lib/query-keys";
 import { api } from "@/services/api";
 import { useOwnAddress } from "@/hooks/use-effective-address";
 
 import { applyProfileUpdate } from "../lib/profile-update";
 
-export type ProfileSaveState =
-  | { status: "idle" }
-  | { status: "pending" }
-  | { status: "error"; message: string };
-
 interface ProfileUpdateControls {
   save: (displayName: string) => Promise<boolean>;
-  state: ProfileSaveState;
+  state: AsyncState<null>;
   reset: () => void;
 }
 
 export function useProfileUpdate(): ProfileUpdateControls {
   const queryClient = useQueryClient();
   const address = useOwnAddress() ?? "";
-  const [state, setState] = useState<ProfileSaveState>({ status: "idle" });
+  const [state, setState] = useState<AsyncState<null>>({ status: "idle" });
 
   const save = async (rawDisplayName: string): Promise<boolean> => {
     const displayName = rawDisplayName.trim();
     if (displayName === "") {
-      setState({ status: "error", message: "Display name required" });
+      setState({ status: "error", error: new Error("Display name required") });
       return false;
     }
     if (displayName.length > 100) {
       setState({
         status: "error",
-        message: "Display name must be 100 characters or fewer",
+        error: new Error("Display name must be 100 characters or fewer"),
       });
       return false;
     }
 
-    setState({ status: "pending" });
+    setState({ status: "loading" });
     try {
       const updated = await api.updateProfile({ displayName });
 
@@ -60,7 +56,10 @@ export function useProfileUpdate(): ProfileUpdateControls {
       return true;
     } catch (err) {
       console.error("[Settings] Failed to update profile:", err);
-      setState({ status: "error", message: "Failed to update profile. Try again." });
+      setState({
+        status: "error",
+        error: new Error("Failed to update profile. Try again."),
+      });
       return false;
     }
   };

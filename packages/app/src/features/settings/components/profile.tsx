@@ -3,6 +3,7 @@ import { useNavigate } from "react-router";
 
 import { SaveBar } from "@/components/save-bar";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { loginPath } from "@/lib/route-registry";
 
 import { useFormDirtyTracker } from "../hooks/use-form-dirty";
 import { useProfileSettings } from "../hooks/use-profile-settings";
@@ -48,7 +49,7 @@ export function ProfileSettings() {
       <SettingsSection>
         <ProfileSignedOut
           onSignIn={() => {
-            void navigate("/login");
+            void navigate(loginPath());
           }}
         />
       </SettingsSection>
@@ -68,7 +69,7 @@ export function ProfileSettings() {
 
       {saveState.status === "error" ? (
         <Alert variant="destructive">
-          <AlertDescription>{saveState.message}</AlertDescription>
+          <AlertDescription>{saveState.error.message}</AlertDescription>
         </Alert>
       ) : null}
 
@@ -78,7 +79,7 @@ export function ProfileSettings() {
           void handleSave();
         }}
         onReset={handleReset}
-        isSaving={saveState.status === "pending"}
+        isSaving={saveState.status === "loading"}
       />
     </SettingsSection>
   );

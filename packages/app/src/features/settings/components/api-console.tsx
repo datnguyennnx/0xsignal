@@ -1,19 +1,16 @@
 import { useNavigate } from "react-router";
 
-import { ConnectWalletDialog } from "@/components/connect-wallet-dialog";
+import { CONNECT_WALLET_KEYS, ConnectWalletMount } from "@/components/connect-wallet-loader";
 import { WalletProvider, useWalletConnection } from "@/components/wallet-provider";
 import { useAuthStore } from "@/stores/use-auth-store";
 import { useAppStore } from "@/stores/use-app-store";
+import { loginPath } from "@/lib/route-registry";
 import { useApiConsoleView } from "../hooks/use-api-console-view";
 import { useCredentialActions } from "../hooks/use-credential-actions";
 import { ApiConsoleBody } from "./api-console-body";
 
-const CONNECT_KEY = "settings-api-console";
-
 function ApiConsoleWallet() {
-  const isConnectWalletOpen = useAppStore((s) => s.connectWalletOpen[CONNECT_KEY] ?? false);
   const openConnectWallet = useAppStore((s) => s.openConnectWallet);
-  const closeConnectWallet = useAppStore((s) => s.closeConnectWallet);
   const { address, isConnected } = useWalletConnection();
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const hasLinkedWallet = useAuthStore((s) => s.hasLinkedWallet);
@@ -30,22 +27,17 @@ function ApiConsoleWallet() {
         address={address}
         needsReverification={hasUnverifiedWallet}
         onConnect={() => {
-          openConnectWallet(CONNECT_KEY);
+          openConnectWallet(CONNECT_WALLET_KEYS.settingsApiConsole);
         }}
         onSignIn={() => {
-          void navigate("/login");
+          void navigate(loginPath());
         }}
         onLinkWallet={() => {
           if (address !== undefined) void linkWallet(address);
         }}
       />
 
-      <ConnectWalletDialog
-        open={isConnectWalletOpen}
-        onOpenChange={(open) => {
-          if (!open) closeConnectWallet(CONNECT_KEY);
-        }}
-      />
+      <ConnectWalletMount mountKey={CONNECT_WALLET_KEYS.settingsApiConsole} />
     </>
   );
 }
