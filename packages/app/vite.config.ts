@@ -225,7 +225,6 @@ export default defineConfig(({ mode }) => {
           "./src/pages/whale-detail.tsx",
           "./src/pages/calendar.tsx",
           "./src/pages/settings.tsx",
-          "./src/pages/login.tsx",
           "./src/pages/auth-callback.tsx",
           "./src/pages/not-found.tsx",
           "./src/features/chart/components/trading-chart.tsx",
