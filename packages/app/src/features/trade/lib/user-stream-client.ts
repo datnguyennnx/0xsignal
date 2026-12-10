@@ -1,4 +1,5 @@
 // The leader tab streams user data browser-direct; other tabs reuse its socket.
+import { isRecord } from "@/core/utils/identity";
 import { onPageResume } from "@/lib/page-visibility";
 import {
   createTabCoordinator,
@@ -22,9 +23,6 @@ import {
   type UserStreamUpstream,
   type UserStreamWireEvent,
 } from "./user-stream-types";
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null;
 
 const isWireEvent = (value: unknown): value is UserStreamWireEvent =>
   isRecord(value) && "data" in value;

@@ -1,6 +1,7 @@
 /// <reference types="bun-types" />
 import { describe, expect, test } from "bun:test";
 
+import { NULL_PLACEHOLDER } from "@/core/utils/formatters";
 import { market } from "../../../test/fixtures";
 import type { AssetCtxSnapshot } from "./asset-ctx";
 import { computeLiveCells } from "./format-trade-rows";
@@ -69,9 +70,9 @@ describe("computeLiveCells", () => {
     expect(computeLiveCells({ row, ctx: undefined, midPx: undefined })).toEqual({
       price: "10.00",
       change: "+1.00 / +11.11%",
-      funding: "--",
+      funding: NULL_PLACEHOLDER,
       volume: "$5,000",
-      openInterest: "--",
+      openInterest: NULL_PLACEHOLDER,
     });
   });
 

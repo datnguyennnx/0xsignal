@@ -4,6 +4,7 @@ import type {
   SpotClearinghouseState,
   UserFill,
 } from "@0xsignal/shared";
+import { isRecord } from "@/core/utils/identity";
 
 /**
  * Documented per-IP limits. The SDK's internal guard allows 15 unique users;
@@ -131,9 +132,6 @@ interface UserStreamChannelSpec {
     listener: (event: UserStreamWireEvent) => void,
   ) => Promise<UpstreamSubscription>;
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null;
 
 const noop = (): void => {};
 

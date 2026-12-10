@@ -218,7 +218,7 @@ describe("l2Book pipeline", () => {
       candle: () => Promise.resolve(noopHandle()),
       trades: () => Promise.resolve(noopHandle()),
     };
-    const key = orderbookStoreKey("BTC", 5);
+    const key = orderbookStoreKey("DIRECT", 5);
     const direct = createDirectMarketStream(sink);
 
     await direct.subscribe({ channel: "l2Book", symbol: "BTC", nSigFigs: 5 }, "BTC", {

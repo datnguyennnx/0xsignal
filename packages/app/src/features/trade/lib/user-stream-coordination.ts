@@ -1,3 +1,5 @@
+import { isRecord } from "@/core/utils/identity";
+
 /**
  * Cross-tab coordination for the user stream. Hyperliquid caps one IP at ten
  * sockets, so tabs elect a single leader: it owns the upstream socket and
@@ -49,9 +51,6 @@ export interface TabCoordinator<E> {
   postUnsubscribe(request: RemoteSubscriptionRequest): void;
   dispose(): void;
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null;
 
 const readRequest = (value: unknown): RemoteSubscriptionRequest | null => {
   if (!isRecord(value)) return null;

@@ -1,3 +1,5 @@
+import { clamp } from "@/core/utils/clamp";
+
 export interface MarketWindowInput {
   readonly scrollTop: number;
   readonly viewportHeight: number;
@@ -33,8 +35,8 @@ export function computeWindow({
   const visibleCount = Math.ceil(height / rowHeight);
   // A stale offset can outrun a shrunk list; clamp after the overscan subtraction
   // so `start <= end <= count` always holds and the slice is never inverted.
-  const start = Math.min(Math.max(0, firstVisible - extra), count);
-  const end = Math.min(count, Math.max(start, start + visibleCount + 2 * extra));
+  const start = clamp(firstVisible - extra, 0, count);
+  const end = clamp(start + visibleCount + 2 * extra, start, count);
 
   return {
     start,

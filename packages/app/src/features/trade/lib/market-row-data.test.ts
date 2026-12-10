@@ -95,7 +95,7 @@ describe("sortMarketRows", () => {
     ]);
   });
 
-  test("names sort on the raw coin with the legacy comparator", () => {
+  test("names sort on the raw coin with the locale comparator", () => {
     expect(sortMarketRows(mixed(), "name", false).map((row) => row.coin)).toEqual([
       "AAA",
       "BBB",
@@ -150,7 +150,7 @@ describe("selectMarketRows", () => {
   });
 });
 
-/** One live market per tab so counts pin the legacy filter semantics exactly. */
+/** One live market per tab so counts pin the filter semantics exactly. */
 const FIXTURE = [
   market({
     coin: "BTC",
@@ -207,7 +207,7 @@ describe("selectMarketRows tab parity", () => {
   const count = (tab: Parameters<typeof selectMarketRows>[1]): number =>
     selectMarketRows(buildMarketRows(FIXTURE), tab, "", "name", false).length;
 
-  test("each tab keeps the legacy category membership", () => {
+  test("each tab keeps its category membership", () => {
     expect(count("perps")).toBe(5);
     expect(count("spot")).toBe(1);
     expect(count("tradfi")).toBe(1);

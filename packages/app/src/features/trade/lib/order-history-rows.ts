@@ -1,6 +1,11 @@
-import { formatPrice, formatCompactUsd, formatSize } from "@/core/utils/formatters";
+import {
+  NULL_PLACEHOLDER,
+  formatCompactUsd,
+  formatPrice,
+  formatSize,
+  formatTableTime,
+} from "@/core/utils/formatters";
 import type { UserFill } from "@0xsignal/shared";
-import { formatTime } from "../utils/shared-table-utils";
 
 interface FillRow {
   readonly key: string;
@@ -15,7 +20,10 @@ interface FillRow {
   readonly pnlText: string;
 }
 
-/** A fill can repeat (same hash and time); the occurrence suffix keeps the row key unique. */
+export function occurrenceKey(base: string, occurrence: number): string {
+  return occurrence === 1 ? base : `${base}#${occurrence}`;
+}
+
 export function prepareFillRows(fills: readonly UserFill[] | undefined): FillRow[] {
   if (fills === undefined || fills.length === 0) return [];
 
@@ -30,8 +38,8 @@ export function prepareFillRows(fills: readonly UserFill[] | undefined): FillRow
     seen.set(base, occurrence);
 
     return {
-      key: `${base}#${occurrence}`,
-      time: formatTime(fill.time),
+      key: occurrenceKey(base, occurrence),
+      time: formatTableTime(fill.time),
       coin: fill.coin,
       dir: fill.dir,
       price: formatPrice(px),
@@ -39,7 +47,7 @@ export function prepareFillRows(fills: readonly UserFill[] | undefined): FillRow
       value: formatCompactUsd(sz * px),
       fee: formatCompactUsd(Number(fill.fee)),
       pnl,
-      pnlText: pnl === null ? "—" : formatCompactUsd(pnl),
+      pnlText: pnl === null ? NULL_PLACEHOLDER : formatCompactUsd(pnl),
     };
   });
 }
