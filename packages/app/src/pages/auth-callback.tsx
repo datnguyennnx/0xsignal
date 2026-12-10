@@ -1,10 +1,17 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/services/api";
 import { useAuthStore } from "@/stores/use-auth-store";
 import { queryKeys } from "@/lib/query-keys";
 import { ErrorState } from "@/components/error-state";
+import {
+  AUTH_ERROR,
+  AUTH_OK,
+  isOpenedByApp,
+  postAuthResultToOpener,
+  type AuthPopupMessage,
+} from "@/lib/auth-popup";
 import { isAborted } from "@/pages/auth-callback-utils";
 import { defaultInstrumentPath } from "@/lib/route-registry";
 
@@ -47,7 +54,13 @@ export function AuthCallbackPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const controllerRef = useRef<AbortController | null>(null);
+  const [isPopup] = useState(isOpenedByApp);
   const hasSession = useAuthStore((state) => state.token !== null);
+
+  const finishInPopup = useCallback((message: AuthPopupMessage) => {
+    postAuthResultToOpener(message);
+    window.close();
+  }, []);
 
   const { mutate, error, reset } = useMutation({
     mutationFn: (code: string | null) => {
@@ -57,21 +70,28 @@ export function AuthCallbackPage() {
       return completeSignIn(code, controller.signal);
     },
     onSuccess: (completed) => {
-      if (completed) {
-        void queryClient.invalidateQueries({ queryKey: queryKeys.user.all });
-        void navigate(defaultInstrumentPath(), { replace: true });
+      if (!completed) return;
+      if (isPopup) {
+        finishInPopup({ type: AUTH_OK });
+        return;
       }
+      void queryClient.invalidateQueries({ queryKey: queryKeys.user.all });
+      void navigate(defaultInstrumentPath(), { replace: true });
     },
   });
 
   const run = useCallback(() => {
     const code = readCode();
     if (code === null) {
+      if (isPopup) {
+        finishInPopup({ type: AUTH_ERROR, message: "The sign-in response was incomplete." });
+        return;
+      }
       void navigate(defaultInstrumentPath(), { replace: true });
       return;
     }
     mutate(code);
-  }, [navigate, mutate]);
+  }, [finishInPopup, isPopup, navigate, mutate]);
 
   const retry = useCallback(() => {
     reset();
@@ -89,6 +109,15 @@ export function AuthCallbackPage() {
     };
   }, [run]);
 
+  useEffect(() => {
+    if (!isPopup || error === null) return;
+    finishInPopup({
+      type: AUTH_ERROR,
+      message: error instanceof Error ? error.message : "Unable to complete sign-in.",
+    });
+  }, [error, finishInPopup, isPopup]);
+
+  if (isPopup) return null;
   if (error === null) return null;
 
   return hasSession ? (

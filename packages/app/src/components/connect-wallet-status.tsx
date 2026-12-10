@@ -8,50 +8,135 @@ import {
   type ConnectStatus,
   type WalletId,
 } from "@/components/connect-wallet-utils";
+import { Button } from "@/components/ui/button";
+import { CONNECT_ICON_TILE_CLASS } from "@/components/wallet-connect-options";
+import { truncateAddress } from "@/core/utils/address";
+import { useAuthStore } from "@/stores/use-auth-store";
 
 type ActiveConnectStatus = Exclude<ConnectStatus, { kind: "idle" }>;
 
-interface ConnectWalletStatusProps {
-  status: ActiveConnectStatus;
-}
-
-const HEADING_CLASS = "type-title leading-tight font-semibold text-balance";
-const BODY_CLASS = "type-body leading-relaxed text-pretty text-muted-foreground";
-const INSTALL_LINK_CLASS =
-  "motion-control inline-flex h-(--control-h-cta) w-full shrink-0 items-center justify-center gap-(--control-gap) [--ctl-h:var(--control-h-cta)] border border-transparent bg-primary bg-clip-padding px-(--control-px) type-control font-medium whitespace-nowrap text-primary-foreground select-none press focus-ring hover:bg-primary/80";
+const HEADING_CLASS = "type-title font-semibold text-balance";
+const BODY_CLASS = "type-body text-pretty text-muted-foreground";
 
 function WalletIcon({ wallet }: { wallet: WalletId }) {
   const Icon = wallet === "metamask" ? WalletMetamask : WalletCoinbase;
-  return <Icon size={56} aria-hidden="true" />;
+  return (
+    <span className={CONNECT_ICON_TILE_CLASS}>
+      <Icon size={32} aria-hidden="true" className="size-(--icon-lg)" />
+    </span>
+  );
 }
 
 function StatusPanel({ children }: { children: ReactNode }) {
   return (
-    <section
-      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- The panel holds headings and links, which <output> (phrasing content) cannot contain.
-      role="status"
-      aria-live="polite"
-      className="m-auto flex w-full max-w-(--measure-form) flex-col items-center gap-4 text-center"
-    >
+    <div className="m-auto flex w-full max-w-(--measure-form) flex-col items-center gap-(--space-3) text-center">
       {children}
-    </section>
+    </div>
   );
 }
 
-export function ConnectWalletStatus({ status }: ConnectWalletStatusProps) {
+function StatusHeading({ children }: { children: ReactNode }) {
+  return (
+    <div className="flex items-center justify-center gap-2">
+      <Loader2 aria-hidden="true" className="size-icon animate-spin" />
+      <h3 className={HEADING_CLASS}>{children}</h3>
+    </div>
+  );
+}
+
+export function WalletLinkSummary({
+  address,
+  wallet,
+  showLabel = true,
+}: {
+  readonly address: string;
+  readonly wallet?: WalletId | undefined;
+  readonly showLabel?: boolean;
+}) {
+  const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
+  const hasLinkedWallet = useAuthStore((state) => state.hasLinkedWallet);
+  const linked = isAuthenticated && hasLinkedWallet;
+
+  return (
+    <div className="flex flex-col gap-1">
+      {showLabel && (
+        <p className="type-label text-muted-foreground">
+          Connected wallet{wallet === undefined ? "" : ` · ${WALLET_LABELS[wallet]}`}
+        </p>
+      )}
+      <p className="truncate type-control font-medium">{truncateAddress(address)}</p>
+      <p className="type-label text-muted-foreground">
+        {linked ? "Linked to your account" : "Not linked to your account"}
+      </p>
+    </div>
+  );
+}
+
+export function ConnectedWalletDetail({
+  wallet,
+  address,
+}: {
+  readonly wallet: WalletId;
+  readonly address: string;
+}) {
+  return (
+    <StatusPanel>
+      <WalletIcon wallet={wallet} />
+      <h3 className={HEADING_CLASS}>Wallet connected</h3>
+      <WalletLinkSummary address={address} wallet={wallet} showLabel={false} />
+    </StatusPanel>
+  );
+}
+
+export function WalletIntro({
+  wallet,
+  onConnect,
+}: {
+  readonly wallet: WalletId;
+  readonly onConnect: () => void;
+}) {
+  const label = WALLET_LABELS[wallet];
+
+  return (
+    <StatusPanel>
+      <WalletIcon wallet={wallet} />
+      <h3 className={HEADING_CLASS}>Connect {label}</h3>
+      <p className={BODY_CLASS}>Confirm the connection in the {label} extension.</p>
+      <Button variant="secondary" size="md" onClick={onConnect}>
+        Connect
+      </Button>
+    </StatusPanel>
+  );
+}
+
+export function ConnectWalletStatus({
+  status,
+  onRetry,
+}: {
+  readonly status: ActiveConnectStatus;
+  readonly onRetry: () => void;
+}) {
   const label = WALLET_LABELS[status.wallet];
 
   if (status.kind === "connecting") {
     return (
       <StatusPanel>
         <WalletIcon wallet={status.wallet} />
-        <div className="flex flex-col items-center gap-2">
-          <div className="flex items-center gap-2">
-            <Loader2 aria-hidden="true" className="size-icon animate-spin" />
-            <h2 className={HEADING_CLASS}>Opening {label}…</h2>
-          </div>
-          <p className={BODY_CLASS}>Confirm in the {label} extension.</p>
-        </div>
+        <StatusHeading>Opening {label}…</StatusHeading>
+        <p className={BODY_CLASS}>Confirm connection in the extension.</p>
+        <Button variant="secondary" size="md" onClick={onRetry}>
+          Retry
+        </Button>
+      </StatusPanel>
+    );
+  }
+
+  if (status.kind === "linking") {
+    return (
+      <StatusPanel>
+        <WalletIcon wallet={status.wallet} />
+        <StatusHeading>Linking {label}…</StatusHeading>
+        <p className={BODY_CLASS}>Sign the message in {label} to prove the wallet is yours.</p>
       </StatusPanel>
     );
   }
@@ -60,19 +145,21 @@ export function ConnectWalletStatus({ status }: ConnectWalletStatusProps) {
     return (
       <StatusPanel>
         <WalletIcon wallet={status.wallet} />
-        <div className="flex flex-col items-center gap-2">
-          <h2 className={HEADING_CLASS}>{label} isn&apos;t installed</h2>
-          <p className={BODY_CLASS}>Install the {label} extension, then try again.</p>
-        </div>
-        <a
-          href={WALLET_INSTALL_URLS[status.wallet]}
-          target="_blank"
-          rel="noreferrer"
-          data-shape="capsule"
-          className={INSTALL_LINK_CLASS}
-        >
-          Install {label}
-        </a>
+        <h3 className={HEADING_CLASS}>{label} isn&apos;t installed</h3>
+        <p className={BODY_CLASS}>Install the {label} extension, then try again.</p>
+        <Button
+          variant="secondary"
+          size="md"
+          nativeButton={false}
+          render={
+            <a href={WALLET_INSTALL_URLS[status.wallet]} target="_blank" rel="noreferrer">
+              Install {label}
+            </a>
+          }
+        />
+        <Button variant="outline" size="md" onClick={onRetry}>
+          Retry
+        </Button>
       </StatusPanel>
     );
   }
@@ -80,10 +167,11 @@ export function ConnectWalletStatus({ status }: ConnectWalletStatusProps) {
   return (
     <StatusPanel>
       <WalletIcon wallet={status.wallet} />
-      <div className="flex flex-col items-center gap-2">
-        <h2 className={HEADING_CLASS}>Couldn&apos;t connect to {label}</h2>
-        <p className={BODY_CLASS}>Try again from the wallet list.</p>
-      </div>
+      <h3 className={HEADING_CLASS}>Couldn&apos;t connect to {label}</h3>
+      <p className={BODY_CLASS}>Check the extension and try again.</p>
+      <Button variant="secondary" size="md" onClick={onRetry}>
+        Retry
+      </Button>
     </StatusPanel>
   );
 }

@@ -3,6 +3,7 @@ export type WalletId = "metamask" | "coinbase";
 export type ConnectStatus =
   | { kind: "idle" }
   | { kind: "connecting"; wallet: WalletId }
+  | { kind: "linking"; wallet: WalletId }
   | { kind: "missing"; wallet: WalletId }
   | { kind: "error"; wallet: WalletId };
 

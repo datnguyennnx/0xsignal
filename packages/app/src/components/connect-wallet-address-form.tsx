@@ -1,14 +1,17 @@
 import { useState, type SyntheticEvent } from "react";
+import { useNavigate } from "react-router";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ADDRESS_PATTERN } from "@/core/utils/address";
+import { walletDialogDestination } from "@/lib/shell-slots";
 
 interface ConnectWalletAddressFormProps {
-  onViewAddress: (address: string) => void;
+  onNavigate: () => void;
 }
 
-export function ConnectWalletAddressForm({ onViewAddress }: ConnectWalletAddressFormProps) {
+export function ConnectWalletAddressForm({ onNavigate }: ConnectWalletAddressFormProps) {
+  const navigate = useNavigate();
   const [addressInput, setAddressInput] = useState("");
   const [addressError, setAddressError] = useState<string | null>(null);
   const address = addressInput.trim();
@@ -20,12 +23,15 @@ export function ConnectWalletAddressForm({ onViewAddress }: ConnectWalletAddress
       setAddressError("Enter a valid address (0x followed by 40 hex characters).");
       return;
     }
-    onViewAddress(address);
+    const destination = walletDialogDestination();
+    if (destination === undefined) return;
+    onNavigate();
+    void navigate(destination.path(address));
   };
 
   return (
-    <form className="flex flex-col gap-inline" onSubmit={handleSubmit}>
-      <div className="flex flex-col gap-1">
+    <form className="flex flex-col gap-(--control-gap)" onSubmit={handleSubmit}>
+      <div className="flex flex-col gap-(--control-gap)">
         <Label htmlFor="wallet-address" className="type-body">
           Wallet address
         </Label>
@@ -53,7 +59,7 @@ export function ConnectWalletAddressForm({ onViewAddress }: ConnectWalletAddress
           </p>
         )}
       </div>
-      <Button type="submit" variant={isValid ? "cta" : "outline"} size="cta" className="w-full">
+      <Button type="submit" variant="secondary" size="cta" className="w-full">
         View address
       </Button>
     </form>

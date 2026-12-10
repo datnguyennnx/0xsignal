@@ -1,75 +1,91 @@
+import type { CSSProperties, ReactNode } from "react";
 import { WalletCoinbase, WalletMetamask } from "@web3icons/react";
-import { AlertTriangleIcon, ChevronRight } from "lucide-react";
 
-import {
-  WALLET_LABELS,
-  walletIdForConnector,
-  type ConnectStatus,
-} from "@/components/connect-wallet-utils";
+import { WALLET_LABELS, type WalletId } from "@/components/connect-wallet-utils";
 import { surfaceAttrs } from "@/components/surface/surface-attrs";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { useWalletConnect } from "@/components/use-wallet-connect";
 import { useLightRef } from "@/lib/light/use-light-ref";
 
-export type { ConnectStatus } from "@/components/connect-wallet-utils";
+export type { ConnectStatus, WalletId } from "@/components/connect-wallet-utils";
+export { walletIdForConnector } from "@/components/connect-wallet-utils";
 
-interface WalletConnectOptionsProps {
-  onStatusChange?: (status: ConnectStatus) => void;
-}
-
-const WALLETS = [
-  { id: "metamask", icon: WalletMetamask },
-  { id: "coinbase", icon: WalletCoinbase },
-] as const;
+const WALLET_ICONS = {
+  metamask: WalletMetamask,
+  coinbase: WalletCoinbase,
+} as const;
 
 const CONTROL_SURFACE = surfaceAttrs({ role: "control" });
 
+export const CONNECT_ICON_TILE_CLASS =
+  "flex size-(--ctl-sm) shrink-0 items-center justify-center rounded-control";
+
 const ROW_CLASS =
-  "flex h-13 w-full cursor-pointer items-center gap-3 px-3 text-left focus-ring disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-(--state-disabled-opacity)";
+  "motion-control flex min-h-(--control-h-cta) w-full cursor-pointer items-center gap-(--control-gap) px-(--control-px) py-(--control-gap) text-left text-foreground focus-ring data-active:text-(--selected-ink) disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-(--state-disabled-opacity)";
 
-export function WalletConnectOptions({ onStatusChange }: WalletConnectOptionsProps) {
+export interface ConnectOptionRowProps {
+  readonly index: number;
+  readonly selected: boolean;
+  readonly disabled?: boolean;
+  readonly tabIndex: number;
+  readonly buttonRef: (node: HTMLButtonElement | null) => void;
+  readonly onSelect: () => void;
+  readonly onFocus: () => void;
+  readonly children: ReactNode;
+}
+
+export function ConnectOptionRow({
+  index,
+  selected,
+  disabled = false,
+  tabIndex,
+  buttonRef,
+  onSelect,
+  onFocus,
+  children,
+}: ConnectOptionRowProps) {
   const lightRef = useLightRef();
-  const { connect, isPending, connectors } = useWalletConnect(onStatusChange);
-
-  const hasWalletConnector = WALLETS.some(({ id }) =>
-    connectors.some((connector) => walletIdForConnector(connector) === id),
-  );
+  const staggerStyle: CSSProperties & Record<`--${string}`, string> = {
+    "--i": String(index),
+  };
 
   return (
-    <div className="flex flex-col gap-1">
-      {!hasWalletConnector && (
-        <Alert className="p-2">
-          <AlertTriangleIcon />
-          <AlertDescription className="type-body">
-            No wallet connectors available. Install MetaMask or Coinbase Wallet to continue.
-          </AlertDescription>
-        </Alert>
-      )}
-      {WALLETS.map(({ id, icon: Icon }) => {
-        const connector = connectors.find((c) => walletIdForConnector(c) === id);
-        if (connector === undefined) return null;
-        return (
-          <button
-            key={id}
-            type="button"
-            {...CONTROL_SURFACE}
-            ref={lightRef}
-            data-shape="rect"
-            className={ROW_CLASS}
-            disabled={isPending}
-            aria-busy={isPending}
-            onClick={() => {
-              connect(connector, id);
-            }}
-          >
-            <Icon size={32} aria-hidden="true" className="shrink-0" />
-            <span className="min-w-0 flex-1 truncate type-control font-medium text-foreground">
-              {isPending ? "Connecting…" : WALLET_LABELS[id]}
-            </span>
-            <ChevronRight aria-hidden="true" className="size-icon shrink-0 text-muted-foreground" />
-          </button>
-        );
-      })}
-    </div>
+    <button
+      type="button"
+      role="tab"
+      aria-selected={selected}
+      data-active={selected ? "" : undefined}
+      {...CONTROL_SURFACE}
+      ref={(node) => {
+        const cleanup = lightRef(node);
+        buttonRef(node);
+        return cleanup;
+      }}
+      data-shape="rect"
+      tabIndex={tabIndex}
+      disabled={disabled}
+      style={staggerStyle}
+      className={`${ROW_CLASS} state-enter connect-option-enter`}
+      onClick={onSelect}
+      onFocus={onFocus}
+    >
+      {children}
+    </button>
+  );
+}
+
+export function WalletOptionRow({
+  wallet,
+  ...row
+}: { readonly wallet: WalletId } & Omit<ConnectOptionRowProps, "children">) {
+  const Icon = WALLET_ICONS[wallet];
+
+  return (
+    <ConnectOptionRow {...row}>
+      <span className={CONNECT_ICON_TILE_CLASS}>
+        <Icon size={32} aria-hidden="true" className="size-(--icon-lg)" />
+      </span>
+      <span className="min-w-0 flex-1 truncate type-control font-medium">
+        {WALLET_LABELS[wallet]}
+      </span>
+    </ConnectOptionRow>
   );
 }

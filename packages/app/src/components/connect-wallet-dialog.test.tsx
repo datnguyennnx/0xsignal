@@ -4,8 +4,10 @@ import { afterAll, afterEach, beforeEach, describe, expect, mock, spyOn, test } 
 import { Window } from "happy-dom";
 import { createElement } from "react";
 import { MemoryRouter, useLocation } from "react-router";
-import { waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, waitFor } from "@testing-library/react";
 
+import { jsonResponse, stubFetch } from "@/test/fixtures";
 import { captureGlobals, stubModule } from "../../test/isolate";
 import { restoreDomGlobals } from "../../test/setup";
 
@@ -73,6 +75,8 @@ const CONNECTORS = [
   { id: "coinbaseWallet", name: "Coinbase Wallet" },
 ];
 
+const ADDRESS = "0x00000000000000000000000000000000000000a1";
+
 // A ref-like flag the mocked hook reads on every render, so a rerender can
 // simulate a wallet connecting while the dialog stays open.
 let connected = false;
@@ -85,23 +89,36 @@ interface MockConnector {
 interface MockConnectOptions {
   mutation?: {
     onError?: (error: Error, variables: { connector: MockConnector }) => void;
+    onSuccess?: (
+      data: { accounts: Array<string | { address?: string }> },
+      variables: { connector: MockConnector },
+    ) => void | Promise<void>;
   };
 }
 
 let connectCalls = 0;
 let connectPending = false;
-let connectOutcome: "pending" | "reject" = "pending";
+let connectOutcome: "pending" | "reject" | "success" = "pending";
 
 const realWagmi = await import("wagmi");
 const realSonner = await import("sonner");
 
 const wagmi = stubModule(realWagmi, () => ({
-  useConnection: () => ({ isConnected: connected }),
+  useConnection: () => ({
+    isConnected: connected,
+    address: connected ? ADDRESS : undefined,
+    connector: connected ? { id: "metaMask", name: "MetaMask" } : undefined,
+  }),
   useConnect: (options: MockConnectOptions = {}) => ({
     mutate: (variables: { connector: MockConnector }) => {
       connectCalls += 1;
       if (connectOutcome === "reject") {
         options.mutation?.onError?.(new Error("User rejected the request."), variables);
+      } else if (connectOutcome === "success") {
+        void options.mutation?.onSuccess?.(
+          { accounts: ["0x00000000000000000000000000000000000000a1"] },
+          variables,
+        );
       } else {
         connectPending = true;
       }
@@ -115,11 +132,28 @@ const wagmi = stubModule(realWagmi, () => ({
   }),
 }));
 
+let toastErrors: string[] = [];
+
 const sonner = stubModule(realSonner, () => ({
   toast: Object.assign(() => {}, realSonner.toast, {
-    error: () => {},
+    error: (message: string) => {
+      toastErrors.push(message);
+    },
     success: () => {},
   }),
+}));
+
+const realLink = await import("@/services/wallet/link");
+const realLinkWallet = realLink.linkWalletWithSignature;
+let linkCalls = 0;
+let linkMode: "real" | "linked" = "real";
+
+const link = stubModule(realLink, () => ({
+  linkWalletWithSignature: async (...args: Parameters<typeof realLinkWallet>) => {
+    linkCalls += 1;
+    if (linkMode === "linked") return;
+    await realLinkWallet(...args);
+  },
 }));
 
 interface InjectedWallet {
@@ -145,10 +179,84 @@ function setEthereum(provider: InjectedWallet): void {
 }
 
 const { ConnectWalletDialog } = await import("./connect-wallet-dialog");
+const { useAuthStore } = await import("@/stores/use-auth-store");
 const { cleanup, fireEvent, renderDom } = await import("../../test/render");
 
-const ADDRESS = "0x00000000000000000000000000000000000000a1";
 const INVALID_ERROR = "Enter a valid address (0x followed by 40 hex characters).";
+const realFetch = globalThis.fetch;
+
+function signInStore(): void {
+  useAuthStore.setState({
+    token: "session-token",
+    isAuthenticated: true,
+    isLoading: false,
+    user: { userId: "user-1", provider: "google", avatarUrl: null, displayName: "Ada" },
+    hasLinkedWallet: false,
+    hasUnverifiedWallet: false,
+  });
+}
+
+function signOutStore(): void {
+  useAuthStore.setState({
+    token: null,
+    isAuthenticated: false,
+    isLoading: false,
+    user: null,
+    hasLinkedWallet: false,
+    hasUnverifiedWallet: false,
+  });
+}
+
+interface FakePopup {
+  readonly closed: boolean;
+  close: () => void;
+}
+
+let popupClosed = false;
+let openCalls: Array<{ url: string; target: string; features: string }> = [];
+
+const fakePopup: FakePopup = {
+  get closed() {
+    return popupClosed;
+  },
+  close() {
+    popupClosed = true;
+  },
+};
+
+let savedOpen: typeof window.open | null = null;
+
+function installPopup(blocked = false): void {
+  openCalls = [];
+  popupClosed = false;
+  savedOpen = window.open;
+  window.open = ((url?: string | URL, target?: string, features?: string): Window | null => {
+    openCalls.push({ url: String(url), target: String(target), features: String(features) });
+    return blocked ? null : (fakePopup as unknown as Window);
+  }) as unknown as typeof window.open;
+}
+
+function postFromPopup(data: unknown, origin = window.location.origin): void {
+  window.dispatchEvent(new window.MessageEvent("message", { data, origin }));
+}
+
+function stubAuthApi(): ReturnType<typeof stubFetch> {
+  return stubFetch((url: string) => {
+    if (url.endsWith("/auth/refresh")) {
+      return jsonResponse({ accessToken: "popup-token", tokenType: "Bearer", expiresIn: 900 });
+    }
+    if (url.endsWith("/auth/me")) {
+      return jsonResponse({
+        userId: "user-1",
+        provider: "google",
+        avatarUrl: null,
+        displayName: "Ada",
+      });
+    }
+    if (url.endsWith("/wallets")) return jsonResponse([]);
+    return jsonResponse({ error: `unexpected request: ${url}` }, 500);
+  });
+}
 
 function LocationProbe() {
   const { pathname } = useLocation();
@@ -160,12 +268,18 @@ interface DialogOptions {
   onOpenChange?: (open: boolean) => void;
 }
 
+const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
 function dialogUi({ open = true, onOpenChange = () => {} }: DialogOptions = {}) {
   return createElement(
-    MemoryRouter,
-    { initialEntries: ["/"] },
-    createElement(ConnectWalletDialog, { open, onOpenChange }),
-    createElement(LocationProbe),
+    QueryClientProvider,
+    { client: queryClient },
+    createElement(
+      MemoryRouter,
+      { initialEntries: ["/"] },
+      createElement(ConnectWalletDialog, { open, onOpenChange }),
+      createElement(LocationProbe),
+    ),
   );
 }
 
@@ -199,6 +313,11 @@ async function typeAddress(
 }
 
 beforeEach(() => {
+  signInStore();
+  toastErrors = [];
+  linkCalls = 0;
+  linkMode = "real";
+  window.history.replaceState({}, "", "/");
   hadEthereum = Reflect.has(window, "ethereum");
   savedEthereum = testWindow().ethereum;
   Reflect.deleteProperty(window, "ethereum");
@@ -209,6 +328,10 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  signOutStore();
+  globalThis.fetch = realFetch;
+  if (savedOpen !== null) window.open = savedOpen;
+  savedOpen = null;
   connected = false;
   connectCalls = 0;
   connectPending = false;
@@ -222,6 +345,7 @@ afterEach(() => {
 afterAll(() => {
   wagmi.restore();
   sonner.restore();
+  link.restore();
   restoreGlobals();
   restoreDomGlobals();
 });
@@ -236,32 +360,151 @@ describe("ConnectWalletDialog", () => {
     return;
   }
 
-  test("is one named dialog with the two panels and the approved copy", () => {
+  test("is one named dialog with the grouped options and the explainer", () => {
     const view = renderDialog();
 
     const dialog = view.getByRole("dialog", { name: "Connect Wallet" });
     expect(view.getAllByRole("dialog")).toHaveLength(1);
 
     expect(view.getByLabelText("Wallet address")).not.toBeNull();
-    expect(view.getByRole("button", { name: "MetaMask" })).not.toBeNull();
-    expect(view.getByRole("button", { name: "Coinbase Wallet" })).not.toBeNull();
+    expect(view.getByRole("tablist", { name: "Connect options" })).not.toBeNull();
+    expect(view.getByRole("tab", { name: "MetaMask" })).not.toBeNull();
+    expect(view.getByRole("tab", { name: "Coinbase Wallet" })).not.toBeNull();
     expect(view.getByRole("button", { name: "Close" })).not.toBeNull();
 
     const explainer = view.getByRole("complementary", { name: "About wallets" });
-    expect(explainer.textContent).toContain("What is a wallet?");
-    expect(explainer.textContent).toContain("Your onchain account");
+    expect(explainer.textContent).toContain("Connect a wallet to trade");
+    expect(explainer.textContent).toContain("Your wallet holds your funds and signs your orders.");
     expect(explainer.textContent).toContain(
-      "We read your public address. We can't move your funds.",
+      "We only read the public address and cannot move your funds; proving ownership is a free signature, not a transaction.",
     );
-    expect(explainer.textContent).toContain("A free signature, not a transaction");
+    expect(explainer.textContent).toContain("Sign in to keep your data");
     expect(explainer.textContent).toContain(
-      "Sign a message to prove it's yours. No gas, no transaction.",
+      "Google or GitHub keeps your settings, alerts and layout on your account.",
+    );
+    expect(explainer.textContent).toContain(
+      "It is not a wallet: it cannot hold funds, sign orders, or move anything onchain.",
     );
 
     // The explainer is its own column, never nested in the address form.
     expect(explainer.closest("form")).toBeNull();
     // One explicit body only: the primitive must not auto-wrap a second one.
     expect(dialog.querySelectorAll('[data-slot="dialog-body"]')).toHaveLength(1);
+  });
+
+  test("nothing selected yet shows the explainer in the detail pane", () => {
+    const view = renderDialog();
+
+    const pane = view.getByRole("region", { name: "Selection details" });
+    expect(pane.getAttribute("aria-live")).toBe("polite");
+    expect(pane.textContent).toContain("Connect a wallet to trade");
+    expect(view.queryAllByRole("tab", { selected: true })).toHaveLength(0);
+    expect(view.getByRole("group", { name: "Address" })).not.toBeNull();
+  });
+
+  test("the right column separates the wallet and account explainers", () => {
+    const view = renderDialog();
+    const walletBlock = view.getByRole("region", { name: "Connect a wallet to trade" });
+    const accountBlock = view.getByRole("region", { name: "Sign in to keep your data" });
+
+    expect(walletBlock.textContent).toContain("Get a wallet");
+    expect(walletBlock.textContent).toContain("cannot move your funds");
+    expect(walletBlock.textContent).not.toMatch(/settings|alerts|layout/i);
+
+    expect(accountBlock.querySelector("a")).toBeNull();
+    expect(accountBlock.textContent).toContain("It is not a wallet");
+    expect(accountBlock.textContent).toContain("cannot hold funds");
+    expect(accountBlock.textContent).not.toContain("Get a wallet");
+
+    const headings = view
+      .getAllByRole("heading", { level: 2 })
+      .map((heading) => heading.textContent);
+    expect(headings).toContain("Connect a wallet to trade");
+    expect(headings).toContain("Sign in to keep your data");
+  });
+
+  test("the column divider sits in one symmetric gutter", () => {
+    const view = renderDialog();
+    const tablist = view.getByRole("tablist", { name: "Connect options" });
+    const grid = tablist.parentElement?.parentElement;
+    expect(grid).not.toBeNull();
+    expect(grid?.className).toContain("gap-stack");
+    expect(grid?.className).toContain("grid-cols-[minmax(0,4fr)_1px_minmax(0,6fr)]");
+
+    const divider = grid?.children[1];
+    expect(divider?.getAttribute("aria-hidden")).toBe("true");
+    expect(divider?.className).toContain("@min-[36rem]:w-px");
+
+    const details = view.getByRole("region", { name: "Selection details" });
+    expect(divider?.nextElementSibling?.contains(details)).toBe(true);
+
+    const body = grid?.parentElement?.parentElement;
+    expect(body?.className).toContain("px-(--panel-pad)");
+    expect(body?.className).toContain("pb-(--panel-pad)");
+
+    const header = view.getByRole("dialog").querySelector('[data-slot="dialog-header"]');
+    expect(header?.className).toContain("px-(--panel-pad)");
+
+    const titleRow = view.getByRole("dialog").querySelector('[data-slot="dialog-title-row"]');
+    const close = view.getByRole("button", { name: "Close" });
+    expect(titleRow?.contains(close)).toBe(true);
+    expect(close.className).toContain("size-(--icon-btn)");
+    expect(close.className).not.toContain("absolute");
+  });
+
+  test("signed out shows the grouped options with every control enabled", () => {
+    signOutStore();
+    const view = renderDialog();
+
+    expect(view.getByText("Popular")).not.toBeNull();
+    expect(view.getByText("Social")).not.toBeNull();
+    expect(view.getByRole("group", { name: "Address" })).not.toBeNull();
+
+    for (const name of [
+      "Continue with Google",
+      "Continue with GitHub",
+      "MetaMask",
+      "Coinbase Wallet",
+    ]) {
+      expect((view.getByRole("tab", { name }) as HTMLButtonElement).disabled).toBe(false);
+    }
+
+    expect((view.getByRole("button", { name: "View address" }) as HTMLButtonElement).disabled).toBe(
+      false,
+    );
+    expect((view.getByLabelText("Wallet address") as HTMLInputElement).disabled).toBe(false);
+  });
+
+  test("the sign-in gate copy is gone from the signed-out dialog", () => {
+    signOutStore();
+    const view = renderDialog();
+
+    expect(view.queryByText("Sign in to link a wallet")).toBeNull();
+    expect(view.getByRole("dialog").textContent).not.toContain("Sign in to link");
+    expect(view.getByRole("tab", { name: "MetaMask" })).not.toBeNull();
+    expect(view.getByLabelText("Wallet address")).not.toBeNull();
+  });
+
+  test("signed in replaces only the Social group and leaves the rest in place", () => {
+    const view = renderDialog();
+
+    expect(view.getByRole("tab", { name: "MetaMask" })).not.toBeNull();
+    expect(view.getByRole("tab", { name: "Coinbase Wallet" })).not.toBeNull();
+    expect(view.queryByRole("tab", { name: "Continue with Google" })).toBeNull();
+    expect(view.queryByRole("tab", { name: "Continue with GitHub" })).toBeNull();
+    expect(view.getByText("Ada")).not.toBeNull();
+    expect(view.getByRole("button", { name: "Sign out" })).not.toBeNull();
+    expect(view.getByLabelText("Wallet address")).not.toBeNull();
+
+    const tablist = view.getByRole("tablist", { name: "Connect options" });
+    const signOut = view.getByRole("button", { name: "Sign out" });
+    const address = view.getByLabelText("Wallet address");
+    expect(
+      tablist.compareDocumentPosition(signOut) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      signOut.compareDocumentPosition(address) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 
   test("invalid input shows the exact error, marks the field and does not navigate", async () => {
@@ -276,7 +519,8 @@ describe("ConnectWalletDialog", () => {
     expect(onOpenChange).not.toHaveBeenCalled();
   });
 
-  test("a valid address closes the dialog and opens the whale route", async () => {
+  test("a valid address works signed out and opens the whale route", async () => {
+    signOutStore();
     const onOpenChange = mock(() => {});
     const view = renderDialog({ onOpenChange });
 
@@ -322,12 +566,12 @@ describe("ConnectWalletDialog", () => {
   test("a missing MetaMask extension shows the install panel and never calls connect", async () => {
     const view = renderDialog();
 
-    fireEvent.click(view.getByRole("button", { name: "MetaMask" }));
+    fireEvent.click(view.getByRole("tab", { name: "MetaMask" }));
 
     await view.findByText("MetaMask isn't installed");
     expect(view.getByText("Install the MetaMask extension, then try again.")).not.toBeNull();
 
-    const install = view.getByRole("link", { name: "Install MetaMask" });
+    const install = view.getByRole("button", { name: "Install MetaMask" });
     expect(install.getAttribute("href")).toBe("https://metamask.io/download/");
     expect(install.getAttribute("target")).toBe("_blank");
     expect(install.getAttribute("rel")).toBe("noreferrer");
@@ -337,28 +581,42 @@ describe("ConnectWalletDialog", () => {
   test("a missing Coinbase extension shows its install panel", async () => {
     const view = renderDialog();
 
-    fireEvent.click(view.getByRole("button", { name: "Coinbase Wallet" }));
+    fireEvent.click(view.getByRole("tab", { name: "Coinbase Wallet" }));
 
     await view.findByText("Coinbase Wallet isn't installed");
     expect(view.getByText("Install the Coinbase Wallet extension, then try again.")).not.toBeNull();
 
-    const install = view.getByRole("link", { name: "Install Coinbase Wallet" });
+    const install = view.getByRole("button", { name: "Install Coinbase Wallet" });
     expect(install.getAttribute("href")).toBe("https://www.coinbase.com/wallet/downloads");
     expect(install.getAttribute("target")).toBe("_blank");
     expect(install.getAttribute("rel")).toBe("noreferrer");
     expect(connectCalls).toBe(0);
   });
 
-  test("a pending installed connection shows the extension prompt", async () => {
+  test("a wallet row selects and shows the opening pane, and Retry re-invokes", async () => {
     setEthereum({ isMetaMask: true });
     const view = renderDialog();
 
-    fireEvent.click(view.getByRole("button", { name: "MetaMask" }));
+    fireEvent.click(view.getByRole("tab", { name: "MetaMask" }));
 
     await view.findByText("Opening MetaMask…");
-    expect(view.getByText("Confirm in the MetaMask extension.")).not.toBeNull();
-    expect(view.getByRole("status").getAttribute("aria-live")).toBe("polite");
+    expect(view.getByText("Confirm connection in the extension.")).not.toBeNull();
+    expect(view.getByRole("tab", { name: "MetaMask" }).getAttribute("aria-selected")).toBe("true");
+    expect(view.getByRole("region", { name: "Selection details" }).getAttribute("aria-live")).toBe(
+      "polite",
+    );
     expect(connectCalls).toBe(1);
+
+    const consoleError = spyOn(console, "error").mockImplementation(() => {});
+    try {
+      connectOutcome = "reject";
+      fireEvent.click(view.getByRole("button", { name: "Retry" }));
+
+      await view.findByText("Couldn't connect to MetaMask");
+      expect(connectCalls).toBe(2);
+    } finally {
+      consoleError.mockRestore();
+    }
   });
 
   test("a rejected connection shows a friendly error", async () => {
@@ -369,13 +627,161 @@ describe("ConnectWalletDialog", () => {
     try {
       const view = renderDialog();
 
-      fireEvent.click(view.getByRole("button", { name: "MetaMask" }));
+      fireEvent.click(view.getByRole("tab", { name: "MetaMask" }));
 
       await view.findByText("Couldn't connect to MetaMask");
-      expect(view.getByText("Try again from the wallet list.")).not.toBeNull();
+      expect(view.getByText("Check the extension and try again.")).not.toBeNull();
+      expect(view.getByRole("button", { name: "Retry" })).not.toBeNull();
       expect(connectCalls).toBe(1);
     } finally {
       consoleError.mockRestore();
     }
+  });
+
+  test("a social row selects and shows the sign-in pane", async () => {
+    signOutStore();
+    installPopup();
+    const view = renderDialog();
+
+    fireEvent.click(view.getByRole("tab", { name: "Continue with Google" }));
+
+    await view.findByText("Opening Google…");
+    expect(
+      view.getByText("The sign-in window is open. This dialog stays right here."),
+    ).not.toBeNull();
+    expect(view.getByRole("button", { name: "Retry" })).not.toBeNull();
+    expect(view.getByRole("button", { name: "Cancel" })).not.toBeNull();
+    expect(
+      view.getByRole("tab", { name: "Continue with Google" }).getAttribute("aria-selected"),
+    ).toBe("true");
+    expect(openCalls).toHaveLength(1);
+  });
+
+  test("a blocked popup offers the new-tab fallback in the detail pane", async () => {
+    signOutStore();
+    installPopup(true);
+    const view = renderDialog();
+
+    fireEvent.click(view.getByRole("tab", { name: "Continue with Google" }));
+
+    await view.findByText("Your browser blocked the sign-in window.");
+    const fallback = view.getByRole("button", { name: "Open Google sign-in in a new tab" });
+    expect(fallback.getAttribute("href")).toBe("/api/auth/google/login");
+    expect(fallback.getAttribute("target")).toBe("_blank");
+    expect(openCalls).toHaveLength(1);
+    expect(openCalls[0]?.url).toBe("/api/auth/google/login");
+    expect(openCalls[0]?.target).toBe("0xsignal-auth");
+  });
+
+  test("auth:ok advances the pane and shows the account", async () => {
+    signOutStore();
+    installPopup();
+    stubAuthApi();
+    const view = renderDialog();
+
+    fireEvent.click(view.getByRole("tab", { name: "Continue with Google" }));
+
+    await view.findByText("Opening Google…");
+    postFromPopup({ type: "auth:ok" });
+
+    await view.findByText("Signing you in…");
+    await act(async () => {
+      signInStore();
+    });
+
+    await waitFor(() => {
+      expect(view.getAllByText("Signed in with Google").length).toBeGreaterThan(0);
+    });
+    expect(view.queryByRole("tab", { name: "Continue with Google" })).toBeNull();
+    expect(view.getByRole("tab", { name: "MetaMask" })).not.toBeNull();
+    expect(view.getAllByText("Ada").length).toBeGreaterThan(0);
+  });
+
+  test("auth:error drives the detail pane and keeps the wallet options", async () => {
+    signOutStore();
+    installPopup();
+    const view = renderDialog();
+
+    fireEvent.click(view.getByRole("tab", { name: "Continue with GitHub" }));
+
+    await view.findByText("Opening GitHub…");
+    postFromPopup({ type: "auth:error", message: "Access denied by GitHub." });
+
+    await view.findByText("Access denied by GitHub.");
+    expect(view.getByRole("button", { name: "Retry" })).not.toBeNull();
+    expect(view.getByRole("tab", { name: "Continue with Google" })).not.toBeNull();
+    expect(view.getByRole("tab", { name: "MetaMask" })).not.toBeNull();
+  });
+
+  test("connecting a wallet while signed out keeps the dialog open with the pending notice", async () => {
+    signOutStore();
+    setEthereum({ isMetaMask: true });
+    connectOutcome = "success";
+    const onOpenChange = mock(() => {});
+    const view = renderDialog({ onOpenChange });
+
+    fireEvent.click(view.getByRole("tab", { name: "MetaMask" }));
+
+    await view.findByText("Wallet connected. Sign in to link it to your account.");
+    expect(view.getByRole("button", { name: "Sign in with Google" })).not.toBeNull();
+    expect(view.getByRole("button", { name: "Sign in with GitHub" })).not.toBeNull();
+    expect(onOpenChange).not.toHaveBeenCalled();
+
+    connected = true;
+    view.rerender(dialogUi({ onOpenChange }));
+
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(view.getByRole("dialog", { name: "Connect Wallet" })).not.toBeNull();
+    const pane = view.getByRole("region", { name: "Selection details" });
+    expect(pane.textContent).toContain("Not linked to your account");
+    expect(view.getByRole("tab", { name: "MetaMask" })).not.toBeNull();
+    expect(connectCalls).toBe(1);
+  });
+
+  test("signing in while a wallet is pending links it exactly once", async () => {
+    signOutStore();
+    setEthereum({ isMetaMask: true });
+    connectOutcome = "success";
+    stubFetch(() => jsonResponse([]));
+    const view = renderDialog();
+
+    fireEvent.click(view.getByRole("tab", { name: "MetaMask" }));
+    await view.findByText("Wallet connected. Sign in to link it to your account.");
+    expect(linkCalls).toBe(1);
+
+    linkMode = "linked";
+    await act(async () => {
+      signInStore();
+    });
+
+    await waitFor(() => {
+      expect(linkCalls).toBe(2);
+    });
+    expect(view.queryByRole("tab", { name: "Continue with Google" })).toBeNull();
+    expect(view.getAllByText("Ada").length).toBeGreaterThan(0);
+
+    await act(async () => {
+      signOutStore();
+      signInStore();
+    });
+    expect(linkCalls).toBe(2);
+  });
+
+  test("signing out while a wallet is connected keeps it shown and marks it not linked", async () => {
+    signInStore();
+    useAuthStore.setState({ hasLinkedWallet: true });
+    connected = true;
+    stubFetch(() => jsonResponse({}));
+    const view = renderDialog();
+
+    expect(view.getByText("Linked to your account")).not.toBeNull();
+    expect(view.getByText("0x0000…00a1")).not.toBeNull();
+
+    fireEvent.click(view.getByRole("button", { name: "Sign out" }));
+
+    await view.findByText("Not linked to your account");
+    expect(view.getByText("0x0000…00a1")).not.toBeNull();
+    expect(view.getByRole("tab", { name: "Continue with Google" })).not.toBeNull();
+    expect(view.getByRole("tab", { name: "MetaMask" })).not.toBeNull();
   });
 });
