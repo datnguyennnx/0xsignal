@@ -180,24 +180,12 @@ describe("material core", () => {
       expect(darkMaterial).not.toContain(token);
     }
 
-    expect(declaration(sharedMaterial, "--material-alpha")).toBe(
-      String(materialDefault("materialAlpha")),
-    );
-    expect(declaration(sharedMaterial, "--material-edge")).toBe(
-      String(materialDefault("materialEdge")),
-    );
-    expect(declaration(sharedMaterial, "--material-sheen")).toBe(
-      String(materialDefault("materialSheen")),
-    );
-    expect(declaration(sharedMaterial, "--material-blur")).toBe(
-      `${materialDefault("materialBlur")}px`,
-    );
-    expect(declaration(sharedMaterial, "--material-saturate")).toBe(
-      String(materialDefault("materialSaturation")),
-    );
-    expect(declaration(sharedMaterial, "--material-tint-alpha")).toBe(
-      String(materialDefault("materialTint")),
-    );
+    expect(declaration(sharedMaterial, "--material-alpha")).toBe("0.4");
+    expect(declaration(sharedMaterial, "--material-edge")).toBe("1");
+    expect(declaration(sharedMaterial, "--material-sheen")).toBe("1");
+    expect(declaration(sharedMaterial, "--material-blur")).toBe("24px");
+    expect(declaration(sharedMaterial, "--material-saturate")).toBe("1.4");
+    expect(declaration(sharedMaterial, "--material-tint-alpha")).toBe("0.12");
     expect(declaration(sharedMaterial, "--material-ambient-tint")).toContain("var(--p-moss-edge)");
     expect(declaration(sharedMaterial, "--material-contact")).toContain(
       "var(--material-ambient-tint)",
@@ -295,7 +283,7 @@ describe("material core", () => {
     );
     expect(source.paint).not.toMatch(/hover[^{]*{[^}]*azimuth/);
     expect(source.paint).toMatch(
-      /\[data-role="pane"\] \[data-role="card"\][\s\S]*?--surface-key-strength:\s*calc\(var\(--surface-key-raw\) \* 0\.5\)/,
+      /:is\(\[data-role="pane"\], \[data-role="card"\], \[data-role="overlay"\]\)[\s\S]*?--surface-key-strength:\s*calc\(var\(--surface-key-raw\) \* 0\.5\)/,
     );
     for (const block of [lightMaterial, darkMaterial]) {
       expect(declaration(block, "--ambient-2")).toBe("transparent");
@@ -336,44 +324,59 @@ describe("material core", () => {
     expect(all).not.toMatch(/\b360deg\b/);
   });
 
-  test("draws focus inside the glass, never as an outer ring", () => {
+  test("paints focus as an inner glass press, never an ink ring", () => {
     const block = (selector: string): string => {
       const start = source.utilities.indexOf(selector);
       expect(start).toBeGreaterThan(-1);
       return source.utilities.slice(start, source.utilities.indexOf("}", start));
     };
 
-    const hairline = "inset 0 0 0 var(--focus-width) var(--focus-color)";
-    expect(source.utilities).toContain(
-      `:focus-visible {\n    outline: none;\n    box-shadow: ${hairline};`,
+    const focus = block(":focus-visible,\n").replaceAll(/\s+/g, " ");
+    expect(focus).toContain("inset 0 var(--light-rim-width) 0 0 var(--material-specular-top)");
+    expect(focus).toContain(
+      "--material-occlusion, inset 0 calc(-1 * var(--light-rim-width)) 0 0 var(--focus-occlusion)",
     );
+    expect(focus).toContain(
+      "0 0 var(--focus-glow) color-mix(in srgb, var(--focus-color) 30%, transparent)",
+    );
+    expect(focus).toContain("outline: none");
+    expect(focus).not.toContain("scale:");
+    expect(focus).not.toContain("inset 0 0 0");
 
-    const upgrade = block(".focus-ring:focus-visible,");
-    expect(upgrade).toContain(hairline);
-    expect(upgrade).toContain("color-mix(in srgb, var(--focus-color) 28%, transparent)");
-    expect(upgrade).toContain("transform: scale(var(--focus-scale))");
-    expect(upgrade).not.toContain("outline: var(");
+    const active = block(":focus-visible:active,\n");
+    expect(active).toContain("inset 0 var(--light-rim-width) 0 0 var(--focus-occlusion)");
+    expect(active).toContain(
+      "inset 0 calc(-1 * var(--light-rim-width)) 0 0 var(--material-specular-bottom)",
+    );
+    expect(active).toContain("color-mix(in srgb, var(--focus-color) 20%, transparent)");
+    expect(active).toContain("--press: 1");
+    expect(active).not.toContain("scale:");
+    expect(active).not.toContain("inset 0 0 0");
 
-    for (const selector of [
-      ".focus-inset:focus-visible {",
-      '.invalid-ring[aria-invalid="true"] {',
-    ]) {
-      expect(block(selector)).not.toContain("outline: var(");
-    }
+    expect(block(".focus-delegated:focus-visible::after {")).toContain(
+      "box-shadow: var(--focus-glass)",
+    );
+    expect(block('.invalid-ring[aria-invalid="true"],')).not.toContain("inset 0 0 0");
 
-    expect(source.utilities).not.toMatch(/--focus-[a-z-]+\s*:/);
-    expect(source.utilities).toMatch(
-      /a\[href="#main-content"\]:focus-visible\s*{[^}]*outline:\s*var\(--focus-width\) solid/,
+    expect(all).not.toContain("inset 0 0 0");
+    const outlines = [...source.utilities.matchAll(/outline:\s*([^;]+);/g)].map((match) =>
+      match[1]?.trim(),
+    );
+    expect(outlines.length).toBeGreaterThan(0);
+    expect(outlines.every((value) => value === "none")).toBe(true);
+    expect(source.utilities).not.toContain('a[href="#main-content"]');
+
+    expect(source.a11y).toMatch(
+      /@media \(prefers-contrast: more\)[\s\S]*?outline:\s*var\(--focus-width\) solid var\(--focus-color\)/,
+    );
+    expect(source.a11y).toMatch(
+      /@media \(forced-colors: active\)[\s\S]*?outline:\s*var\(--focus-width\) solid Highlight/,
     );
   });
 
   test("emits and consumes the specular and refraction dials", () => {
-    expect(declaration(sharedMaterial, "--material-specular")).toBe(
-      String(materialDefault("materialSpecular")),
-    );
-    expect(declaration(sharedMaterial, "--material-refraction")).toBe(
-      String(materialDefault("materialRefraction")),
-    );
+    expect(declaration(sharedMaterial, "--material-specular")).toBe("1");
+    expect(declaration(sharedMaterial, "--material-refraction")).toBe("0.35");
     expect(declaration(sharedMaterial, "--material-specular-reach")).toContain(
       "var(--material-specular)",
     );
@@ -381,35 +384,32 @@ describe("material core", () => {
     expect(source.paint).toContain("var(--material-refraction)");
   });
 
-  test("keeps the dark reflection inside the research band", () => {
-    const alpha = (name: string): number => {
-      const raw = declaration(darkMaterial, name);
+  test("keeps the edge strength equal across both modes", () => {
+    const alpha = (block: string, name: string): number => {
+      const raw = declaration(block, name);
       const match = /calc\(([\d.]+) \* var\(--material-edge\)\)/.exec(raw);
       expect(match).not.toBeNull();
       return Number(match?.[1] ?? 0);
     };
-    const band = (name: string, min: number, max: number): void => {
-      expect(alpha(name)).toBeGreaterThanOrEqual(min);
-      expect(alpha(name)).toBeLessThanOrEqual(max);
-    };
 
-    band("--material-rim-specular", 0.8, 0.9);
-    band("--material-rim-top", 0.5, 0.6);
-    band("--material-rim-bright", 0.66, 0.8);
-    band("--material-rim-shoulder", 0.34, 0.42);
-    band("--material-rim-wall", 0.44, 0.54);
-    band("--material-rim-body", 0.22, 0.28);
-    band("--material-rim-occlusion", 0.4, 0.5);
-    band("--material-rim-exit", 0.5, 0.6);
-    band("--material-rim-fill", 0.24, 0.32);
-    band("--material-rim-bloom", 0.34, 0.44);
-    band("--material-rim-contact", 0.42, 0.5);
-
+    for (const name of [
+      "--material-rim-top",
+      "--material-rim-bright",
+      "--material-rim-specular",
+      "--material-rim-shoulder",
+      "--material-rim-bounce",
+      "--material-rim-occlusion",
+    ]) {
+      expect(alpha(darkMaterial, name)).toBe(alpha(lightMaterial, name));
+    }
+    expect(alpha(lightMaterial, "--material-rim-specular")).toBe(0.94);
+    expect(alpha(darkMaterial, "--material-rim-shoulder")).toBeLessThan(
+      alpha(darkMaterial, "--material-rim-specular"),
+    );
     expect(declaration(darkMaterial, "--material-rim-specular")).toContain("oklch(1 0 0");
+    expect(declaration(darkMaterial, "--material-rim-occlusion")).toContain("oklch(0.02 0.01 145");
     expect(declaration(darkMaterial, "--material-rim-wall")).toContain("oklch(0.02 0.01 145");
     expect(declaration(darkMaterial, "--material-rim-bloom")).toContain("oklch(0.86 0.03 140");
-    expect(alpha("--material-rim-shoulder")).toBeLessThan(alpha("--material-rim-specular"));
-    expect(alpha("--material-rim-wall")).toBeLessThan(alpha("--material-rim-specular"));
   });
 
   test("keeps one owner for mode-invariant semantic aliases", () => {
@@ -432,7 +432,6 @@ describe("material core", () => {
       "--focus-width",
       "--focus-offset",
       "--focus-glow",
-      "--focus-scale",
       "--selected-ink",
       "--selected-edge",
       "--selected-shadow",
@@ -479,32 +478,70 @@ describe("material core", () => {
     }
   });
 
-  test("paints one field edge and resolves one role for every field", () => {
+  test("dresses every field in the shared material edge, never an ink ring", () => {
     const role = (component: string): string | undefined =>
       /surfaceAttrs\(\{\s*role:\s*"([a-z]+)"/.exec(component)?.[1];
     expect(role(inputSource)).toBe("well");
     expect(role(nativeSelectSource)).toBe("well");
 
-    const edge = declaration(sharedMaterial, "--field-edge");
-    expect(edge).toContain("var(--text-primary)");
-    expect(edge).toMatch(/^color-mix\(in srgb, var\(--text-primary\) \d+%, transparent\)$/);
-
     const fieldRule =
       source.paint.match(
         /\[data-role="well"\]:is\(\[data-slot="input"\], \[data-slot="native-select"\]\)\s*\{[^}]*}/,
       )?.[0] ?? "";
+    expect(fieldRule).toContain("var(--material-occlusion)");
+    expect(fieldRule).toContain("inset 0 var(--light-rim-width) 0 0 var(--material-specular-top)");
+    expect(fieldRule).toContain(
+      "inset 0 calc(-1 * var(--light-rim-width)) 0 0 var(--material-specular-bottom)",
+    );
+    expect(fieldRule).toContain("calc(var(--material-rim-band) * 4) var(--material-rim-fill)");
     expect(fieldRule).toContain("var(--well-shadow)");
-    expect(fieldRule).toContain("inset 0 0 0 1px var(--field-edge)");
-    expect(source.paint.match(/var\(--field-edge\)/g) ?? []).toHaveLength(1);
-    for (const nonField of [buttonSource, segmentedSource, checkboxSource]) {
-      expect(nonField).not.toContain("--field-edge");
+    expect(fieldRule).not.toMatch(/inset 0 0 0/);
+    expect(fieldRule).not.toContain("var(--text-primary)");
+
+    const insetEdge = declaration(sharedMaterial, "--material-inset-edge");
+    expect(insetEdge).toContain("inset 0 var(--light-rim-width) 0 0 var(--material-specular-top)");
+    expect(insetEdge).toContain(
+      "inset 0 calc(-1 * var(--light-rim-width)) 0 0 var(--material-specular-bottom)",
+    );
+    expect(declaration(sharedMaterial, "--material-inner-glow")).toContain(
+      "calc(var(--material-rim-band) * 4) var(--material-rim-fill)",
+    );
+    expect(source.material).not.toContain("--field-edge");
+    expect(source.paint).not.toContain("--field-edge");
+
+    for (const field of [inputSource, nativeSelectSource]) {
+      expect(field).not.toContain("--field-edge");
+      expect(field).not.toContain("box-shadow");
     }
   });
 
-  test("never blurs a control", () => {
-    expect(resolveSurfaceRole("control").blur).toBe(false);
-    expect(declaration(sharedMaterial, "--material-chrome-backdrop")).toBe("none");
-    expect(source.paint).toMatch(/\[data-role="control"\]\s*{[^}]*--surface-backdrop:\s*none/);
+  test("paints a control as glass with a real backdrop and edge", () => {
+    const control = resolveSurfaceRole("control");
+    expect(control.material).toBe("thin");
+    expect(control.blur).toBe(true);
+    expect(declaration(sharedMaterial, "--material-thin-backdrop")).toBe(
+      "var(--material-backdrop)",
+    );
+    expect(declaration(source.material, "--material-backdrop")).toContain("blur(");
+
+    const controlRule = source.paint.match(/\[data-role="control"\]\s*{[^}]*}/)?.[0] ?? "";
+    expect(controlRule).not.toContain("--surface-backdrop: none");
+    expect(controlRule).toMatch(/--material-blur-k:\s*0\.75/);
+    expect(controlRule).toContain("--material-inset-edge");
+    expect(controlRule).toContain("--material-inner-glow");
+
+    // Surface-on-surface flattening targets card/overlay only; a control keeps its glass.
+    expect(source.paint).toMatch(
+      /:is\(\[data-role="pane"\], \[data-role="card"\], \[data-role="overlay"\]\)\s*:is\(\[data-role="card"\], \[data-role="overlay"\]\)/,
+    );
+    expect(source.paint).not.toMatch(/\[data-role="overlay"\] \[data-role="control"\]/);
+  });
+
+  test("selects through the material light, not a drawn border", () => {
+    expect(source.paint).toMatch(/--l-sel-gain:\s*calc\(1 \+ 0\.75 \* var\(--sel, 0\)\)/);
+    expect(source.paint).toMatch(/--l-rim:[\s\S]*?var\(--l-sel-gain\)/);
+    expect(source.paint).toMatch(/--l-tint-strength:[\s\S]*?var\(--sel, 0\) \* 16%/);
+    expect(source.paint).not.toMatch(/border(?:-width|-style)?: [^;]*--focus-color/);
   });
 
   test("blurs overlays once per region", () => {
@@ -515,10 +552,10 @@ describe("material core", () => {
     expect(declaration(source.material, "--material-backdrop")).toContain(
       "blur(calc(var(--material-blur)",
     );
-    expect(declaration(sharedMaterial, "--material-blur")).toBe(
-      `${materialDefault("materialBlur")}px`,
+    expect(declaration(sharedMaterial, "--material-blur")).toBe("24px");
+    expect(source.paint).toMatch(
+      /:is\(\[data-role="pane"\], \[data-role="card"\], \[data-role="overlay"\]\)\s*:is\(\[data-role="card"\], \[data-role="overlay"\]\)/,
     );
-    expect(source.paint).toMatch(/\[data-role="overlay"\] \[data-role="overlay"\]/);
   });
 
   test("blurs thin surfaces and the pane at half the shared blur", () => {
@@ -586,15 +623,9 @@ describe("material core", () => {
   });
 
   test("keeps the dark identity at material defaults", () => {
-    expect(declaration(sharedMaterial, "--material-alpha")).toBe(
-      String(materialDefault("materialAlpha")),
-    );
-    expect(declaration(sharedMaterial, "--material-edge")).toBe(
-      String(materialDefault("materialEdge")),
-    );
-    expect(declaration(sharedMaterial, "--material-sheen")).toBe(
-      String(materialDefault("materialSheen")),
-    );
+    expect(declaration(sharedMaterial, "--material-alpha")).toBe("0.4");
+    expect(declaration(sharedMaterial, "--material-edge")).toBe("1");
+    expect(declaration(sharedMaterial, "--material-sheen")).toBe("1");
 
     expect(declaration(darkMaterial, "--material-thin-fill")).toContain(
       "calc(38% * var(--material-alpha))",
@@ -623,7 +654,7 @@ describe("material core", () => {
       "calc(0.94 * var(--material-edge))",
     );
     expect(declaration(darkMaterial, "--material-rim-bounce")).toContain(
-      "calc(0.18 * var(--material-edge))",
+      "calc(0.42 * var(--material-edge))",
     );
     expect(declaration(lightMaterial, "--material-rim-exit")).toContain("oklch(0.3 0.02 132");
     expect(declaration(lightMaterial, "--material-rim-exit")).not.toContain("oklch(1 0 0");
@@ -634,6 +665,14 @@ describe("material core", () => {
     expect(declaration(darkMaterial, "--material-rim-bloom")).toContain("oklch(0.86 0.03 140");
     expect(declaration(lightMaterial, "--well-shadow")).toContain("var(--material-rim-well)");
     expect(declaration(darkMaterial, "--well-shadow")).toContain("var(--material-rim-well)");
+  });
+
+  test("keeps the CSS fallback neutral and the default preset liquid", () => {
+    expect(appearanceModule.DEFAULT_APPEARANCE.materialPreset).toBe("liquid");
+    expect(materialDefault("materialBlur")).toBe(18);
+    expect(materialDefault("materialAlpha")).toBe(0.32);
+    expect(declaration(sharedMaterial, "--material-blur")).toBe("24px");
+    expect(declaration(sharedMaterial, "--material-alpha")).toBe("0.4");
   });
 
   test("keeps the scroll edge visible", () => {
@@ -675,7 +714,8 @@ describe("material core", () => {
     expect(darkMaterial).toContain("--material-rim-top:");
 
     const controlRule = source.paint.match(/\[data-role="control"\]\s*{[^}]*}/)?.[0] ?? "";
-    expect(controlRule).toContain("--surface-backdrop: none");
+    expect(controlRule).not.toContain("--surface-backdrop: none");
+    expect(controlRule).toMatch(/--material-blur-k:\s*0\.75/);
     expect(controlRule).not.toContain("border");
     expect(controlRule).not.toContain("material-chrome-edge");
     expect(source.paint).not.toMatch(/border(?:-width|-style)?:\s*[^;]*1px/);

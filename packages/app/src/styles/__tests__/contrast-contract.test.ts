@@ -248,9 +248,31 @@ function band(mode: Mode): { label: string; rgb: Rgb }[] {
   return entries;
 }
 
-// The orderbook card is a regular material: 64% fill at 0.4 plus the 12% tint, over the
-// canvas field it sits on, and an in-range row adds its own overlay above the wash.
-const BOOK_PANE_ALPHA = 1 - (1 - 0.64 * 0.4) * (1 - 0.12);
+function appliedBand(mode: Mode, preset: Record<string, number>): { label: string; rgb: Rgb }[] {
+  const canvas = toLinear(resolve("--surface-canvas", mode));
+  const base = toLinear(resolve("--surface-base", mode));
+  const tint = toLinear(resolve("--surface-base", mode));
+  const entries = [
+    { label: "canvas", rgb: canvas },
+    { label: "base", rgb: base },
+  ];
+  for (const thickness of ["thin", "regular", "thick"] as const) {
+    const fill = fillColor(mode, thickness);
+    const applied = { ...fill, alpha: fill.alpha * (preset.materialAlpha ?? 0) };
+    entries.push({ label: `${thickness} on canvas`, rgb: composite(applied, canvas) });
+    entries.push({ label: `${thickness} on base`, rgb: composite(applied, base) });
+  }
+  return entries.map((entry) => ({
+    label: entry.label,
+    rgb: overRgb(tint, preset.materialTint ?? 0, entry.rgb),
+  }));
+}
+
+// The orderbook card is a regular material at the applied default preset: 64% fill at the
+// default alpha plus the default tint, over the canvas field it sits on, and an in-range row
+// adds its own overlay above the wash.
+const BOOK_PANE_ALPHA =
+  1 - (1 - 0.64 * materialDefault("materialAlpha")) * (1 - materialDefault("materialTint"));
 
 function bookSurface(mode: Mode, fill: Color): Rgb {
   const wallpaper = resolve(mode === "light" ? "--p-paper-field" : "--p-night-field", mode);
@@ -343,7 +365,11 @@ describe("AA contrast by construction", () => {
       }
     }
 
-    expect(utilitiesSource).toContain("inset 0 0 0 var(--focus-width) var(--focus-color)");
+    expect(utilitiesSource).toContain(
+      "0 0 var(--focus-glow) color-mix(in srgb, var(--focus-color) 30%, transparent)",
+    );
+    expect(utilitiesSource).not.toContain("--focus-scale");
+    expect(utilitiesSource).not.toContain("inset 0 0 0");
   });
 
   test("selected fill keeps ink at AA", () => {
@@ -406,23 +432,17 @@ describe("AA contrast by construction", () => {
     expect(dark).toEqual([0.08, 0.1, 0.12]);
   });
 
-  test("frosted owns the 24px blur and the shared saturation", () => {
-    expect(materialShared.get("--material-blur")).toBe(`${materialDefault("materialBlur")}px`);
-    expect(materialShared.get("--material-saturate")).toBe(
-      String(materialDefault("materialSaturation")),
-    );
-    expect(materialShared.get("--material-tint-alpha")).toBe(
-      String(materialDefault("materialTint")),
-    );
+  test("keeps the shared CSS recipe on the neutral baseline", () => {
+    expect(materialShared.get("--material-blur")).toBe("24px");
+    expect(materialShared.get("--material-saturate")).toBe("1.4");
+    expect(materialShared.get("--material-tint-alpha")).toBe("0.12");
+    expect(materialShared.get("--material-alpha")).toBe("0.4");
     expect(materialShared.get("--material-backdrop")).toContain("var(--material-blur)");
     expect(materialShared.get("--material-backdrop")).toContain("var(--material-saturate)");
     expect(materialShared.get("--material-backdrop")).toContain("var(--material-blur-k");
-    expect(materialShared.get("--material-specular")).toBe(
-      String(materialDefault("materialSpecular")),
-    );
-    expect(materialShared.get("--material-refraction")).toBe(
-      String(materialDefault("materialRefraction")),
-    );
+    expect(materialShared.get("--material-specular")).toBe("1");
+    expect(materialShared.get("--material-refraction")).toBe("0.35");
+    expect(materialShared.get("--material-sheen")).toBe("1");
     expect(materialShared.get("--scrim-strength")).toBe("1");
     expect(materialShared.get("--material-thin-backdrop")).toBe("var(--material-backdrop)");
     expect(materialShared.get("--material-regular-backdrop")).toBe("var(--material-backdrop)");
@@ -456,10 +476,21 @@ describe("AA contrast by construction", () => {
     }
   });
 
+  test("the applied liquid default clears AA on every surface", () => {
+    for (const mode of ["light", "dark"] as const) {
+      const ink = toLinear(resolve("--text-primary", mode));
+      const muted = toLinear(resolve("--text-secondary", mode));
+      for (const entry of appliedBand(mode, presetTable().liquid)) {
+        expect(contrast(ink, entry.rgb)).toBeGreaterThanOrEqual(4.5);
+        expect(contrast(muted, entry.rgb)).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
   test("keeps the dark cap brighter than the layer it sits on", () => {
     const raw = darkMaterial.get("--material-rim-specular") ?? "";
     const alpha = Number(/calc\(([\d.]+) \* var\(--material-edge\)\)/.exec(raw)?.[1] ?? 0);
-    expect(alpha).toBeGreaterThanOrEqual(0.8);
+    expect(alpha).toBeGreaterThanOrEqual(0.9);
 
     for (const thickness of ["thin", "regular", "thick"] as const) {
       const fill = composite(
@@ -645,10 +676,9 @@ describe("AA contrast by construction", () => {
 
   test("flattens nested material instead of stacking alpha", () => {
     expect(materialSheetSource).toMatch(
-      /\[data-role="pane"\] \[data-role="card"\],[\s\S]*?\[data-role="overlay"\] \[data-role="overlay"\]\s*{[^}]*--surface-fill:\s*var\(--material-opaque-fill\)/,
+      /:is\(\[data-role="pane"\], \[data-role="card"\], \[data-role="overlay"\]\)\s*:is\(\[data-role="card"\], \[data-role="overlay"\]\):not\(\[data-slot="dialog-content"\]\)\s*{[^}]*--surface-fill:\s*var\(--material-opaque-fill\)/,
     );
-    expect(materialSheetSource).toMatch(/\[data-role="pane"\] \[data-role="overlay"\]/);
-    expect(materialSheetSource).toMatch(/\[data-role="card"\] \[data-role="card"\]/);
+    expect(materialSheetSource).toMatch(/\[data-role="overlay"\]\[data-stack="material"\]/);
     expect(materialShared.get("--material-opaque-edge")).toBe("0 0 transparent");
     expect(materialShared.get("--material-opaque-backdrop")).toBe("none");
   });

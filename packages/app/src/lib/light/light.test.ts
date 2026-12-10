@@ -369,7 +369,8 @@ describe("initial light", () => {
     const dialog = readFileSync(new URL("../../components/ui/dialog.tsx", import.meta.url), "utf8");
     expect(dialog).toContain('from "@/lib/light/use-light-ref"');
     expect(dialog).toContain("useLightRef()");
-    expect(dialog).toMatch(/ref=\{lightRef\}/);
+    expect(dialog).toContain("lightRef(node)");
+    expect(dialog).toContain("ref={attachPopup}");
   });
 
   test("hands the no-backdrop fallback to the light registry", () => {
