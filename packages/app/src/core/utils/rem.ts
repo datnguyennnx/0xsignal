@@ -6,7 +6,7 @@ const FALLBACK_ROOT_FONT_SIZE_PX = 16;
 let epoch = 0;
 let cache: { value: number; epoch: number } | null = null;
 
-function readRootFontSizePx(): number {
+export function readRootFontSizePx(): number {
   if (typeof document === "undefined") return FALLBACK_ROOT_FONT_SIZE_PX;
   try {
     const raw = getComputedStyle(document.documentElement).fontSize;
@@ -68,7 +68,7 @@ function attachSharedListeners(): () => void {
     });
     attributeObserver.observe(document.documentElement, {
       attributes: true,
-      attributeFilter: ["style", "class", "data-ui-scale", "data-density", "data-radius"],
+      attributeFilter: ["class", "data-ui-scale", "data-density", "data-radius"],
     });
   }
 

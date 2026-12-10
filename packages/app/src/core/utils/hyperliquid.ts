@@ -2,8 +2,7 @@ import { type WsMarketInterval, WS_MARKET_INTERVALS } from "@0xsignal/shared";
 
 export type HLInterval = WsMarketInterval;
 
-/** The single settlement/quote currency the app assumes across trading surfaces. */
-export const QUOTE_ASSET = "USDC";
+export { QUOTE_ASSET, decodeCandleKey } from "./instrument";
 
 export const mapToHLInterval = (interval: string): HLInterval =>
   WS_MARKET_INTERVALS.find((v) => v === interval) ?? "1h";
@@ -42,6 +41,14 @@ export interface L2BookLevel {
   px: string;
   sz: string;
   n: number;
+}
+
+export function replaceBookLevels(
+  target: Map<string, L2BookLevel>,
+  levels: readonly L2BookLevel[],
+): void {
+  target.clear();
+  for (const level of levels) target.set(level.px, level);
 }
 
 /** The protocol ceiling: l2Book sends at most 20 levels per side (5 on fast). */

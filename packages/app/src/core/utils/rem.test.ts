@@ -1,7 +1,10 @@
 /// <reference types="bun-types" />
 import { describe, expect, test } from "bun:test";
 
-import { getRootFontSizePx, remToPxAt, subscribeRootFontSize } from "./rem";
+const remSpecifier = "./rem?isolated";
+const { getRootFontSizePx, remToPxAt, subscribeRootFontSize } = (await import(
+  remSpecifier
+)) as typeof import("./rem");
 
 type Listener = () => void;
 
