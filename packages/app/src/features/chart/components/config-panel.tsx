@@ -64,7 +64,7 @@ function IndicatorConfigPanelInner({
   const activeCount = activeIndicators.length;
 
   return (
-    <div className="flex flex-col h-full min-h-0 overflow-hidden bg-transparent">
+    <div className="flex flex-col h-full min-h-0 overflow-hidden">
       <div className="p-panel">
         <div className="flex items-start justify-between gap-inline">
           <div className="min-w-0 flex flex-col gap-field">
@@ -98,9 +98,8 @@ function IndicatorConfigPanelInner({
             ))}
           </div>
         ) : (
-          <div className="flex items-center justify-center min-h-[clamp(10rem,30dvh,14rem)]">
+          <div className="flex items-center justify-center min-h-(--panel-state-min-h)">
             <EmptyState
-              variant="panel"
               className="min-w-0 px-4"
               title="Fixed Model"
               description="This strategy utilizes fixed institutional logic and does not require manual parameter adjustment."
@@ -113,7 +112,7 @@ function IndicatorConfigPanelInner({
         <div className="grid grid-cols-1 gap-field">
           <Button
             variant="outline"
-            className="font-semibold active:scale-[0.97]"
+            className="font-semibold"
             onClick={() => {
               if (matchingActiveInstance !== undefined) {
                 onRemoveInstance(matchingActiveInstance.instanceId);
@@ -125,10 +124,7 @@ function IndicatorConfigPanelInner({
             Delete
           </Button>
 
-          <Button
-            className="font-semibold active:scale-[0.97] bg-info text-primary-foreground hover:bg-info/80"
-            onClick={handleApply}
-          >
+          <Button variant="accent" className="font-semibold" onClick={handleApply}>
             <Plus className="size-icon-sm" />
             {matchingActiveInstance ? "Update" : "Add"}
           </Button>

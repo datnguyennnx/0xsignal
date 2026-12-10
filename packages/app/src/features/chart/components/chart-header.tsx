@@ -1,6 +1,6 @@
 import { memo } from "react";
 import { cn } from "cn";
-import { Button } from "@/components/ui/button";
+import { Segmented, type SegmentedOption } from "@/components/ui/segmented";
 import { DEFAULT_INTERVALS, ALL_INTERVALS } from "../utils/constants";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 
@@ -9,6 +9,11 @@ interface ChartHeaderProps {
   onIntervalChange: (interval: string) => void;
   children?: React.ReactNode;
 }
+
+const INTERVAL_OPTIONS: readonly SegmentedOption<string>[] = DEFAULT_INTERVALS.map((int) => ({
+  value: int.value,
+  label: int.label,
+}));
 
 const NON_DEFAULT_INTERVALS = ALL_INTERVALS.filter(
   (int) => !DEFAULT_INTERVALS.some((d) => d.value === int.value),
@@ -28,28 +33,15 @@ export const ChartHeader = memo(function ChartHeader({
   }
 
   return (
-    <div
-      data-dense
-      className="row-actions justify-between overflow-x-auto scrollbar-hide py-0.5 -my-0.5"
-    >
-      <div className="row-actions shrink-0">
-        {DEFAULT_INTERVALS.map((int) => (
-          <Button
-            key={int.value}
-            variant="ghost"
-            onClick={() => {
-              handleIntervalChange(int.value);
-            }}
-            className={cn(
-              "relative rounded-control border tabular-nums tracking-[0.01em] press focus-ring transition-[background-color,border-color,color,box-shadow] duration-(--duration-fast)",
-              interval === int.value
-                ? "border-(--control-active-rim) bg-(--control-active-bg) text-foreground"
-                : "border-transparent text-muted-foreground hover:bg-(--control-hover-bg) hover:text-foreground",
-            )}
-          >
-            {int.label}
-          </Button>
-        ))}
+    <div className="row-groups justify-between overflow-x-auto scrollbar-none py-0.5 -my-0.5">
+      <div className="inline-flex min-w-0 shrink-0 items-center gap-(--seg-inset)">
+        <Segmented
+          aria-label="Chart interval"
+          options={INTERVAL_OPTIONS}
+          value={interval}
+          onValueChange={handleIntervalChange}
+          className="tabular-nums tracking-(--tracking-body)"
+        />
         {NON_DEFAULT_INTERVALS.length > 0 && (
           <NativeSelect
             aria-label="More intervals"
@@ -57,19 +49,17 @@ export const ChartHeader = memo(function ChartHeader({
             onChange={(e) => {
               if (e.target.value) handleIntervalChange(e.target.value);
             }}
-            wrapperClassName="w-24"
+            wrapperClassName="h-control shrink-0"
             className={cn(
-              "cursor-pointer transition-[background-color,border-color,color,box-shadow]",
+              "cursor-pointer border-0 bg-none pe-[calc(var(--control-px)+var(--icon)+0.25rem)] shadow-none transition-colors",
               isDefaultInterval
-                ? "text-muted-foreground hover:text-foreground"
-                : "border-(--control-active-rim) bg-(--control-active-bg) text-foreground",
+                ? "bg-transparent text-muted-foreground hover:bg-(--control-hover-bg) hover:text-foreground"
+                : "bg-(--control-active-bg) text-foreground shadow-(--selected-shadow)",
             )}
           >
-            {isDefaultInterval && (
-              <NativeSelectOption value="" disabled>
-                More
-              </NativeSelectOption>
-            )}
+            <NativeSelectOption value="" disabled>
+              More
+            </NativeSelectOption>
             {NON_DEFAULT_INTERVALS.map((int) => (
               <NativeSelectOption key={int.value} value={int.value}>
                 {int.label}

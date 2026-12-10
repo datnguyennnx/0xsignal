@@ -1,6 +1,7 @@
 import type { RefObject } from "react";
 import type { ActiveIndicator, ChartDataPoint } from "@0xsignal/shared";
 import { useAppStore } from "@/stores/use-app-store";
+import { CHART_CANDLE_LIMIT } from "@/core/utils/instrument";
 import { useHyperliquidMeta } from "@/features/trade/hooks/use-hyperliquid-meta";
 import { usePriceFormat } from "./use-price-format";
 import { useChartEngine } from "./use-chart-engine";
@@ -56,7 +57,7 @@ export function useChartRuntime({
     candlestickSeries,
     volumeSeries,
     chart,
-    visibleCandles: 250,
+    visibleCandles: CHART_CANDLE_LIMIT,
     resetKey: interval,
   });
 

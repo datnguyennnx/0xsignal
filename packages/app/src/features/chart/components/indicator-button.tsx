@@ -58,10 +58,7 @@ export const IndicatorButton = memo(function IndicatorButton({
         {indicatorCount > 0 && (
           <Badge
             variant={isOpen ? "secondary" : "default"}
-            className={cn(
-              "min-w-[1rem] tabular-nums select-none",
-              isOpen && "bg-(--control-active-bg) text-foreground",
-            )}
+            className="min-w-[1rem] tabular-nums select-none"
           >
             {indicatorCount}
           </Badge>

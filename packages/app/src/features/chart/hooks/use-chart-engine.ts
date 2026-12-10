@@ -12,9 +12,10 @@ import {
   type Time,
 } from "lightweight-charts";
 import type { ChartDataPoint } from "@0xsignal/shared";
-import { remToPx, subscribeRootFontSize } from "@/core/utils/rem";
+import { subscribeRootFontSize } from "@/core/utils/rem";
+import { CHART_LOAD_MORE_UNLOCK_MS } from "@/lib/timing";
 import { getVolumePaneHeight } from "../utils/constants";
-import { getChartTheme, useChartTheme } from "../lib/theme-store";
+import { getChartFontSize, getChartTheme, useChartTheme } from "../lib/chart-theme";
 
 interface UseChartEngineProps {
   containerRef: React.RefObject<HTMLDivElement | null>;
@@ -34,7 +35,6 @@ interface UseChartEngineResult {
 
 const LOAD_MORE_LEFT_BARS_THRESHOLD = 30;
 const LOAD_MORE_LOGICAL_FROM_THRESHOLD = -5;
-const LOAD_MORE_FALLBACK_UNLOCK_MS = 1500;
 const LOAD_MORE_LEFT_MOVE_EPSILON = 0.01;
 const PRICE_CLICK_THROTTLE_MS = 150;
 
@@ -132,7 +132,8 @@ export const useChartEngine = ({
   }, [priceFormat]);
 
   const initChart = useCallback((container: HTMLDivElement) => {
-    const colors = getChartTheme().colors;
+    const initialTheme = getChartTheme();
+    const colors = initialTheme.colors;
     const grid = colors["--data-grid"];
     const text = colors["--data-axis"];
     const crosshair = colors["--data-crosshair"];
@@ -142,7 +143,7 @@ export const useChartEngine = ({
       layout: {
         background: { type: ColorType.Solid, color: "transparent" },
         textColor: text,
-        fontSize: remToPx(0.75),
+        fontSize: initialTheme.fontSize,
         panes: { separatorColor: grid, separatorHoverColor: grid, enableResize: true },
       },
       grid: { vertLines: { color: grid }, horzLines: { color: grid } },
@@ -178,11 +179,11 @@ export const useChartEngine = ({
 
     const managed = createManagedChart(container, options, (chart) => {
       const candlestickSeries = chart.addSeries(CandlestickSeries, {
-        upColor: colors["--data-up"],
-        downColor: colors["--data-down"],
+        upColor: colors["--gain"],
+        downColor: colors["--loss"],
         borderVisible: false,
-        wickUpColor: colors["--data-up"],
-        wickDownColor: colors["--data-down"],
+        wickUpColor: colors["--gain"],
+        wickDownColor: colors["--loss"],
         priceFormat: {
           type: "custom" as const,
           minMove: priceFormatRef.current.minMove,
@@ -254,7 +255,7 @@ export const useChartEngine = ({
       } else {
         setTimeout(() => {
           isLoadingMoreRef.current = false;
-        }, LOAD_MORE_FALLBACK_UNLOCK_MS);
+        }, CHART_LOAD_MORE_UNLOCK_MS);
       }
     };
 
@@ -361,7 +362,7 @@ export const useChartEngine = ({
     return subscribeRootFontSize(() => {
       const chart = chartRef.current;
       if (chart === null) return;
-      chart.applyOptions({ layout: { fontSize: remToPx(0.75) } });
+      chart.applyOptions({ layout: { fontSize: getChartFontSize() } });
       // Pane height is rem-derived too, so it must follow the root scale.
       const panes = chart.panes();
       if (panes.length > 1) panes[1].setHeight(getVolumePaneHeight());
@@ -377,6 +378,7 @@ export const useChartEngine = ({
     chart.applyOptions({
       layout: {
         textColor: colors["--data-axis"],
+        fontSize: theme.fontSize,
         panes: {
           separatorColor: colors["--data-grid"],
           separatorHoverColor: colors["--data-grid"],
@@ -396,10 +398,10 @@ export const useChartEngine = ({
     });
 
     candlestickSeriesRef.current?.applyOptions({
-      upColor: colors["--data-up"],
-      downColor: colors["--data-down"],
-      wickUpColor: colors["--data-up"],
-      wickDownColor: colors["--data-down"],
+      upColor: colors["--gain"],
+      downColor: colors["--loss"],
+      wickUpColor: colors["--gain"],
+      wickDownColor: colors["--loss"],
     });
 
     volumeSeriesRef.current?.applyOptions({ color: colors["--data-volume"] });

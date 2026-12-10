@@ -1,5 +1,6 @@
 import { type IndicatorConfig } from "@0xsignal/shared";
 import { cn } from "cn";
+import { Surface } from "@/components/surface/surface";
 import { IndicatorFormula } from "./formula";
 
 interface IndicatorInsightsPanelProps {
@@ -16,7 +17,7 @@ export function IndicatorInsightsPanel({ indicator, className }: IndicatorInsigh
   const pitfalls = usage.pitfalls ?? [];
 
   return (
-    <div className={cn("flex flex-col h-full overflow-hidden bg-transparent", className)}>
+    <div className={cn("flex flex-col h-full overflow-hidden", className)}>
       <div className="p-panel flex flex-col gap-field">
         <h3 className="flex items-center gap-field type-body font-semibold text-foreground">
           {indicator.name}
@@ -107,14 +108,18 @@ export function IndicatorInsightsPanel({ indicator, className }: IndicatorInsigh
           ) : null}
 
           {hasText(indicator.implementationNotesForDev) ? (
-            <div className="p-panel rounded-panel bg-secondary">
+            <Surface
+              surfaceRole="well"
+              radius="panel"
+              className="rounded-(--r-inner) p-panel [--r-outer:var(--radius-overlay)] [--inset:calc(var(--space-2)_+_var(--panel-pad))] [--r-inner:max(calc(var(--r-outer)_-_var(--inset)),var(--r-rect))]"
+            >
               <p className="type-label font-semibold text-muted-foreground mb-label">
                 Implementation Spec
               </p>
               <p className="type-label text-muted-foreground leading-tight">
                 {indicator.implementationNotesForDev}
               </p>
-            </div>
+            </Surface>
           ) : null}
         </div>
       </div>

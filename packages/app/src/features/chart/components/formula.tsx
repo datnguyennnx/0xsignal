@@ -17,7 +17,7 @@ export function IndicatorFormula({ value }: IndicatorFormulaProps) {
   const seen = new Map<string, number>();
 
   return (
-    <div className="rounded-panel bg-transparent p-panel space-y-2 overflow-x-auto overscroll-none">
+    <div className="rounded-(--r-inner) bg-transparent p-panel space-y-2 overflow-x-auto overscroll-none [--r-outer:var(--radius-overlay)] [--inset:calc(var(--space-2)_+_var(--panel-pad))] [--r-inner:max(calc(var(--r-outer)_-_var(--inset)),var(--r-rect))]">
       {equations.map((eq) => {
         const occurrence = (seen.get(eq) ?? 0) + 1;
         seen.set(eq, occurrence);

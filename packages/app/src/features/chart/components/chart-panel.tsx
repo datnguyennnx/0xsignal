@@ -1,6 +1,7 @@
 import type { ReactNode, RefObject } from "react";
 import { createPortal } from "react-dom";
 import { Surface } from "@/components/surface/surface";
+import { overlayHost } from "@/components/ui/overlay-layer";
 
 interface ChartPanelProps {
   panelRef: RefObject<HTMLDivElement | null>;
@@ -28,8 +29,7 @@ export function ChartPanel({
       }
     >
       <Surface
-        tier={isFullscreen ? "solid" : "content"}
-        {...(isFullscreen ? { material: "solid" as const } : {})}
+        surfaceRole={isFullscreen ? "pane" : "card"}
         radius="panel"
         className={
           isFallbackFullscreen
@@ -52,7 +52,5 @@ export function ChartPanel({
     </div>
   );
 
-  // A fixed overlay inside a `contain` ancestor is clipped to that ancestor; body is the
-  // only parent without one, so the fallback workspace is portalled out.
-  return isFallbackFullscreen ? createPortal(panel, document.body) : panel;
+  return isFallbackFullscreen ? createPortal(panel, overlayHost()) : panel;
 }

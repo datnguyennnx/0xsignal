@@ -2,29 +2,28 @@ import { useSyncExternalStore } from "react";
 
 import { readRootStyle } from "@/lib/css-tokens";
 import { toRgb } from "./color";
+import { buildLengthContext, resolveLength, type LengthContext } from "./css-length";
 
 export const CHART_TOKENS = [
   "--data-grid",
   "--data-axis",
   "--data-crosshair",
-  "--data-up",
-  "--data-down",
+  "--market-up",
+  "--market-down",
   "--data-volume",
   "--gain",
   "--loss",
   "--warn",
   "--muted-foreground",
   "--accent-ink",
-  "--data-1",
-  "--data-2",
-  "--data-3",
-  "--data-4",
-  "--data-5",
-  "--data-6",
-  "--data-7",
-  "--data-8",
-  "--candle-up",
-  "--candle-down",
+  "--data-series-1",
+  "--data-series-2",
+  "--data-series-3",
+  "--data-series-4",
+  "--data-series-5",
+  "--data-series-6",
+  "--data-series-7",
+  "--data-series-8",
 ] as const;
 
 export type ChartToken = (typeof CHART_TOKENS)[number];
@@ -36,14 +35,14 @@ export interface ChartThemeSnapshot {
 }
 
 const SERIES_TOKENS = [
-  "--data-1",
-  "--data-2",
-  "--data-3",
-  "--data-4",
-  "--data-5",
-  "--data-6",
-  "--data-7",
-  "--data-8",
+  "--data-series-1",
+  "--data-series-2",
+  "--data-series-3",
+  "--data-series-4",
+  "--data-series-5",
+  "--data-series-6",
+  "--data-series-7",
+  "--data-series-8",
 ] as const;
 
 const resolveToken = (style: CSSStyleDeclaration | null, token: ChartToken): string =>
@@ -53,19 +52,19 @@ const resolveColors = (style: CSSStyleDeclaration | null): Record<string, string
   Object.fromEntries(CHART_TOKENS.map((token) => [token, resolveToken(style, token)]));
 
 const FALLBACK_FONT_SIZE = 12;
-const FALLBACK_ROOT_FONT_SIZE = 16;
+
+const readLengthContext = (style: CSSStyleDeclaration): LengthContext =>
+  buildLengthContext(style, {
+    widthPx: typeof window === "undefined" ? 0 : window.innerWidth,
+    heightPx: typeof window === "undefined" ? 0 : window.innerHeight,
+  });
 
 const resolveFontSize = (style: CSSStyleDeclaration | null): number => {
   if (style === null) return FALLBACK_FONT_SIZE;
   const raw = (style.getPropertyValue("--text-data") ?? "").trim();
-  const rem = /^([\d.]+)rem$/.exec(raw);
-  if (rem !== null) {
-    const rootPx = Number(style.fontSize);
-    const remPx = Number(rem[1] ?? "");
-    return remPx * (Number.isFinite(rootPx) ? rootPx : FALLBACK_ROOT_FONT_SIZE);
-  }
-  const px = raw === "" ? Number.NaN : Number(raw);
-  return Number.isFinite(px) ? px : FALLBACK_FONT_SIZE;
+  if (raw === "") return FALLBACK_FONT_SIZE;
+  const resolution = resolveLength(raw, readLengthContext(style));
+  return resolution.status === "resolved" && resolution.px > 0 ? resolution.px : FALLBACK_FONT_SIZE;
 };
 
 const FALLBACK_COLOR = "#636363";
@@ -97,6 +96,9 @@ const listeners = new Set<() => void>();
 const readSnapshot = (): ChartThemeSnapshot => snapshot ?? staticSnapshot;
 
 export const getChartTheme = (): ChartThemeSnapshot => (snapshot ??= buildSnapshot(0));
+
+/** Fresh read for imperative consumers (chart options) that must follow a resize. */
+export const getChartFontSize = (): number => resolveFontSize(readRootStyle());
 
 const notify = (): void => {
   snapshot = buildSnapshot((snapshot?.version ?? -1) + 1);

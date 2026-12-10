@@ -1,3 +1,4 @@
+import { clamp } from "@/core/utils/clamp";
 import { readRootToken } from "@/lib/css-tokens";
 
 // lightweight-charts only parses hex and rgb()/rgba(); CSS tokens resolve to oklch().
@@ -12,9 +13,6 @@ interface Channels {
   b: number;
   a: number;
 }
-
-const clamp = (value: number, min: number, max: number): number =>
-  value < min ? min : value > max ? max : value;
 
 const parseNumber = (raw: string, percentScale = 1): number => {
   const percent = raw.endsWith("%");

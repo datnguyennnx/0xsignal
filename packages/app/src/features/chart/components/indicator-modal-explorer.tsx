@@ -79,10 +79,7 @@ export function IndicatorModalExplorer({
       )}
 
       {indicators.length > 0 && (
-        <div
-          data-dense
-          className="flex-1 overflow-y-auto px-3 py-2 min-h-0 scrollbar-none overscroll-none"
-        >
+        <div className="flex-1 overflow-y-auto px-3 py-2 min-h-0 scrollbar-none overscroll-none">
           <div className="flex flex-col gap-1">
             {indicators.map((indicator) => {
               const activeCount = activeByBaseId.get(indicator.id)?.length ?? 0;
@@ -98,7 +95,7 @@ export function IndicatorModalExplorer({
                     "w-full flex items-center gap-(--control-gap) rounded-control px-3 py-2 type-control transition-[background-color,color,box-shadow] focus-ring",
                     isSelected
                       ? "bg-accent text-foreground font-semibold"
-                      : "font-medium text-muted-foreground transition-[background-color,color] duration-(--duration-fast) hover:bg-accent/60 hover:text-foreground",
+                      : "font-medium text-muted-foreground transition-[background-color,color] duration-(--dur-fast) hover:bg-accent/60 hover:text-foreground",
                   )}
                 >
                   <div

@@ -1,7 +1,7 @@
 /// <reference types="bun-types" />
 import { describe, expect, test } from "bun:test";
 
-import { CHART_TOKENS, getChartTheme, subscribeChartTheme } from "./theme-store";
+import { CHART_TOKENS, getChartFontSize, getChartTheme, subscribeChartTheme } from "./chart-theme";
 
 const setGlobal = (key: string, value: unknown): void => {
   Reflect.set(globalThis, key, value);
@@ -13,7 +13,7 @@ const COMPUTED_STYLE_KEY = ["getComputed", "Style"].join("");
 
 const tokenValues: Record<string, string> = {};
 for (const token of CHART_TOKENS) tokenValues[token] = "#abcdef";
-tokenValues["--data-up"] = "#111111";
+tokenValues["--market-up"] = "#111111";
 
 class FakeMutationObserver {
   static instances: FakeMutationObserver[] = [];
@@ -34,9 +34,9 @@ class FakeMutationObserver {
   }
 }
 
-describe("chart theme store", () => {
+describe("chart theme", () => {
   test("re-resolves tokens and bumps version when the root class changes", () => {
-    tokenValues["--data-up"] = "#111111";
+    tokenValues["--market-up"] = "#111111";
 
     const originalDocument = getGlobal("document");
     const originalGetComputedStyle = getGlobal(COMPUTED_STYLE_KEY);
@@ -56,19 +56,19 @@ describe("chart theme store", () => {
 
     try {
       const before = getChartTheme();
-      expect(before.colors["--data-up"]).toBe("#111111");
+      expect(before.colors["--market-up"]).toBe("#111111");
 
       const seen: number[] = [];
       const unsubscribe = subscribeChartTheme(() => {
         seen.push(getChartTheme().version);
       });
 
-      tokenValues["--data-up"] = "#222222";
+      tokenValues["--market-up"] = "#222222";
       for (const observer of FakeMutationObserver.instances) observer.fire();
 
       const after = getChartTheme();
       expect(after.version).toBe(before.version + 1);
-      expect(after.colors["--data-up"]).toBe("#222222");
+      expect(after.colors["--market-up"]).toBe("#222222");
       expect(seen).toEqual([after.version]);
 
       unsubscribe();
@@ -77,6 +77,34 @@ describe("chart theme store", () => {
       setGlobal(COMPUTED_STYLE_KEY, originalGetComputedStyle);
       setGlobal("MutationObserver", originalMutationObserver);
       setGlobal("requestAnimationFrame", originalRequestAnimationFrame);
+    }
+  });
+
+  test("falls back to 12px only when the data font token is empty or invalid", () => {
+    const originalDocument = getGlobal("document");
+    const originalWindow = getGlobal("window");
+    const originalGetComputedStyle = getGlobal(COMPUTED_STYLE_KEY);
+    const tokens: Record<string, string> = { "--text-data": "" };
+
+    setGlobal("document", { documentElement: {} });
+    setGlobal("window", { innerWidth: 1000, innerHeight: 800 });
+    setGlobal(COMPUTED_STYLE_KEY, () => ({
+      fontSize: "16px",
+      getPropertyValue: (token: string) => tokens[token] ?? "",
+    }));
+
+    try {
+      expect(getChartFontSize()).toBe(12);
+
+      tokens["--text-data"] = "12pt";
+      expect(getChartFontSize()).toBe(12);
+
+      tokens["--text-data"] = "0.8125rem";
+      expect(getChartFontSize()).toBe(13);
+    } finally {
+      setGlobal("document", originalDocument);
+      setGlobal("window", originalWindow);
+      setGlobal(COMPUTED_STYLE_KEY, originalGetComputedStyle);
     }
   });
 });

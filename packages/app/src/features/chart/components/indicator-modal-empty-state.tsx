@@ -25,7 +25,6 @@ export function IndicatorModalEmptyState({
       )}
     >
       <EmptyState
-        variant="panel"
         fill
         className="mx-auto w-full max-w-[24rem]"
         title={normalizedQuery ? "No indicators match" : "No indicators active yet"}

@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import type { ChartDataPoint } from "@0xsignal/shared";
 import type { CandlestickData, HistogramData } from "lightweight-charts";
-import { useChartTheme } from "../lib/theme-store";
+import { useChartTheme } from "../lib/chart-theme";
 import { toUtcTimestamps, type UtcDated } from "../lib/time";
 
 interface UseChartDataProps {
@@ -106,8 +106,8 @@ export const useChartData = ({
     const fullPoints = (): UtcDated<ChartDataPoint>[] => (allPoints ??= toUtcTimestamps(data));
 
     const volumeColors = {
-      up: theme.colors["--data-up"],
-      down: theme.colors["--data-down"],
+      up: theme.colors["--gain"],
+      down: theme.colors["--loss"],
     };
 
     const themeChanged = prevThemeVersionRef.current !== theme.version;

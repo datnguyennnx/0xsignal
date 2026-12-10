@@ -69,7 +69,7 @@ export function useSeriesMarkers(
     () =>
       entryMarkersToSeriesMarkers(
         markers,
-        { up: themeColors["--data-up"], down: themeColors["--data-down"] },
+        { up: themeColors["--gain"], down: themeColors["--loss"] },
         loadedCandleTimes,
       ),
     [markers, themeColors, loadedCandleTimes],

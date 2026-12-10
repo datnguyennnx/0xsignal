@@ -3,6 +3,7 @@ import type { ActiveIndicator, ChartDataPoint, IndicatorConfig } from "@0xsignal
 import type { IChartApi, ISeriesApi } from "lightweight-charts";
 import { EmptyState } from "@/components/empty-state";
 import { ErrorState } from "@/components/error-state";
+import { Skeleton } from "@/components/ui/skeleton";
 import { ChartHeader } from "./chart-header";
 import { ChartControls } from "./chart-controls";
 import { IndicatorChips } from "./indicator-chips";
@@ -72,7 +73,7 @@ export function ChartCanvas({
         />
       </ChartHeader>
 
-      <div className="flex-1 min-h-0 relative overflow-hidden rounded-panel">
+      <div className="flex-1 min-h-0 relative overflow-hidden rounded-(--r-inner) [--r-outer:var(--radius-panel)] [--inset:var(--panel-pad)] [--r-inner:max(calc(var(--r-outer)_-_var(--inset)),var(--r-rect))]">
         <div
           ref={chartContainerRef}
           className={`absolute inset-0${hasCandles ? "" : " invisible"}`}
@@ -95,14 +96,8 @@ export function ChartCanvas({
             aria-label="Loading chart data"
             className="absolute inset-0 flex flex-col gap-3 p-2"
           >
-            <span
-              aria-hidden="true"
-              className="h-5 w-1/3 rounded-full bg-muted/50 animate-pulse motion-reduce:animate-none"
-            />
-            <span
-              aria-hidden="true"
-              className="flex-1 rounded-panel bg-muted/30 animate-pulse motion-reduce:animate-none"
-            />
+            <Skeleton className="h-5 w-1/3 rounded-full" />
+            <Skeleton className="flex-1 rounded-(--r-inner)" />
           </output>
         ) : loadError ? (
           <div role="alert" className="absolute inset-0">
@@ -114,11 +109,7 @@ export function ChartCanvas({
             />
           </div>
         ) : (
-          <EmptyState
-            variant="chart"
-            title="No recent data"
-            className="absolute inset-0 pointer-events-none"
-          />
+          <EmptyState title="No recent data" className="absolute inset-0 pointer-events-none" />
         )}
       </div>
     </>

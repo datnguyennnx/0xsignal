@@ -10,7 +10,7 @@ import {
 } from "lightweight-charts";
 
 import { toRgba } from "./color";
-import { useChartTheme, type ChartToken } from "./theme-store";
+import { useChartTheme, type ChartToken } from "./chart-theme";
 
 /** Chart-feature vocabulary: callers never see a lightweight-charts type. */
 export interface ChartPriceLine {
@@ -18,7 +18,7 @@ export interface ChartPriceLine {
   tone: "gain" | "loss" | "muted" | "accent" | "warn";
   /** Crowd levels recede to a hairline; the subject's own levels carry the weight. */
   emphasis: "crowd" | "subject";
-  /** Stable handle identity: an all-id set reconciles by id, any id-less set keeps the legacy style+title keying. */
+  /** Stable handle identity: an all-id set reconciles by id, any id-less set falls back to style+title keying. */
   id?: string;
   title?: string;
   dashed?: boolean;

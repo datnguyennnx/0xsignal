@@ -1,18 +1,18 @@
 import { useRef, useCallback, useMemo } from "react";
-import type { ChartDataPoint } from "@0xsignal/shared";
 
 import { useIndicators } from "../hooks/use-indicators";
 import { useChartFeed } from "../hooks/use-chart-feed";
 import { useChartRuntime } from "../hooks/use-chart-runtime";
 import { useChartFullscreen } from "../hooks/use-chart-fullscreen";
 import { HoverProvider, useHoverActions } from "../contexts/hover-context";
+import { candleWindowKey, candleWindowTimes } from "../lib/candle-window";
 import {
   alertLevelsToPriceLines,
   usePriceLines,
   type AlertPriceLevel,
   type ChartPriceLine,
 } from "../lib/price-lines";
-import { useChartTheme } from "../lib/theme-store";
+import { useChartTheme } from "../lib/chart-theme";
 import { useSeriesMarkers } from "../hooks/use-series-markers";
 import { ChartCanvas } from "./chart-canvas";
 import { ChartPanel } from "./chart-panel";
@@ -33,18 +33,6 @@ interface TradingChartProps {
   /** The chart supplies its last close, the only price it owns. */
   onOpenAlert?: ((price: number | null) => void) | undefined;
 }
-
-/** Only the bar shape matters: a price tick inside the same window keeps the set reusable. */
-const candleBucketKey = (candles: readonly ChartDataPoint[]): string => {
-  const first = candles[0];
-  const last = candles.at(-1);
-  return first === undefined || last === undefined
-    ? "0"
-    : `${candles.length}:${first.time}:${last.time}`;
-};
-
-const toCandleTimeSet = (candles: readonly ChartDataPoint[]): Set<number> =>
-  new Set(candles.map((candle) => candle.time));
 
 const TradingChartInner = ({
   symbol,
@@ -112,7 +100,7 @@ const TradingChartInner = ({
     [markers],
   );
   const bars = candles ?? [];
-  const loadedCandleTimes = useStableMemo(toCandleTimeSet, candleBucketKey(bars), bars);
+  const loadedCandleTimes = useStableMemo(candleWindowTimes, candleWindowKey(bars), bars);
 
   usePriceLines(chart, candlestickSeries, priceLines);
   usePriceLines(chart, candlestickSeries, alertPriceLines);

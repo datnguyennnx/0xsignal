@@ -17,10 +17,10 @@ export const ChartOhlcOverlay = memo(({ data }: ChartOhlcOverlayProps) => {
 
   return (
     <Surface
-      tier="floating"
+      surfaceRole="overlay"
       radius="control"
-      material="glass"
-      className="pointer-events-none absolute top-2 left-2 z-30 px-2 py-[calc(0.35rem_+_0.175rem)] -my-0.5 type-data select-none overflow-x-auto scrollbar-hide w-fit max-w-[calc(100%-1rem)]"
+      shape="capsule"
+      className="pointer-events-none absolute top-2 left-2 z-30 px-2 py-[calc(0.35rem_+_0.175rem)] -my-0.5 type-data select-none overflow-x-auto scrollbar-none w-fit max-w-[calc(100%-1rem)]"
     >
       <div className="flex items-center gap-inline min-w-fit">
         <span className="text-muted-foreground">

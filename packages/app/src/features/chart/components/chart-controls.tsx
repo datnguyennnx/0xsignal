@@ -31,7 +31,7 @@ export const ChartControls = memo(function ChartControls({
 }: ChartControlsProps) {
   return (
     <TooltipProvider>
-      <div data-dense className="row-actions">
+      <div className="row-actions">
         {onOpenAlert === undefined ? null : (
           <AlertQuickButton count={alertCount} onOpen={onOpenAlert} />
         )}

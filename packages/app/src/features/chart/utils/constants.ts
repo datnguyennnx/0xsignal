@@ -25,5 +25,3 @@ export const DEFAULT_INTERVALS = ALL_INTERVALS.filter((interval) =>
 );
 
 export const getVolumePaneHeight = (): number => remToPx(6.25);
-
-export const INTERVAL_RESTORE_DELAY = 100;

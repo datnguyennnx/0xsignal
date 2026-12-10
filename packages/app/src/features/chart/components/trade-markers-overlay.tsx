@@ -174,10 +174,8 @@ export function TradeMarkersOverlay({ chart, series, markers, candles }: TradeMa
 
       {visibleHovered && (
         <div
-          className={
-            "hl-trade-tooltip absolute! " + TOOLTIP_PLACEMENT_CLASS[visibleHovered.tipPlacement]
-          }
-          style={{ left: visibleHovered.tipX, top: visibleHovered.tipY }}
+          className={"hl-trade-tooltip " + TOOLTIP_PLACEMENT_CLASS[visibleHovered.tipPlacement]}
+          style={{ position: "absolute", left: visibleHovered.tipX, top: visibleHovered.tipY }}
         >
           {visibleHovered.tooltip}
         </div>

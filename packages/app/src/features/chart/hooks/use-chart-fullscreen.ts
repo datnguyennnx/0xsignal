@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { INTERVAL_RESTORE_DELAY } from "../utils/constants";
+import { CHART_INTERVAL_RESTORE_MS } from "@/lib/timing";
 
 const supportsNativeFullscreen =
   typeof document !== "undefined" &&
@@ -59,7 +59,7 @@ export function useChartFullscreen({ interval, onIntervalChange }: UseChartFulls
         intervalRestoreTimerRef.current = setTimeout(() => {
           intervalRestoreTimerRef.current = null;
           setIsFullscreen(false);
-        }, INTERVAL_RESTORE_DELAY);
+        }, CHART_INTERVAL_RESTORE_MS);
       }
     },
     [interval, onIntervalChange, isFallbackFullscreen],

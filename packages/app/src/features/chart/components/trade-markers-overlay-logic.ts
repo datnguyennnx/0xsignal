@@ -1,5 +1,6 @@
 import type { ChartDataPoint } from "@0xsignal/shared";
 import type { IChartApi, ISeriesApi } from "lightweight-charts";
+import { clamp } from "@/core/utils/clamp";
 import {
   buildOverflowTooltip,
   buildTooltipText,
@@ -66,9 +67,6 @@ function topmostY(stack: readonly StackEntry[]): number {
   }
   return top;
 }
-
-const clamp = (value: number, min: number, max: number): number =>
-  max < min ? (min + max) / 2 : Math.min(Math.max(value, min), max);
 
 /**
  * Tooltip goes above the topmost bubble; it flips beside the stack only when the

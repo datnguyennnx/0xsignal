@@ -11,7 +11,7 @@ import {
 import { BandPrimitive } from "../utils/band";
 import type { IndicatorRenderEntry } from "../utils/indicator-data";
 import { toRgb, toRgba } from "../lib/color";
-import { getSeriesColor, useChartTheme } from "../lib/theme-store";
+import { getSeriesColor, useChartTheme } from "../lib/chart-theme";
 import { toUtcTimestamps, type UtcDated } from "../lib/time";
 import { formatAxis } from "@/core/utils/formatters";
 
@@ -77,6 +77,29 @@ export const updateBandConversion = (
   if (appended) converted.push(tail);
   else converted[converted.length - 1] = tail;
   return converted;
+};
+
+type DisposeFailureReporter = (error: unknown, context: string) => void;
+
+const warnDisposeFailure: DisposeFailureReporter = (error, context) => {
+  console.warn(`[indicator-overlay] ${context} failed`, error);
+};
+
+let currentDisposeFailureReporter: DisposeFailureReporter = import.meta.env.DEV
+  ? warnDisposeFailure
+  : () => {};
+
+export function disposeFailureReporter(next?: DisposeFailureReporter): DisposeFailureReporter {
+  if (next !== undefined) currentDisposeFailureReporter = next;
+  return currentDisposeFailureReporter;
+}
+
+const disposeSafely = (context: string, dispose: () => void): void => {
+  try {
+    dispose();
+  } catch (error) {
+    disposeFailureReporter()(error, context);
+  }
 };
 
 const createOscillatorPriceFormat = () => ({
@@ -175,20 +198,16 @@ export const useIndicatorOverlay = ({
     if (chart === null) return;
 
     for (const ref of lineSeriesRefs.current.values()) {
-      try {
+      disposeSafely(`removeSeries(${ref.indicatorId})`, () => {
         chart.removeSeries(ref.series);
-      } catch {
-        /* ignore chart disposal race */
-      }
+      });
     }
 
-    for (const ref of bandPrimitiveRefs.current.values()) {
+    for (const [instanceId, ref] of bandPrimitiveRefs.current) {
       if (mainSeries !== null && mainSeries !== undefined) {
-        try {
+        disposeSafely(`detachPrimitive(${instanceId})`, () => {
           mainSeries.detachPrimitive(ref.primitive);
-        } catch {
-          /* ignore cleanup race */
-        }
+        });
       }
     }
 
@@ -196,11 +215,9 @@ export const useIndicatorOverlay = ({
     // Remove all non-volume panes (iterating backwards to preserve indices)
     for (let idx = panes.length - 1; idx >= 0; idx--) {
       if (idx > 0 && panes[idx] !== volumePaneRef.current) {
-        try {
+        disposeSafely(`removePane(${String(idx)})`, () => {
           chart.removePane(idx);
-        } catch {
-          /* ignore */
-        }
+        });
       }
     }
 
@@ -221,17 +238,17 @@ export const useIndicatorOverlay = ({
       if (isBand) {
         const bandRef = bandPrimitiveRefs.current.get(instanceId);
         if (bandRef !== undefined && mainSeries !== null && mainSeries !== undefined) {
-          try {
+          disposeSafely(`detachPrimitive(${instanceId})`, () => {
             mainSeries.detachPrimitive(bandRef.primitive);
-          } catch {}
+          });
           bandPrimitiveRefs.current.delete(instanceId);
         }
       } else {
         const seriesRef = lineSeriesRefs.current.get(instanceId);
         if (seriesRef !== undefined && chart !== null) {
-          try {
+          disposeSafely(`removeSeries(${instanceId})`, () => {
             chart.removeSeries(seriesRef.series);
-          } catch {}
+          });
           lineSeriesRefs.current.delete(instanceId);
         }
       }
@@ -245,9 +262,9 @@ export const useIndicatorOverlay = ({
       if (chart === null) return;
       const seriesRef = lineSeriesRefs.current.get(instanceId);
       if (seriesRef === undefined) return;
-      try {
+      disposeSafely(`removeSeries(${instanceId})`, () => {
         chart.removeSeries(seriesRef.series);
-      } catch {}
+      });
       lineSeriesRefs.current.delete(instanceId);
       appliedCacheKeyRef.current.delete(instanceId);
 
@@ -256,9 +273,9 @@ export const useIndicatorOverlay = ({
         const panes = chart.panes();
         const paneIdx = panes.indexOf(paneState.pane);
         if (paneIdx > 0) {
-          try {
+          disposeSafely(`removePane(${instanceId})`, () => {
             chart.removePane(paneIdx);
-          } catch {}
+          });
         }
         paneByIndicatorRef.current.delete(instanceId);
       }
@@ -422,11 +439,9 @@ export const useIndicatorOverlay = ({
 
     for (const [instanceId, ref] of lineSeriesRefs.current) {
       if (activeIds.has(instanceId)) continue;
-      try {
+      disposeSafely(`removeSeries(${instanceId})`, () => {
         chart.removeSeries(ref.series);
-      } catch {
-        /* ignore */
-      }
+      });
       lineSeriesRefs.current.delete(instanceId);
       appliedCacheKeyRef.current.delete(instanceId);
 
@@ -435,11 +450,9 @@ export const useIndicatorOverlay = ({
         const panes = chart.panes();
         const paneIdx = panes.indexOf(paneState.pane);
         if (paneIdx > 0) {
-          try {
+          disposeSafely(`removePane(${instanceId})`, () => {
             chart.removePane(paneIdx);
-          } catch {
-            /* ignore */
-          }
+          });
         }
         paneByIndicatorRef.current.delete(instanceId);
       }
@@ -448,11 +461,9 @@ export const useIndicatorOverlay = ({
     for (const [instanceId, bandRef] of bandPrimitiveRefs.current) {
       if (activeIds.has(instanceId)) continue;
       if (mainSeries !== null && mainSeries !== undefined) {
-        try {
+        disposeSafely(`detachPrimitive(${instanceId})`, () => {
           mainSeries.detachPrimitive(bandRef.primitive);
-        } catch {
-          /* ignore */
-        }
+        });
       }
       bandPrimitiveRefs.current.delete(instanceId);
       appliedCacheKeyRef.current.delete(instanceId);

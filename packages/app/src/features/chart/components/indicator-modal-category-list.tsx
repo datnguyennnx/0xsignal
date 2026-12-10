@@ -45,7 +45,7 @@ export function IndicatorModalCategoryList({
                 onSelectCategory(cat.id);
               }}
               className={cn(
-                "w-full justify-start gap-(--control-gap) transition-[background-color,color,box-shadow] duration-(--duration-fast) focus-ring",
+                "w-full justify-start gap-(--control-gap) transition-[background-color,color,box-shadow] duration-(--dur-fast) focus-ring",
                 category === cat.id
                   ? "bg-(--control-active-bg) text-foreground font-semibold hover:bg-(--control-active-bg)"
                   : "font-medium text-muted-foreground hover:bg-(--control-hover-bg) hover:text-foreground",

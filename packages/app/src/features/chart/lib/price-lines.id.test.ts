@@ -59,7 +59,7 @@ const line = (
   ...overrides,
 });
 
-const legacyLine = (price: number, overrides: Partial<ChartPriceLine> = {}): ChartPriceLine => ({
+const styleLine = (price: number, overrides: Partial<ChartPriceLine> = {}): ChartPriceLine => ({
   price,
   tone: "gain",
   emphasis: "subject",
@@ -151,7 +151,7 @@ describe("syncPriceLines with ids", () => {
     syncPriceLines(series, state, [line("a", 100), line("b", 200)], COLORS);
     const [handleA, handleB] = handles;
 
-    syncPriceLines(series, state, [legacyLine(300)], COLORS);
+    syncPriceLines(series, state, [styleLine(300)], COLORS);
 
     expect(removePriceLine).toHaveBeenCalledTimes(2);
     expect(removePriceLine.mock.calls[0]?.[0]).toBe(handleA);
@@ -161,7 +161,7 @@ describe("syncPriceLines with ids", () => {
     expect(state.handles).toHaveLength(1);
     expect(state.handles[0]).not.toBe(asPriceLine(handleA));
 
-    syncPriceLines(series, state, [legacyLine(301)], COLORS);
+    syncPriceLines(series, state, [styleLine(301)], COLORS);
 
     expect(createPriceLine).toHaveBeenCalledTimes(3);
     expect(removePriceLine).toHaveBeenCalledTimes(2);

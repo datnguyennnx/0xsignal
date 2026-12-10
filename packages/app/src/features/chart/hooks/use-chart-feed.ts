@@ -10,7 +10,7 @@ import {
   type LogicalTradeMarker,
 } from "@/features/trade/utils/trade-markers";
 import { mapToHLInterval } from "@/core/utils/hyperliquid";
-import { CHART_CANDLE_LIMIT } from "@/features/trade/lib/candle-limit";
+import { CHART_CANDLE_LIMIT } from "@/core/utils/instrument";
 
 interface UseChartFeedParams {
   symbol: string;
