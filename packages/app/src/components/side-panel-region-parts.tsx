@@ -2,29 +2,38 @@ import * as React from "react";
 import { XIcon } from "lucide-react";
 import { cn } from "cn";
 
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ScrollEdge } from "@/components/surface/scroll-edge";
 import { Surface } from "@/components/surface/surface";
 
-import type { PanelComponentProps } from "@/components/side-panel";
+import type { PanelComponentProps, PanelHeader } from "@/components/side-panel-types";
 
 interface PanelBodyProps {
   Comp: React.ComponentType<PanelComponentProps>;
   id: string;
   title: React.ReactNode;
+  header: PanelHeader | null;
   onClose: () => void;
 }
 
-function PanelBody({ Comp, id, title, onClose }: PanelBodyProps) {
+function PanelBody({ Comp, id, title, header, onClose }: PanelBodyProps) {
   return (
     <>
-      <div className="flex items-center justify-between gap-inline p-panel">
-        <h2 className="min-w-0 flex-1 truncate type-title font-semibold">{title}</h2>
+      <div className="flex shrink-0 items-center justify-between gap-inline px-(--panel-pad) pt-(--panel-pad)">
+        <h2 className="flex min-w-0 flex-1 items-center gap-inline type-title font-semibold">
+          <span className="truncate">{header?.title ?? title}</span>
+          {header?.meta !== undefined && (
+            <Badge variant="secondary" className="font-normal tabular-nums">
+              {header.meta}
+            </Badge>
+          )}
+        </h2>
         <Button variant="dismiss" size="icon" aria-label="Close panel" onClick={onClose}>
           <XIcon />
         </Button>
       </div>
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-panel">
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-(--panel-pad)">
         <ScrollEdge />
         <Comp id={id} />
       </div>
@@ -32,8 +41,14 @@ function PanelBody({ Comp, id, title, onClose }: PanelBodyProps) {
   );
 }
 
-export function SidePanelScrim({ open, onClose }: { open: boolean; onClose: () => void }) {
-  if (!open) return null;
+interface SidePanelScrimProps {
+  open: boolean;
+  present: boolean;
+  onClose: () => void;
+}
+
+export function SidePanelScrim({ open, present, onClose }: SidePanelScrimProps) {
+  if (!present) return null;
 
   return (
     <button
@@ -41,7 +56,11 @@ export function SidePanelScrim({ open, onClose }: { open: boolean; onClose: () =
       aria-hidden="true"
       tabIndex={-1}
       onClick={onClose}
-      className="scrim fixed inset-0 z-(--z-chrome) cursor-default md:hidden"
+      data-slot="side-panel-scrim"
+      className={cn(
+        "scrim fixed inset-0 z-(--z-chrome) cursor-default transition-opacity duration-[200ms] ease-out md:hidden",
+        open ? "opacity-100" : "pointer-events-none opacity-0",
+      )}
     />
   );
 }
@@ -54,6 +73,7 @@ interface SidePanelSurfaceProps {
   Comp: React.ComponentType<PanelComponentProps>;
   id: string;
   title: React.ReactNode;
+  header: PanelHeader | null;
   onClose: () => void;
 }
 
@@ -65,29 +85,25 @@ export function SidePanelSurface({
   Comp,
   id,
   title,
+  header,
   onClose,
 }: SidePanelSurfaceProps) {
-  const surfaceClassName = cn("flex h-full w-full flex-col overflow-hidden", className);
+  const surfaceClassName = cn(
+    "flex min-h-0 flex-col overflow-hidden",
+    isSheet ? "h-auto max-h-[85dvh] w-full" : "h-full w-(--sidebar-w) min-w-(--sidebar-min-w)",
+    className,
+  );
   const commonProps = {
     as: "aside",
-    radius: "panel",
     role: modal ? "dialog" : "complementary",
     "aria-modal": modal ? true : undefined,
     "aria-label": label,
     className: surfaceClassName,
   } as const;
 
-  if (isSheet) {
-    return (
-      <Surface tier="floating" material="glass" {...commonProps}>
-        <PanelBody Comp={Comp} id={id} title={title} onClose={onClose} />
-      </Surface>
-    );
-  }
-
   return (
-    <Surface tier="solid" material="solid" {...commonProps}>
-      <PanelBody Comp={Comp} id={id} title={title} onClose={onClose} />
+    <Surface surfaceRole={isSheet ? "overlay" : "pane"} {...commonProps}>
+      <PanelBody Comp={Comp} id={id} title={title} header={header} onClose={onClose} />
     </Surface>
   );
 }

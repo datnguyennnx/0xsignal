@@ -2,24 +2,20 @@ import * as React from "react";
 import { cn } from "cn";
 
 import { getIsSheetSnapshot, subscribeIsSheet } from "@/components/side-panel-sheet-store";
-import { isDialogOpen } from "@/components/ui/dialog-state";
+import { isOverlayOpen } from "@/components/ui/dialog-state";
 import { SidePanelScrim, SidePanelSurface } from "@/components/side-panel-region-parts";
+import type {
+  PanelHeader,
+  SidePanelDescriptor,
+  SidePanelRegistry,
+} from "@/components/side-panel-types";
 
-export interface PanelComponentProps {
-  id: string;
-}
-
-interface SidePanelRegistryEntry {
-  component: React.ComponentType<PanelComponentProps>;
-  title?: string;
-}
-
-export type SidePanelRegistry = Record<string, SidePanelRegistryEntry>;
-
-export interface SidePanelDescriptor {
-  kind: string;
-  id: string;
-}
+export type {
+  PanelComponentProps,
+  PanelHeader,
+  SidePanelDescriptor,
+  SidePanelRegistry,
+} from "@/components/side-panel-types";
 
 interface SidePanelContextValue {
   descriptor: SidePanelDescriptor | null;
@@ -42,6 +38,8 @@ interface SidePanelRegionProps {
 }
 
 const SidePanelContext = React.createContext<SidePanelContextValue | null>(null);
+
+const PanelHeaderContext = React.createContext<((header: PanelHeader | null) => void) | null>(null);
 
 const DEFAULT_REGION_ID = "side-panel-region";
 
@@ -77,12 +75,13 @@ function useFocusContainment<T extends HTMLElement>(
     const focusable = () =>
       region === null ? [] : Array.from(region.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR));
 
-    if (trapFocus) focusable()[0]?.focus();
+    const focusTarget = focusable()[0] ?? region;
+    focusTarget?.focus();
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape" && !event.defaultPrevented) {
-        // An open dialog owns the key: Base UI dismisses it and the panel outlives that dismissal.
-        if (isDialogOpen()) return;
+        if (isOverlayOpen()) return;
+        event.preventDefault();
         dismissRef.current();
         return;
       }
@@ -107,28 +106,59 @@ function useFocusContainment<T extends HTMLElement>(
     return () => {
       document.removeEventListener("keydown", handleKeyDown, true);
       shell?.removeAttribute("inert");
-      opener?.focus();
+      if (opener?.isConnected === true) opener.focus();
     };
   }, [active, trapFocus, regionRef]);
+}
+
+export function usePanelHeader(title: string, meta?: string): boolean {
+  const setHeader = React.useContext(PanelHeaderContext);
+  React.useLayoutEffect(() => {
+    if (setHeader === null) return () => {};
+    setHeader(meta === undefined ? { title } : { title, meta });
+    return () => {
+      setHeader(null);
+    };
+  }, [setHeader, title, meta]);
+  return setHeader !== null;
 }
 
 function useIsSheet() {
   return React.useSyncExternalStore(subscribeIsSheet, getIsSheetSnapshot, () => false);
 }
 
+const PANEL_EXIT_MS = 200;
+
+function usePanelPresence(open: boolean): boolean {
+  const [present, setPresent] = React.useState(open);
+
+  if (open && !present) setPresent(true);
+
+  React.useEffect(() => {
+    if (open) return () => {};
+    const timer = window.setTimeout(() => {
+      setPresent(false);
+    }, PANEL_EXIT_MS);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [open]);
+
+  return present;
+}
+
 const REGION_CLASS =
-  "flex shrink-0 self-start overflow-hidden transition-[opacity,transform] duration-[200ms] ease-out";
+  "flex shrink-0 self-start overflow-hidden transition-[opacity,translate] duration-[200ms] ease-out";
 
 const REGION_INLINE_CLASS = "sticky top-0";
-const REGION_SHEET_CLASS =
-  "fixed inset-y-0 right-0 z-(--z-side-panel) h-dvh w-(--sidebar-w) min-w-0";
+const REGION_SHEET_CLASS = "fixed inset-x-0 bottom-0 z-(--z-side-panel) max-h-[85dvh] min-w-0";
 
-const REGION_INLINE_OPEN_CLASS = "h-dvh w-(--sidebar-w) min-w-(--sidebar-min-w) p-2 opacity-100";
-const REGION_SHEET_OPEN_CLASS = "translate-x-0 p-2 opacity-100";
+const REGION_INLINE_OPEN_CLASS = "h-dvh p-(--app-page-pad) opacity-100";
+const REGION_SHEET_OPEN_CLASS = "translate-y-0 opacity-100";
 
 /* Desktop removes the closed panel from flow; the sheet keeps its box and slides out. */
 const REGION_INLINE_CLOSED_CLASS = "hidden";
-const REGION_SHEET_CLOSED_CLASS = "pointer-events-none translate-x-full opacity-0";
+const REGION_SHEET_CLOSED_CLASS = "pointer-events-none translate-y-full opacity-0";
 
 function SidePanelProvider({ registry, descriptor, onClose, children }: SidePanelProviderProps) {
   const value = React.useMemo<SidePanelContextValue>(
@@ -139,15 +169,18 @@ function SidePanelProvider({ registry, descriptor, onClose, children }: SidePane
   return <SidePanelContext.Provider value={value}>{children}</SidePanelContext.Provider>;
 }
 
+const MISSING_SIDE_PANEL_PROVIDER = "Side panel components must render inside a SidePanelProvider";
+
 function useSidePanel(): SidePanelContextValue {
-  return (
-    React.useContext(SidePanelContext) ?? {
-      descriptor: null,
-      isOpen: false,
-      close: () => {},
-      registry: {},
-    }
-  );
+  const context = React.useContext(SidePanelContext);
+  if (context !== null) return context;
+  if (import.meta.env.DEV) throw new Error(MISSING_SIDE_PANEL_PROVIDER);
+  return {
+    descriptor: null,
+    isOpen: false,
+    close: () => {},
+    registry: {},
+  };
 }
 
 const REGION_POSITION_CLASS: Record<"inline" | "sheet", string> = {
@@ -174,32 +207,49 @@ function useRegionClass(isSheet: boolean, isOpen: boolean): string {
 function SidePanelRegion({ id = DEFAULT_REGION_ID, title, className }: SidePanelRegionProps) {
   const { descriptor, isOpen, close, registry } = useSidePanel();
   const isSheet = useIsSheet();
+  const present = usePanelPresence(isOpen);
   const regionRef = React.useRef<HTMLDivElement>(null);
+  const [header, setHeader] = React.useState<PanelHeader | null>(null);
+  const [lastDescriptor, setLastDescriptor] = React.useState(descriptor);
   const modal = isOpen && isSheet;
+
+  if (descriptor !== null && descriptor !== lastDescriptor) setLastDescriptor(descriptor);
+  const visibleDescriptor = descriptor ?? (present ? lastDescriptor : null);
 
   useFocusContainment(regionRef, { active: isOpen, trapFocus: isSheet, onDismiss: close });
 
-  const entry = descriptor ? registry[descriptor.kind] : undefined;
+  const entry = visibleDescriptor ? registry[visibleDescriptor.kind] : undefined;
   const Comp = entry?.component;
   const resolvedTitle = title ?? entry?.title;
-  const label = typeof resolvedTitle === "string" ? resolvedTitle : "Side panel";
+  const label = header?.title ?? (typeof resolvedTitle === "string" ? resolvedTitle : "Side panel");
   const regionClass = useRegionClass(isSheet, isOpen);
 
   return (
     <>
-      <SidePanelScrim open={isOpen} onClose={close} />
-      <div id={id} ref={regionRef} aria-hidden={!isOpen} className={regionClass}>
-        {isOpen && descriptor && Comp && (
-          <SidePanelSurface
-            isSheet={isSheet}
-            modal={modal}
-            label={label}
-            className={className}
-            Comp={Comp}
-            id={descriptor.id}
-            title={resolvedTitle}
-            onClose={close}
-          />
+      <SidePanelScrim open={isOpen} present={present} onClose={close} />
+      <div
+        id={id}
+        ref={regionRef}
+        tabIndex={-1}
+        aria-hidden={!isOpen}
+        data-slot="side-panel-region"
+        data-layout={isSheet ? "sheet" : "inline"}
+        className={regionClass}
+      >
+        {present && visibleDescriptor && Comp && (
+          <PanelHeaderContext.Provider value={setHeader}>
+            <SidePanelSurface
+              isSheet={isSheet}
+              modal={modal}
+              label={label}
+              className={className}
+              Comp={Comp}
+              id={visibleDescriptor.id}
+              title={resolvedTitle}
+              header={header}
+              onClose={close}
+            />
+          </PanelHeaderContext.Provider>
         )}
       </div>
     </>
