@@ -3,14 +3,34 @@ import {
   MAX_BOOK_DEPTH,
 } from "@/core/utils/hyperliquid";
 import { formatPriceWithNSigFigs, formatSize } from "@/core/utils/formatters";
+import { remToPx } from "@/core/utils/rem";
 
 /** Single source for the depth row box: rows, column header, spread strip and skeleton all use it. */
 export const ROW_HEIGHT_CLASS = "h-(--row-dense)";
 export const VISIBLE_ROWS = 20;
-/** Dense rhythm floor, in rem; stays in sync with ROW_HEIGHT_CLASS (--row-dense = 1.75rem). */
-export const MIN_ROW_HEIGHT_REM = 1.75;
+
+/** Authored base of --row-dense; the density token scales it to the displayed row. */
+const ROW_DENSE_REM = 1.75;
 /** Readability ceiling for a stretched row, in rem. */
 export const MAX_ROW_HEIGHT_REM = 2.5;
+
+/** Dense row height in px at the active density, through the root-size helper. */
+export function rowHeightPx(densityK: number): number {
+  return remToPx(ROW_DENSE_REM * densityK);
+}
+
+/** Active --density-k factor, or 1 where the token is unset (SSR and tests). */
+export function readDensityK(): number {
+  if (typeof document === "undefined") return 1;
+  try {
+    const value = Number(
+      getComputedStyle(document.documentElement).getPropertyValue("--density-k"),
+    );
+    return Number.isFinite(value) && value > 0 ? value : 1;
+  } catch {
+    return 1;
+  }
+}
 
 export interface PopupData {
   price: number;
@@ -71,16 +91,16 @@ export function toQuoteDenom(level: OrderbookLevel): OrderbookLevel {
 }
 
 /** Rows per side that fit: spread row subtracted, rest split in two; 0 when none fit. */
-export function levelsPerHalf(bodyHeightPx: number, rowHeightPx: number): number {
+export function levelsPerHalf(bodyHeightPx: number, rowPx: number): number {
   if (
     !Number.isFinite(bodyHeightPx) ||
-    !Number.isFinite(rowHeightPx) ||
-    rowHeightPx <= 0 ||
-    bodyHeightPx < 3 * rowHeightPx
+    !Number.isFinite(rowPx) ||
+    rowPx <= 0 ||
+    bodyHeightPx < 3 * rowPx
   ) {
     return 0;
   }
-  return Math.floor((bodyHeightPx - rowHeightPx) / (2 * rowHeightPx));
+  return Math.floor((bodyHeightPx - rowPx) / (2 * rowPx));
 }
 
 /**

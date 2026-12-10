@@ -9,6 +9,8 @@ const SIG_FIGS_CEILING = 5 as const;
 export const MAX_SIG_FIGS = SIG_FIGS_CEILING;
 export const DEFAULT_SIG_FIGS: Precision = SIG_FIGS_CEILING;
 
+export const NULL_PLACEHOLDER = "—";
+
 export const isSigFigs = (value: unknown): value is Precision =>
   typeof value === "number" &&
   Number.isInteger(value) &&
@@ -91,12 +93,23 @@ export const formatSize = (size: number): string => {
   return size.toFixed(size < 1 ? 4 : 2);
 };
 
+export const formatOrderSize = (size: number | string, szDecimals: number): string => {
+  const value = typeof size === "number" ? size : Number(size);
+  if (!Number.isFinite(value)) return "";
+  const factor = 10 ** szDecimals;
+  const truncated = Math.floor(value * factor) / factor;
+  const fixed = truncated.toFixed(szDecimals);
+  if (!fixed.includes(".")) return fixed;
+  return fixed.replace(/0+$/, "").replace(/\.$/, "");
+};
+
 /**
  * Format a price that has been rounded to N significant figures.
  * Determines the appropriate number of decimal places based on the
  * price magnitude and the nSigFigs value.
  */
 export const formatPriceWithNSigFigs = (price: number, n: number): string => {
+  if (!Number.isFinite(price)) return NULL_PLACEHOLDER;
   if (price <= 0 || n <= 0) {
     return getFormatter("en-US", { maximumFractionDigits: 6 }).format(price);
   }
@@ -111,7 +124,7 @@ const isFiniteNumber = (value: number | null | undefined): value is number =>
   value != null && Number.isFinite(value);
 
 export const formatCompactUsd = (value: number | null | undefined): string => {
-  if (!isFiniteNumber(value)) return "—";
+  if (!isFiniteNumber(value)) return NULL_PLACEHOLDER;
   if (Math.abs(value) < 10_000) {
     return usdTwoDecimalsFormatter.format(value);
   }
@@ -132,17 +145,17 @@ export const getNextFundingMs = (): number => {
 };
 
 export const formatSignedPercent = (value: number | null | undefined): string => {
-  if (!isFiniteNumber(value)) return "—";
+  if (!isFiniteNumber(value)) return NULL_PLACEHOLDER;
   return `${value >= 0 ? "+" : ""}${value.toFixed(2)}%`;
 };
 
 export const formatSignedUsd = (value: number | null | undefined): string => {
-  if (!isFiniteNumber(value)) return "—";
+  if (!isFiniteNumber(value)) return NULL_PLACEHOLDER;
   return `${value >= 0 ? "+" : "-"}${formatCompactUsd(Math.abs(value))}`;
 };
 
 export const formatAxis = (value: number | null | undefined): string => {
-  if (!isFiniteNumber(value)) return "—";
+  if (!isFiniteNumber(value)) return NULL_PLACEHOLDER;
   if (Math.abs(value) >= 10_000) {
     return compactNumberFormatter.format(value);
   }
@@ -150,7 +163,7 @@ export const formatAxis = (value: number | null | undefined): string => {
 };
 
 export const formatFundingPercent = (value: number | null | undefined): string => {
-  if (!isFiniteNumber(value)) return "—";
+  if (!isFiniteNumber(value)) return NULL_PLACEHOLDER;
   const pct = value * 100;
   return `${pct >= 0 ? "+" : ""}${pct.toFixed(4)}%`;
 };
@@ -171,3 +184,53 @@ export const formatMarketUsdFull = (value: number): string =>
 
 export const formatSignedAbs = (value: number, decimals: number): string =>
   `${value >= 0 ? "+" : "-"}${formatMarketPrice(Math.abs(value), decimals)}`;
+
+const tableTimeFormatter = new Intl.DateTimeFormat("en-US", {
+  year: "numeric",
+  month: "numeric",
+  day: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hourCycle: "h23",
+});
+
+const clockTimeFormatter = new Intl.DateTimeFormat("en-GB", {
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hourCycle: "h23",
+});
+
+const monthDayFormatter = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+});
+
+export function formatTableTime(ts: number): string {
+  if (!Number.isFinite(ts)) return NULL_PLACEHOLDER;
+  const parts = tableTimeFormatter.formatToParts(new Date(ts));
+  const part = (type: Intl.DateTimeFormatPartTypes): string =>
+    parts.find((entry) => entry.type === type)?.value ?? "";
+  return `${part("month")}/${part("day")}/${part("year")} - ${part("hour")}:${part("minute")}:${part("second")}`;
+}
+
+export const formatClockTime = (ts: number): string =>
+  Number.isFinite(ts) ? clockTimeFormatter.format(new Date(ts)) : NULL_PLACEHOLDER;
+
+export const formatMonthDay = (ts: number): string =>
+  Number.isFinite(ts) ? monthDayFormatter.format(new Date(ts)) : NULL_PLACEHOLDER;
+
+export function formatOrderStatus(status: string): string {
+  switch (status) {
+    case "open":
+      return "Open";
+    case "filled":
+      return "Filled";
+    case "triggered":
+      return "Triggered";
+    default:
+      if (status.toLowerCase().includes("cancel")) return "Canceled";
+      return status.charAt(0).toUpperCase() + status.slice(1);
+  }
+}

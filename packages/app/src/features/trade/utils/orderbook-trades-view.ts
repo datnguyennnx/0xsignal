@@ -1,4 +1,5 @@
-import { formatPriceWithNSigFigs, formatSize } from "@/core/utils/formatters";
+import { formatClockTime, formatPriceWithNSigFigs, formatSize } from "@/core/utils/formatters";
+import { occurrenceKey } from "../lib/order-history-rows";
 import { type TradeTick } from "../lib/trade-tick";
 import { ROW_HEIGHT_CLASS } from "./orderbook-utils";
 
@@ -7,14 +8,7 @@ const tradeSideClass = (side: "buy" | "sell"): string =>
 
 export const TRADE_ROW_CLASS = `${ROW_HEIGHT_CLASS} flex items-center px-2 gap-1 type-data tabular-nums shrink-0`;
 
-const TIME_FORMATTER = new Intl.DateTimeFormat("en-GB", {
-  hour: "2-digit",
-  minute: "2-digit",
-  second: "2-digit",
-  hourCycle: "h23",
-});
-
-export function exchangeTxUrl(hash: string): string {
+function exchangeTxUrl(hash: string): string {
   return `https://app.hyperliquid.xyz/explorer/tx/${hash}`;
 }
 
@@ -34,10 +28,10 @@ interface TradeRow {
   readonly view: TradeRowView;
 }
 
-export function tradeRowView(tick: TradeTick, baseSymbol: string, nSigFigs: number): TradeRowView {
+function tradeRowView(tick: TradeTick, baseSymbol: string, nSigFigs: number): TradeRowView {
   const priceText = formatPriceWithNSigFigs(tick.px, nSigFigs);
   const sizeText = formatSize(tick.sz);
-  const timeText = TIME_FORMATTER.format(tick.time);
+  const timeText = formatClockTime(tick.time);
   const sideName = tick.side === "buy" ? "Buy" : "Sell";
 
   return {
@@ -66,7 +60,7 @@ export function buildTradeRows(
     occurrences.set(identity, seen + 1);
 
     return {
-      key: seen === 0 ? identity : `${identity}#${seen}`,
+      key: occurrenceKey(identity, seen + 1),
       view: tradeRowView(tick, baseSymbol, nSigFigs),
     };
   });

@@ -100,15 +100,7 @@ export function lossPercentFromPrice(
   return (diff / entryPrice) * leverage * 100;
 }
 
-export function formatOrderSize(size: number | string, szDecimals: number): string {
-  const value = typeof size === "number" ? size : Number(size);
-  if (!Number.isFinite(value)) return "";
-  const factor = 10 ** szDecimals;
-  const truncated = Math.floor(value * factor) / factor;
-  const fixed = truncated.toFixed(szDecimals);
-  if (!fixed.includes(".")) return fixed;
-  return fixed.replace(/0+$/, "").replace(/\.$/, "");
-}
+export { formatOrderSize } from "@/core/utils/formatters";
 
 export function formatPriceFixed(value: number): string {
   if (!Number.isFinite(value) || value <= 0) return "";

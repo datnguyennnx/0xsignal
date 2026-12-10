@@ -2,11 +2,10 @@
 import { describe, expect, test } from "bun:test";
 
 import type { IChartApi, ISeriesApi, UTCTimestamp } from "lightweight-charts";
-import type { ChartDataPoint, UserFill } from "@0xsignal/shared";
+import type { ChartDataPoint } from "@0xsignal/shared";
 
 import { buildPoints } from "../../chart/components/trade-markers-overlay-logic";
 import { entryMarkersToSeriesMarkers } from "../../chart/lib/series-markers";
-import { entryMarkers } from "../../whales/lib/entry-proof";
 import {
   buildOverflowTooltip,
   getMarkerMetrics,
@@ -20,21 +19,6 @@ import {
   type FillTradeMarker,
   type HyperliquidFill,
 } from "./trade-markers";
-
-const userFill = (overrides: Partial<UserFill> = {}): UserFill => ({
-  coin: "BTC",
-  side: "B",
-  dir: "Open Long",
-  startPosition: "0",
-  sz: "1",
-  px: "100",
-  fee: "0",
-  hash: "0xabc",
-  oid: 1,
-  tid: 1,
-  time: 1_000,
-  ...overrides,
-});
 
 const hyperFill = (overrides: Partial<HyperliquidFill> = {}): HyperliquidFill => ({
   coin: "BTC",
@@ -62,54 +46,8 @@ const series = {
 
 const utc = (time: number): UTCTimestamp => time as UTCTimestamp;
 
-describe("entry projection", () => {
-  test("keeps only Open fills, preserves the fill price, and maps exposure", () => {
-    const markers = entryMarkers([
-      userFill({ tid: 1, time: 2_000, dir: "Open Long", side: "B", px: "101.5" }),
-      userFill({ tid: 2, time: 1_000, dir: "Open Short", side: "A", px: "99.25" }),
-      userFill({ tid: 3, time: 3_000, dir: "Close Long", side: "A", px: "102" }),
-      userFill({ tid: 4, time: 4_000, dir: "Close Short", side: "B", px: "98" }),
-    ]);
-
-    expect(markers).toEqual([
-      { id: "2", coin: "BTC", side: "short", price: 99.25, time: 1_000, dir: "Open Short" },
-      { id: "1", coin: "BTC", side: "long", price: 101.5, time: 2_000, dir: "Open Long" },
-    ]);
-  });
-
-  test("dedupes fills by tid", () => {
-    const markers = entryMarkers([
-      userFill({ tid: 7, time: 1_000 }),
-      userFill({ tid: 7, time: 2_000, px: "101" }),
-    ]);
-
-    expect(markers).toHaveLength(1);
-  });
-
-  test("keeps the newest 500 and returns ascending order", () => {
-    const fills = Array.from({ length: 600 }, (_, index) =>
-      userFill({ tid: index + 1, time: 1_000 + index }),
-    );
-
-    const markers = entryMarkers(fills);
-
-    expect(markers).toHaveLength(500);
-    expect(markers[0]?.time).toBe(1_100);
-    expect(markers.at(-1)?.time).toBe(1_599);
-  });
-
-  test("filters by the canonical coin key", () => {
-    const markers = entryMarkers(
-      [userFill({ coin: "BTC", tid: 1 }), userFill({ coin: "ETH", tid: 2 })],
-      "btc",
-    );
-
-    expect(markers.map((marker) => marker.coin)).toEqual(["BTC"]);
-  });
-});
-
 describe("marker roles", () => {
-  test("legacy bubbles tag exits and other fills without becoming entries", () => {
+  test("raw fills tag exits and other fills without becoming entries", () => {
     const markers = mapFillsToLogicalMarkers(
       [
         hyperFill({ tid: 1, time: 120_000, dir: "Close Long", side: "A" }),
@@ -123,9 +61,9 @@ describe("marker roles", () => {
   });
 
   test("entry rows become entry markers at the fill price and bucket time", () => {
-    const entries = entryMarkers([
-      userFill({ tid: 3, time: 120_500, dir: "Open Long", px: "95.5" }),
-    ]);
+    const entries: EntryTradeMarker[] = [
+      { id: "3", time: 120_500, price: 95.5, side: "long", dir: "Open Long", role: "entry" },
+    ];
 
     const markers = mapEntryMarkersToLogicalMarkers(entries, 60);
 
