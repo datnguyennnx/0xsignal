@@ -1,15 +1,18 @@
 "use client";
 
-import { useContext } from "react";
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
 import { cn } from "cn";
-import { SurfaceContext } from "@/components/surface/surface-context";
-import { surfaceAttrs } from "@/components/surface/tiers";
+import { surfaceAttrs } from "@/components/surface/surface-attrs";
 import { CheckIcon } from "lucide-react";
-import { overlayZ, PORTAL_ANCESTORS } from "./overlay-layer";
+import { overlayHost, overlayZ } from "./overlay-layer";
 
-/** Must clear a dialog popup through realistic nesting. */
-const POPOVER_LAYER = overlayZ(90);
+const MENU_SIDE_OFFSET = 6;
+const MENU_COLLISION_PADDING = 8;
+const MENU_COLLISION_AVOIDANCE = {
+  side: "flip",
+  align: "flip",
+  fallbackAxisSide: "none",
+} as const;
 
 function DropdownMenu({ ...props }: MenuPrimitive.Root.Props) {
   return <MenuPrimitive.Root data-slot="dropdown-menu" {...props} />;
@@ -23,44 +26,38 @@ function DropdownMenuContent({
   align = "start",
   alignOffset = 0,
   side = "bottom",
-  sideOffset = 4,
+  sideOffset = MENU_SIDE_OFFSET,
   className,
   children,
   ...props
 }: MenuPrimitive.Popup.Props &
   Pick<MenuPrimitive.Positioner.Props, "align" | "alignOffset" | "side" | "sideOffset">) {
-  const depth = useContext(SurfaceContext).length;
-  const { className: surfaceClass, ...surface } = surfaceAttrs({
-    tier: "floating",
-    material: depth > 0 ? "plate" : "glass",
-    depth,
-  });
+  const surface = surfaceAttrs({ role: "overlay" });
 
   return (
-    <MenuPrimitive.Portal>
-      <SurfaceContext.Provider value={PORTAL_ANCESTORS}>
-        <MenuPrimitive.Positioner
-          className="outline-none"
-          style={{ zIndex: POPOVER_LAYER }}
-          align={align}
-          alignOffset={alignOffset}
-          side={side}
-          sideOffset={sideOffset}
+    <MenuPrimitive.Portal container={overlayHost()}>
+      <MenuPrimitive.Positioner
+        style={{ zIndex: overlayZ("popover") }}
+        align={align}
+        alignOffset={alignOffset}
+        side={side}
+        sideOffset={sideOffset}
+        collisionPadding={MENU_COLLISION_PADDING}
+        collisionAvoidance={MENU_COLLISION_AVOIDANCE}
+      >
+        <MenuPrimitive.Popup
+          data-slot="dropdown-menu-content"
+          {...surface}
+          finalFocus
+          className={cn(
+            "max-h-(--available-height) w-(--anchor-width) min-w-(--popover-min-w) max-w-(--available-width) overflow-x-hidden overflow-y-auto rounded-(--r-outer) p-(--menu-inset) type-data text-popover-foreground data-closed:overflow-hidden",
+            className,
+          )}
+          {...props}
         >
-          <MenuPrimitive.Popup
-            data-slot="dropdown-menu-content"
-            {...surface}
-            className={cn(
-              surfaceClass,
-              "max-h-(--available-height) w-(--anchor-width) min-w-(--popover-min-w) overflow-x-hidden overflow-y-auto rounded-overlay p-1 type-body text-popover-foreground outline-none data-open:duration-[200ms] data-open:animate-in data-open:fade-in-0 data-closed:duration-[140ms] data-closed:animate-out data-closed:overflow-hidden data-closed:fade-out-0",
-              className,
-            )}
-            {...props}
-          >
-            {children}
-          </MenuPrimitive.Popup>
-        </MenuPrimitive.Positioner>
-      </SurfaceContext.Provider>
+          {children}
+        </MenuPrimitive.Popup>
+      </MenuPrimitive.Positioner>
     </MenuPrimitive.Portal>
   );
 }
@@ -69,22 +66,39 @@ function DropdownMenuItem({
   className,
   inset,
   variant = "default",
+  selected,
+  "aria-current": ariaCurrent,
+  children,
   ...props
 }: MenuPrimitive.Item.Props & {
   inset?: boolean;
   variant?: "default" | "destructive";
+  selected?: boolean;
 }) {
+  const isSelected = selected ?? ariaCurrent === "page";
+
   return (
     <MenuPrimitive.Item
       data-slot="dropdown-menu-item"
       data-inset={inset}
       data-variant={variant}
+      data-selected={isSelected || undefined}
+      aria-current={ariaCurrent}
       className={cn(
-        "group/dropdown-menu-item relative flex h-control cursor-default items-center gap-(--control-gap) rounded-control px-(--control-px) type-body focus-ring-inset select-none data-[highlighted]:bg-(--control-hover-bg) data-[highlighted]:text-foreground not-data-[variant=destructive]:data-[highlighted]:**:text-foreground data-inset:pl-7 data-[variant=destructive]:text-destructive data-[variant=destructive]:data-[highlighted]:bg-destructive/10 data-[variant=destructive]:data-[highlighted]:text-destructive data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-(--icon) data-[variant=destructive]:*:[svg]:text-destructive",
+        "group/dropdown-menu-item relative flex h-(--menu-row-h) cursor-default items-center gap-(--control-gap) rounded-(--r-inner) px-(--control-px) type-data focus-inset select-none data-[highlighted]:bg-(--state-hover-fill) data-[highlighted]:text-foreground data-selected:bg-(--selected-fill) data-selected:text-foreground not-data-[variant=destructive]:data-[highlighted]:**:text-foreground data-inset:pl-7 data-[variant=destructive]:text-destructive data-[variant=destructive]:data-[highlighted]:bg-(--danger-bg) data-[variant=destructive]:data-[highlighted]:text-destructive data-disabled:pointer-events-none data-disabled:opacity-(--state-disabled-opacity) [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-(--icon) data-[variant=destructive]:*:[svg]:text-destructive",
         className,
       )}
       {...props}
-    />
+    >
+      {children}
+      {isSelected ? (
+        <CheckIcon
+          data-slot="dropdown-menu-item-indicator"
+          className="ml-auto size-icon"
+          aria-hidden="true"
+        />
+      ) : null}
+    </MenuPrimitive.Item>
   );
 }
 
@@ -105,17 +119,17 @@ function DropdownMenuRadioItem({
       data-slot="dropdown-menu-radio-item"
       data-inset={inset}
       className={cn(
-        "relative flex h-control cursor-default items-center gap-(--control-gap) rounded-control py-0 pr-8 pl-(--control-px) type-body focus-ring-inset select-none data-[highlighted]:bg-(--control-hover-bg) data-[highlighted]:text-foreground data-[highlighted]:**:text-foreground data-inset:pl-7 data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-(--icon)",
+        "relative flex h-(--menu-row-h) cursor-default items-center gap-(--control-gap) rounded-(--r-inner) py-0 pr-8 pl-(--control-px) type-data focus-inset select-none data-[highlighted]:bg-(--state-hover-fill) data-[highlighted]:text-foreground data-[highlighted]:**:text-foreground data-checked:bg-(--selected-fill) data-checked:text-foreground data-inset:pl-7 data-disabled:pointer-events-none data-disabled:opacity-(--state-disabled-opacity) [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-(--icon)",
         className,
       )}
       {...props}
     >
       <span
-        className="pointer-events-none absolute right-2 flex items-center justify-center"
+        className="pointer-events-none absolute right-(--control-px) flex items-center justify-center"
         data-slot="dropdown-menu-radio-item-indicator"
       >
         <MenuPrimitive.RadioItemIndicator>
-          <CheckIcon />
+          <CheckIcon aria-hidden="true" />
         </MenuPrimitive.RadioItemIndicator>
       </span>
       {children}

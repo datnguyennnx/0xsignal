@@ -2,6 +2,8 @@ import * as React from "react";
 import { CheckIcon } from "lucide-react";
 import { cn } from "cn";
 
+import { Surface } from "@/components/surface/surface";
+
 function Checkbox({
   checked,
   onCheckedChange,
@@ -18,7 +20,7 @@ function Checkbox({
   return (
     <label
       className={cn(
-        "group/checkbox relative inline-flex cursor-pointer items-center gap-inline type-control select-none has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50",
+        "relative inline-flex cursor-pointer items-center gap-inline type-control select-none has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-(--state-disabled-opacity)",
         className,
       )}
     >
@@ -31,19 +33,17 @@ function Checkbox({
         onChange={(event) => onCheckedChange?.(event.target.checked)}
         {...props}
       />
-      <span
+      <Surface
+        as="span"
+        surfaceRole="control"
+        radius="chip"
         aria-hidden="true"
-        className={cn(
-          "motion-control inline-flex size-icon shrink-0 items-center justify-center rounded-chip border",
-          "focus-ring-peer",
-          "peer-aria-[invalid=true]:border-destructive",
-          checked
-            ? "border-info bg-info text-primary-foreground shadow-[inset_0_1px_0_var(--control-active-rim)]"
-            : "border-control-border bg-(--control-bg) group-hover/checkbox:border-control-border",
-        )}
+        data-state={checked ? "checked" : "unchecked"}
+        data-active={checked || undefined}
+        className="motion-control focus-peer inline-flex size-icon shrink-0 items-center justify-center"
       >
         {checked && <CheckIcon className="size-icon-sm" />}
-      </span>
+      </Surface>
       {children}
     </label>
   );

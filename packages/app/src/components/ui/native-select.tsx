@@ -2,6 +2,8 @@ import * as React from "react";
 import { ChevronDownIcon } from "lucide-react";
 
 import { cn } from "cn";
+import { useLightRef } from "@/lib/light/use-light-ref";
+import { surfaceAttrs } from "@/components/surface/surface-attrs";
 
 function NativeSelect({
   className,
@@ -10,20 +12,24 @@ function NativeSelect({
 }: Omit<React.ComponentProps<"select">, "size"> & {
   wrapperClassName?: string;
 }) {
+  const lightRef = useLightRef();
   return (
     <div
       className={cn(
-        "group/native-select relative inline-flex w-auto min-w-fit max-w-(--select-max-w) has-[select:disabled]:opacity-50",
+        "group/native-select relative inline-flex w-auto min-w-fit max-w-(--select-max-w)",
         wrapperClassName,
       )}
       data-slot="native-select-wrapper"
     >
       <select
         data-slot="native-select"
+        data-shape="rect"
+        {...surfaceAttrs({ role: "well" })}
+        ref={lightRef}
         className={cn(
-          "motion-control h-control w-full min-w-0 appearance-none rounded-control border border-control-border bg-input px-(--control-px) pe-[calc(var(--control-px)*2+var(--icon))] shadow-(--shadow-e1) type-control leading-none num tracking-[0.01em] text-foreground selection:bg-(--control-active-bg) selection:text-foreground disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50",
+          "motion-control h-control w-full min-w-0 appearance-none px-(--control-px) pe-[calc(var(--control-px)*2+var(--icon))] type-control leading-none num tracking-(--tracking-body) text-foreground selection:bg-(--control-active-bg) selection:text-foreground disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-(--state-disabled-opacity)",
           "focus-ring",
-          "aria-invalid:border-destructive invalid-ring",
+          "invalid-ring",
           className,
         )}
         {...props}

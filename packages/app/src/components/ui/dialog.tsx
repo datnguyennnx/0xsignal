@@ -3,11 +3,11 @@ import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { cn } from "cn";
 
 import { Button } from "@/components/ui/button";
-import { SurfaceContext } from "@/components/surface/surface-context";
-import { surfaceAttrs } from "@/components/surface/tiers";
+import { surfaceAttrs } from "@/components/surface/surface-attrs";
+import { useLightRef } from "@/lib/light/use-light-ref";
 import { withViewTransition } from "@/lib/view-transition";
 import { XIcon } from "lucide-react";
-import { PORTAL_ANCESTORS, overlayZ } from "./overlay-layer";
+import { overlayHost, overlayZ } from "./overlay-layer";
 
 type DialogOpenChange = NonNullable<DialogPrimitive.Root.Props["onOpenChange"]>;
 
@@ -17,6 +17,9 @@ type DialogRuntime = {
 };
 
 const DialogRuntimeContext = React.createContext<DialogRuntime | null>(null);
+
+/** A body with a footer below drops its bottom pad: the popup gap owns that separation. */
+const DialogHasFooterContext = React.createContext(false);
 
 type LayeredStyle<S> =
   | React.CSSProperties
@@ -70,8 +73,7 @@ function DialogPortal({ container, ...props }: DialogPrimitive.Portal.Props) {
   return (
     <DialogPrimitive.Portal
       data-slot="dialog-portal"
-      // Body is the only parent with no transform, `contain`, `isolation` or `backdrop effects`.
-      container={container ?? (typeof document === "undefined" ? undefined : document.body)}
+      container={container ?? (typeof document === "undefined" ? undefined : overlayHost())}
       {...props}
     />
   );
@@ -93,10 +95,10 @@ function DialogOverlay({ className, style, ...props }: DialogPrimitive.Backdrop.
       className={cn(
         "fixed inset-0 isolate data-open:duration-[240ms] data-open:animate-in data-open:fade-in-0 data-closed:duration-[160ms] data-closed:animate-out data-closed:fade-out-0",
         // Nested is hit-target only: the parent scrim dims the page, with no blur of its own.
-        !isNested && "bg-(--scrim)",
+        !isNested && "scrim",
         className,
       )}
-      style={withLayer(style, overlayZ(depth * 2))}
+      style={withLayer(style, overlayZ("scrim", depth))}
       {...props}
     />
   );
@@ -112,14 +114,12 @@ function isSlotTagged(value: unknown): value is SlotTagged {
   return typeof value === "function" && SLOT_MARKER in value;
 }
 
-/** The primitives carry their role, so a wrapper only needs the same static to be pinned. */
 function isSlot(node: React.ReactNode, slot: DialogSlot): boolean {
   if (!React.isValidElement(node)) return false;
   const { type } = node;
   return isSlotTagged(type) && type[SLOT_MARKER] === slot;
 }
 
-/** Pins header/footer; every other child becomes the one scrolling body region. */
 function DialogLayout({
   children,
   layout,
@@ -138,11 +138,11 @@ function DialogLayout({
   );
 
   return (
-    <>
+    <DialogHasFooterContext.Provider value={footer.length > 0}>
       {header}
       {body.length > 0 ? body : rest.length > 0 && <DialogBody>{rest}</DialogBody>}
       {footer}
-    </>
+    </DialogHasFooterContext.Provider>
   );
 }
 
@@ -163,56 +163,44 @@ function DialogContent({
   const canClose = showCloseButton && layout !== "workspace";
   // A nested modal must not reuse the `dialog` snapshot name: both would be captured into the top layer.
   const isNested = depth > 0;
-  const { className: surfaceClass, ...surface } = surfaceAttrs(
-    layout === "workspace"
-      ? { tier: "floating", material: "plate", depth: PORTAL_ANCESTORS.length }
-      : {
-          tier: "floating",
-          material: "glass",
-          thickness: "thick",
-          depth: PORTAL_ANCESTORS.length,
-        },
-  );
+  const lightRef = useLightRef();
+  const surface = surfaceAttrs({ role: layout === "workspace" ? "page" : "overlay" });
 
   return (
     <DialogPortal>
-      <SurfaceContext.Provider value={PORTAL_ANCESTORS}>
-        <DialogOverlay />
-        <DialogPrimitive.Popup
-          data-slot="dialog-content"
-          data-layout={layout}
-          {...surface}
-          className={cn(
-            surfaceClass,
-            "fixed inset-0 m-auto flex max-h-[85vh] flex-col gap-0 overflow-hidden rounded-overlay p-0 type-body text-popover-foreground outline-none data-open:duration-[240ms] data-open:animate-in data-open:fade-in-0 data-closed:duration-[160ms] data-closed:animate-out data-closed:fade-out-0",
-            // A page heading may be passed in verbatim; the popup owns the rhythm, never the page.
-            "[&_h1]:m-0 [&_h2]:m-0 [&_h3]:m-0",
-            // `inset-0` alone stretches a fixed box to the viewport; `h-fit` keeps it compact.
-            // Sizing caps live in `styles/utilities.css` under `[data-layout]`.
-            layout === "workspace" ? "h-(--workspace-h)" : "h-fit",
-            !isNested && "[view-transition-name:dialog]",
-            className,
-          )}
-          style={withLayer(style, overlayZ(depth * 2 + 1))}
-          {...props}
-        >
-          <DialogLayout layout={layout}>{children}</DialogLayout>
-          {canClose && (
-            <DialogClose
-              aria-label="Close"
-              render={
-                <Button
-                  variant="dismiss"
-                  className="absolute top-3 right-3 size-10! [--hit-min:2.5rem]"
-                  size="icon"
-                />
-              }
-            >
-              <XIcon />
-            </DialogClose>
-          )}
-        </DialogPrimitive.Popup>
-      </SurfaceContext.Provider>
+      <DialogOverlay />
+      <DialogPrimitive.Popup
+        data-slot="dialog-content"
+        data-layout={layout}
+        finalFocus
+        {...surface}
+        ref={lightRef}
+        className={cn(
+          "fixed inset-0 m-auto flex max-h-[85vh] flex-col gap-0 overflow-hidden rounded-overlay p-0 type-body text-popover-foreground",
+          "[&_h1]:m-0 [&_h2]:m-0 [&_h3]:m-0",
+          layout === "workspace" ? "h-(--workspace-h)" : "h-fit",
+          !isNested && "[view-transition-name:dialog]",
+          className,
+        )}
+        style={withLayer(style, overlayZ("modal", depth))}
+        {...props}
+      >
+        <DialogLayout layout={layout}>{children}</DialogLayout>
+        {canClose && (
+          <DialogClose
+            aria-label="Close"
+            render={
+              <Button
+                variant="dismiss"
+                className="absolute top-(--space-2) right-(--panel-pad)"
+                size="icon"
+              />
+            }
+          >
+            <XIcon />
+          </DialogClose>
+        )}
+      </DialogPrimitive.Popup>
     </DialogPortal>
   );
 }
@@ -222,7 +210,10 @@ const DialogHeader = Object.assign(
     return (
       <div
         data-slot="dialog-header"
-        className={cn("flex shrink-0 flex-col gap-inline px-6 pt-5 pb-4", className)}
+        className={cn(
+          "flex shrink-0 flex-col gap-inline px-(--panel-pad) pt-(--panel-pad)",
+          className,
+        )}
         {...props}
       />
     );
@@ -232,10 +223,16 @@ const DialogHeader = Object.assign(
 
 const DialogBody = Object.assign(
   function DialogBody({ className, ...props }: React.ComponentProps<"div">) {
+    const hasFooter = React.useContext(DialogHasFooterContext);
+
     return (
       <div
         data-slot="dialog-body"
-        className={cn("min-h-0 flex-1 space-y-5 overflow-y-auto px-6 pb-6", className)}
+        className={cn(
+          "min-h-0 flex-1 space-y-(--gap-stack) overflow-y-auto px-(--panel-pad)",
+          hasFooter ? "pb-0" : "pb-(--panel-pad)",
+          className,
+        )}
         {...props}
       />
     );
@@ -249,7 +246,7 @@ const DialogFooter = Object.assign(
       <div
         data-slot="dialog-footer"
         className={cn(
-          "flex shrink-0 flex-col-reverse gap-(--control-gap) border-t border-(--border-subtle) px-6 pt-4 pb-5 sm:flex-row sm:justify-end",
+          "flex shrink-0 flex-col-reverse gap-(--control-gap) px-(--panel-pad) pb-(--panel-pad) sm:flex-row sm:justify-end",
           className,
         )}
         {...props}
@@ -265,7 +262,7 @@ function DialogTitle({ className, ...props }: DialogPrimitive.Title.Props) {
   return (
     <DialogPrimitive.Title
       data-slot="dialog-title"
-      className={cn("text-lg leading-tight font-semibold", className)}
+      className={cn("type-title font-semibold", className)}
       {...props}
     />
   );

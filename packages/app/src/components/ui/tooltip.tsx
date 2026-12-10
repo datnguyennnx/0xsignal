@@ -1,14 +1,17 @@
 "use client";
 
-import { useContext } from "react";
 import { Tooltip as TooltipPrimitive } from "@base-ui/react/tooltip";
 import { cn } from "cn";
-import { SurfaceContext } from "@/components/surface/surface-context";
-import { surfaceAttrs } from "@/components/surface/tiers";
-import { overlayZ, PORTAL_ANCESTORS } from "./overlay-layer";
+import { surfaceAttrs } from "@/components/surface/surface-attrs";
+import { overlayHost, overlayZ } from "./overlay-layer";
 
-/** Must clear a dialog popup through realistic nesting. */
-const POPOVER_LAYER = overlayZ(90);
+const TOOLTIP_SIDE_OFFSET = 6;
+const TOOLTIP_COLLISION_PADDING = 8;
+const TOOLTIP_COLLISION_AVOIDANCE = {
+  side: "flip",
+  align: "shift",
+  fallbackAxisSide: "end",
+} as const;
 
 function TooltipProvider({ delay = 0, ...props }: TooltipPrimitive.Provider.Props) {
   return <TooltipPrimitive.Provider data-slot="tooltip-provider" delay={delay} {...props} />;
@@ -25,50 +28,38 @@ function TooltipTrigger({ ...props }: TooltipPrimitive.Trigger.Props) {
 function TooltipContent({
   className,
   side = "top",
-  sideOffset = 4,
+  sideOffset = TOOLTIP_SIDE_OFFSET,
   align = "center",
   alignOffset = 0,
   children,
   ...props
 }: TooltipPrimitive.Popup.Props &
   Pick<TooltipPrimitive.Positioner.Props, "align" | "alignOffset" | "side" | "sideOffset">) {
-  const depth = useContext(SurfaceContext).length;
-  const { className: surfaceClass, ...surface } = surfaceAttrs({
-    tier: "floating",
-    material: depth > 0 ? "plate" : "glass",
-    depth,
-  });
+  const surface = surfaceAttrs({ role: "overlay" });
 
   return (
-    <TooltipPrimitive.Portal>
-      <SurfaceContext.Provider value={PORTAL_ANCESTORS}>
-        <TooltipPrimitive.Positioner
-          align={align}
-          alignOffset={alignOffset}
-          side={side}
-          sideOffset={sideOffset}
-          style={{ zIndex: POPOVER_LAYER }}
+    <TooltipPrimitive.Portal container={overlayHost()}>
+      <TooltipPrimitive.Positioner
+        align={align}
+        alignOffset={alignOffset}
+        side={side}
+        sideOffset={sideOffset}
+        collisionPadding={TOOLTIP_COLLISION_PADDING}
+        collisionAvoidance={TOOLTIP_COLLISION_AVOIDANCE}
+        style={{ zIndex: overlayZ("tooltip") }}
+      >
+        <TooltipPrimitive.Popup
+          data-slot="tooltip-content"
+          {...surface}
+          className={cn(
+            "inline-flex w-fit max-w-[min(clamp(14rem,18vw,24rem),var(--available-width))] items-center gap-(--control-gap) rounded-(--r-outer) px-2 py-1 type-data text-popover-foreground has-data-[slot=kbd]:pr-1 **:data-[slot=kbd]:relative **:data-[slot=kbd]:rounded-(--r-inner)",
+            className,
+          )}
+          {...props}
         >
-          <TooltipPrimitive.Popup
-            data-slot="tooltip-content"
-            {...surface}
-            className={cn(
-              surfaceClass,
-              "inline-flex w-fit max-w-[clamp(14rem,18vw,24rem)] items-center gap-(--control-gap) rounded-control px-2 py-1 type-data text-popover-foreground has-data-[slot=kbd]:pr-1 **:data-[slot=kbd]:relative **:data-[slot=kbd]:rounded-chip data-open:duration-[150ms] data-open:animate-in data-open:fade-in-0 data-closed:duration-[100ms] data-closed:animate-out data-closed:fade-out-0",
-              className,
-            )}
-            {...props}
-          >
-            {children}
-            <TooltipPrimitive.Arrow
-              className={cn(
-                "size-2.5 translate-y-[calc(-50%-2px)] rotate-45 rounded-[2px] data-[side=bottom]:top-1 data-[side=inline-end]:top-1/2! data-[side=inline-end]:-left-1 data-[side=inline-end]:-translate-y-1/2 data-[side=inline-start]:top-1/2! data-[side=inline-start]:-right-1 data-[side=inline-start]:-translate-y-1/2 data-[side=left]:top-1/2! data-[side=left]:-right-1 data-[side=left]:-translate-y-1/2 data-[side=right]:top-1/2! data-[side=right]:-left-1 data-[side=right]:-translate-y-1/2 data-[side=top]:-bottom-2.5",
-                depth > 0 ? "fill-(--plate-fill)" : "fill-(--tier-floating-fill)",
-              )}
-            />
-          </TooltipPrimitive.Popup>
-        </TooltipPrimitive.Positioner>
-      </SurfaceContext.Provider>
+          {children}
+        </TooltipPrimitive.Popup>
+      </TooltipPrimitive.Positioner>
     </TooltipPrimitive.Portal>
   );
 }

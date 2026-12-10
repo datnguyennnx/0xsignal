@@ -1,37 +1,41 @@
+import { memo } from "react";
 import { Button as ButtonPrimitive } from "@base-ui/react/button";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "cn";
+import { useLightRef } from "@/lib/light/use-light-ref";
 
-import { surfaceAttrs } from "@/components/surface/tiers";
+import { surfaceAttrs } from "@/components/surface/surface-attrs";
+
+const CONTROL_SURFACE = surfaceAttrs({ role: "control" });
 
 const buttonVariants = cva(
-  "group/button motion-control inline-flex shrink-0 items-center justify-center rounded-control border border-transparent bg-clip-padding type-control font-medium whitespace-nowrap select-none disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-invalid:border-destructive invalid-ring [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-icon",
+  "group/button motion-control inline-flex shrink-0 items-center justify-center type-control font-medium whitespace-nowrap select-none disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-(--state-disabled-opacity) aria-disabled:pointer-events-none aria-disabled:cursor-not-allowed aria-disabled:opacity-(--state-disabled-opacity) invalid-ring [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-icon",
   {
     variants: {
       variant: {
         default: "bg-primary text-primary-foreground hover:bg-primary/80",
         cta: "bg-primary text-primary-foreground hover:bg-primary/80",
-        accent: "bg-info text-primary-foreground hover:bg-info/80",
-        // Opaque control plate; its rest/hover/active/disabled paint lives in `tier-control`.
-        outline: "text-foreground hover:text-foreground",
-        secondary:
-          "bg-secondary text-secondary-foreground hover:bg-secondary/80 aria-expanded:bg-secondary aria-expanded:text-secondary-foreground",
-        ghost:
-          "hover:bg-muted hover:text-foreground aria-expanded:bg-(--control-active-bg) aria-expanded:text-foreground aria-expanded:shadow-[inset_0_0_0_1px_var(--border)]",
-        // Icon-only dismiss (dialog/side-panel/indicator close): flat at rest, tinted on
-        // hover; legal only where an opaque panel already owns the background, never over media.
-        dismiss:
-          "border-0 bg-transparent text-muted-foreground shadow-none hover:bg-(--control-hover-bg) hover:text-foreground active:bg-(--control-active-bg)",
+        accent: "bg-brand text-primary-foreground hover:bg-brand/90",
+        outline: "text-foreground",
+        secondary: "bg-secondary text-secondary-foreground",
+        ghost: "bg-transparent text-foreground",
+        dismiss: "bg-transparent text-muted-foreground hover:text-foreground",
         destructive: "bg-destructive text-destructive-foreground hover:bg-destructive/80",
         link: "text-primary underline-offset-4 hover:underline",
       },
       size: {
-        md: "h-(--action-h) gap-(--control-gap) px-(--control-px)",
-        cta: "h-(--control-h-cta) gap-(--control-gap) px-(--control-px)",
-        icon: "size-(--icon-btn) p-0 shrink-0 justify-center hit-area [--hit-min:var(--icon-btn)]",
-        auto: "h-auto rounded-none border-0 px-0",
+        md: "h-(--action-h) [--ctl-h:var(--action-h)] gap-(--control-gap) px-(--control-px)",
+        cta: "h-(--control-h-cta) [--ctl-h:var(--control-h-cta)] gap-(--control-gap) px-(--control-px)",
+        icon: "size-(--icon-btn) [--ctl-h:var(--icon-btn)] p-0 shrink-0 justify-center hit-area",
+        auto: "h-auto rounded-none px-0",
       },
     },
+    compoundVariants: [
+      {
+        variant: ["outline", "secondary", "ghost", "dismiss"],
+        class: "[--surface-light:var(--l-control-light)]",
+      },
+    ],
     defaultVariants: {
       variant: "default",
       size: "md",
@@ -39,47 +43,68 @@ const buttonVariants = cva(
   },
 );
 
+const FLAT_VARIANTS: ReadonlySet<string> = new Set(["destructive", "link"]);
+
+type ControlShape = "capsule" | "rect" | "circle";
+
+type ControlSize = "md" | "cta" | "icon" | "auto";
+
+function fallbackShape(
+  size: ControlSize | null | undefined,
+  variant: string,
+): ControlShape | undefined {
+  if (size === "icon") return "circle";
+  if (size === "auto") return undefined;
+  return variant === "cta" ? "capsule" : "rect";
+}
+
+function resolveShape(
+  shape: ControlShape | undefined,
+  size: ControlSize | null | undefined,
+  variant: string,
+): ControlShape | undefined {
+  if (shape !== undefined) return shape;
+  return fallbackShape(size, variant);
+}
+
 type ButtonProps = ButtonPrimitive.Props &
   VariantProps<typeof buttonVariants> & {
-    /** Badge/link chrome: paints like a button but has no press, focus or disabled semantics. */
-    static?: boolean;
+    shape?: ControlShape;
   };
 
-function Button({
+const Button = memo(function Button({
   className,
   variant = "default",
   size,
-  static: isStatic = false,
+  shape,
   ...props
 }: ButtonProps) {
-  // Only the plate variant takes a tier surface; `dismiss` paints none by construction.
-  const surface =
-    variant === "outline" ? surfaceAttrs({ tier: "control", material: "plate" }) : undefined;
-  const resolvedSize = size ?? (variant === "cta" ? "cta" : variant === "dismiss" ? "icon" : "md");
+  const lightRef = useLightRef();
+  const resolvedVariant = variant ?? "default";
+  const resolvedSize =
+    size ?? (resolvedVariant === "cta" ? "cta" : resolvedVariant === "dismiss" ? "icon" : "md");
+  const isGlass = resolvedSize !== "auto" && !FLAT_VARIANTS.has(resolvedVariant);
+  const resolvedShape = resolveShape(shape, resolvedSize, resolvedVariant);
+  const surface = isGlass ? CONTROL_SURFACE : undefined;
+  const semanticFill =
+    resolvedVariant === "default" || resolvedVariant === "cta" || resolvedVariant === "accent";
   const classes = cn(
-    surface?.className,
-    buttonVariants({ variant, size: resolvedSize }),
-    !isStatic && "press focus-ring",
+    buttonVariants({ variant: resolvedVariant, size: resolvedSize }),
+    "press focus-ring",
     className,
   );
 
-  if (isStatic) {
-    return (
-      <ButtonPrimitive
-        data-slot="button"
-        data-static=""
-        {...surface}
-        className={classes}
-        nativeButton={false}
-        render={<span role="presentation" />}
-        // Presentational chrome must not join the tab order.
-        tabIndex={-1}
-        {...props}
-      />
-    );
-  }
-
-  return <ButtonPrimitive data-slot="button" {...surface} className={classes} {...props} />;
-}
+  return (
+    <ButtonPrimitive
+      data-slot="button"
+      data-shape={resolvedShape}
+      {...surface}
+      ref={lightRef}
+      data-semantic-fill={semanticFill ? "" : undefined}
+      className={classes}
+      {...props}
+    />
+  );
+});
 
 export { Button };

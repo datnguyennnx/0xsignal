@@ -1,39 +1,32 @@
 "use client";
 
 import { Toggle as TogglePrimitive } from "@base-ui/react/toggle";
-import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "cn";
+import { useLightRef } from "@/lib/light/use-light-ref";
 
-import { surfaceAttrs } from "@/components/surface/tiers";
+import type { SurfaceRole } from "@/components/surface/role";
+import { surfaceAttrs } from "@/components/surface/surface-attrs";
 
-const toggleVariants = cva(
-  "motion-control group/toggle inline-flex h-control min-w-(--control-h) cursor-pointer items-center justify-center gap-(--control-gap) rounded-control px-(--control-px) type-control font-medium whitespace-nowrap focus-ring hover:text-foreground disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-pressed:text-foreground aria-invalid:border-destructive aria-invalid:ring-destructive/25 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-(--icon)",
-  {
-    variants: {
-      variant: {
-        default: "",
-        outline: "border border-input",
-      },
-    },
-    defaultVariants: {
-      variant: "default",
-    },
-  },
-);
+const TOGGLE_CLASS =
+  "motion-control group/toggle inline-flex h-control min-w-(--control-h) cursor-pointer items-center justify-center gap-(--control-gap) rounded-control px-(--control-px) type-control font-medium whitespace-nowrap focus-ring disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-(--state-disabled-opacity) aria-disabled:cursor-not-allowed aria-disabled:opacity-(--state-disabled-opacity) invalid-ring [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-(--icon)";
 
 function Toggle({
   className,
-  variant = "default",
-  material = "plate",
+  surfaceRole = "control",
   ...props
-}: TogglePrimitive.Props & VariantProps<typeof toggleVariants> & { material?: "plate" | "none" }) {
-  const surface = surfaceAttrs({ tier: "control", material });
+}: TogglePrimitive.Props & {
+  surfaceRole?: SurfaceRole | "none";
+}) {
+  const lightRef = useLightRef();
+  const surface = surfaceRole === "none" ? undefined : surfaceAttrs({ role: surfaceRole });
 
   return (
     <TogglePrimitive
       data-slot="toggle"
+      data-shape="rect"
       {...surface}
-      className={cn(surface.className, toggleVariants({ variant }), className)}
+      ref={lightRef}
+      className={cn(TOGGLE_CLASS, className)}
       {...props}
     />
   );

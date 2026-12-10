@@ -14,7 +14,7 @@ function Table({ className, layout = "fill", footer, ...props }: TableProps) {
   return (
     <div
       data-slot="table-container"
-      className="container-query w-full flex-1 min-h-0 overflow-auto rounded-panel"
+      className="container-query w-full flex-1 min-h-0 overflow-auto rounded-(--r-inner) [--r-inner:max(calc(var(--r-outer)_-_var(--inset)),0px)]"
     >
       <table
         data-slot="table"
@@ -30,8 +30,8 @@ function Table({ className, layout = "fill", footer, ...props }: TableProps) {
   );
 }
 
-function TableHeader({ ...props }: React.ComponentProps<"thead">) {
-  return <thead data-slot="table-header" {...props} />;
+function TableHeader({ className, ...props }: React.ComponentProps<"thead">) {
+  return <thead data-slot="table-header" className={cn("table-head", className)} {...props} />;
 }
 
 function TableBody({ className, ...props }: React.ComponentProps<"tbody">) {
@@ -39,7 +39,7 @@ function TableBody({ className, ...props }: React.ComponentProps<"tbody">) {
     <tbody
       data-slot="table-body"
       className={cn(
-        "[&_tr:last-child]:border-0 [&_tr:last-child>*:first-child]:rounded-bl-panel [&_tr:last-child>*:last-child]:rounded-br-panel",
+        "[&_tr:last-child>*:first-child]:rounded-bl-(--r-inner) [&_tr:last-child>*:last-child]:rounded-br-(--r-inner)",
         className,
       )}
       {...props}
@@ -52,7 +52,7 @@ function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
     <tr
       data-slot="table-row"
       className={cn(
-        "min-h-(--row-table) border-b transition-colors hover:bg-(--control-hover-bg) has-aria-expanded:bg-(--control-active-bg)",
+        "relative z-(--z-table-row) min-h-(--row-table) transition-colors hover:bg-(--state-hover-fill) has-aria-expanded:bg-(--state-selected-fill) has-aria-expanded:text-(--state-selected-ink)",
         className,
       )}
       {...props}
@@ -66,7 +66,7 @@ function TableHead({ className, scope = "col", ...props }: React.ComponentProps<
       scope={scope}
       data-slot="table-head"
       className={cn(
-        "table-head h-(--table-head-h) px-2 text-left align-middle font-medium whitespace-normal",
+        "h-(--table-head-h) px-2 text-left align-middle font-medium whitespace-normal",
         className,
       )}
       {...props}

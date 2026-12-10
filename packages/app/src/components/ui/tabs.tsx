@@ -1,11 +1,23 @@
 "use client";
 
-import { memo } from "react";
+import { createContext, memo, useContext } from "react";
 import { Tabs as TabsPrimitive } from "@base-ui/react/tabs";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "cn";
+import { useLightRef } from "@/lib/light/use-light-ref";
 
-function Tabs({ className, orientation = "horizontal", ...props }: TabsPrimitive.Root.Props) {
+import { surfaceAttrs } from "@/components/surface/surface-attrs";
+
+const CONTROL_SURFACE = surfaceAttrs({ role: "control" });
+const WELL_SURFACE = surfaceAttrs({ role: "well" });
+
+const InWell = createContext(false);
+
+const Tabs = memo(function Tabs({
+  className,
+  orientation = "horizontal",
+  ...props
+}: TabsPrimitive.Root.Props) {
   return (
     <TabsPrimitive.Root
       data-slot="tabs"
@@ -15,15 +27,16 @@ function Tabs({ className, orientation = "horizontal", ...props }: TabsPrimitive
       {...props}
     />
   );
-}
+});
 
 const tabsListVariants = cva(
-  "group/tabs-list inline-flex w-fit items-center justify-center rounded-control p-(--seg-inset) type-control text-muted-foreground group-data-horizontal/tabs:h-control group-data-vertical/tabs:h-fit group-data-vertical/tabs:flex-col group-data-vertical/tabs:items-stretch data-[variant=line]:rounded-control",
+  "group/tabs-list inline-flex w-fit items-center justify-center p-(--seg-inset) type-control text-muted-foreground group-data-horizontal/tabs:h-control group-data-vertical/tabs:h-fit group-data-vertical/tabs:flex-col group-data-vertical/tabs:items-stretch",
   {
     variants: {
       variant: {
-        default: "tier-well",
-        line: "gap-1 tier-identity",
+        default: "",
+        line: "gap-1",
+        rail: "gap-1 p-0",
       },
     },
     defaultVariants: {
@@ -32,29 +45,36 @@ const tabsListVariants = cva(
   },
 );
 
-function TabsList({
+const TabsList = memo(function TabsList({
   className,
   variant = "default",
+  children,
   ...props
 }: TabsPrimitive.List.Props & VariantProps<typeof tabsListVariants>) {
+  const isWell = variant === "default";
+  const lightRef = useLightRef();
   return (
     <TabsPrimitive.List
       data-slot="tabs-list"
       data-variant={variant}
+      data-shape={isWell ? "capsule" : undefined}
+      ref={lightRef}
+      {...(isWell ? WELL_SURFACE : undefined)}
       className={cn(tabsListVariants({ variant }), className)}
       {...props}
-    />
+    >
+      <InWell.Provider value={isWell}>{children}</InWell.Provider>
+    </TabsPrimitive.List>
   );
-}
+});
 
 const tabsTriggerVariants = cva(
-  "motion-control data-active:duration-(--duration-base) inline-flex min-w-0 flex-1 items-center justify-center gap-(--control-gap) border border-transparent px-(--control-px) font-medium whitespace-nowrap text-muted-foreground hover:text-foreground focus-ring disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 group-data-[variant=line]/tabs-list:bg-transparent group-data-[variant=line]/tabs-list:data-active:bg-transparent [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-(--icon)",
+  "motion-control data-active:duration-(--dur-base) inline-flex min-w-0 flex-1 items-center justify-center gap-(--control-gap) px-(--control-px) font-medium whitespace-nowrap focus-ring disabled:pointer-events-none disabled:opacity-(--state-disabled-opacity) aria-disabled:pointer-events-none aria-disabled:opacity-(--state-disabled-opacity) group-data-[variant=line]/tabs-list:bg-none group-data-[variant=line]/tabs-list:bg-transparent group-data-[variant=line]/tabs-list:shadow-none group-data-[variant=line]/tabs-list:hover:bg-transparent group-data-[variant=line]/tabs-list:data-active:bg-transparent [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-(--icon)",
   {
     variants: {
       variant: {
-        default:
-          "h-[calc(100%-2*var(--seg-inset))] rounded-[calc(var(--radius-control)-var(--seg-inset))] data-active:bg-(--control-active-bg) data-active:shadow-[inset_0_1px_0_var(--control-active-rim),inset_0_0_0_1px_var(--border)]",
-        text: "h-control flex-none rounded-none border-b-2 py-0 shadow-none data-active:border-b-info data-active:bg-transparent data-active:shadow-none cursor-pointer",
+        default: "group-data-[variant=default]/tabs-list:h-[calc(100%-2*var(--seg-inset))]",
+        line: "h-control flex-none rounded-none border-b-2 py-0 shadow-none data-active:border-b-brand data-active:bg-transparent data-active:shadow-none data-active:text-foreground cursor-pointer",
       },
     },
     defaultVariants: {
@@ -63,30 +83,44 @@ const tabsTriggerVariants = cva(
   },
 );
 
-function TabsTrigger({
+type TabsTriggerVariant = NonNullable<VariantProps<typeof tabsTriggerVariants>["variant"]>;
+
+function resolveTriggerVariant(
+  variant: TabsTriggerVariant | "text" | null | undefined,
+): TabsTriggerVariant {
+  if (variant === "text") return "line";
+  return variant ?? "default";
+}
+
+const TabsTrigger = memo(function TabsTrigger({
   className,
   variant = "default",
   ...props
-}: TabsPrimitive.Tab.Props & VariantProps<typeof tabsTriggerVariants>) {
+}: TabsPrimitive.Tab.Props & { variant?: TabsTriggerVariant | "text" }) {
+  const inWell = useContext(InWell);
+  const resolvedVariant = resolveTriggerVariant(variant);
+  const lightRef = useLightRef();
   return (
     <TabsPrimitive.Tab
       data-slot="tabs-trigger"
-      data-variant={variant}
+      data-variant={resolvedVariant}
+      ref={lightRef}
+      {...(inWell && resolvedVariant === "default" ? CONTROL_SURFACE : undefined)}
       className={cn(
-        "relative group-data-vertical/tabs:h-auto group-data-vertical/tabs:flex-none group-data-vertical/tabs:w-full group-data-vertical/tabs:justify-start data-active:text-foreground",
-        tabsTriggerVariants({ variant }),
+        "relative group-data-vertical/tabs:h-auto group-data-vertical/tabs:flex-none group-data-vertical/tabs:w-full group-data-vertical/tabs:justify-start",
+        tabsTriggerVariants({ variant: resolvedVariant }),
         className,
       )}
       {...props}
     />
   );
-}
+});
 
 const TabsContent = memo(function TabsContent({ className, ...props }: TabsPrimitive.Panel.Props) {
   return (
     <TabsPrimitive.Panel
       data-slot="tabs-content"
-      className={cn("flex-1 type-body outline-none", className)}
+      className={cn("flex-1 type-body", className)}
       {...props}
     />
   );

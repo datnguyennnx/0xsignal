@@ -1,11 +1,11 @@
-export type AsyncStatus = "idle" | "loading" | "ready" | "empty" | "error";
-
 export type AsyncState<T> =
   | { status: "idle" }
   | { status: "loading"; stale?: T }
   | { status: "ready"; data: T; stale: boolean }
   | { status: "empty"; reason: "first-use" | "no-results"; stale?: boolean }
   | { status: "error"; error: Error };
+
+export type AsyncStatus = AsyncState<unknown>["status"];
 
 function toError(error: unknown): Error {
   if (error instanceof Error) return error;

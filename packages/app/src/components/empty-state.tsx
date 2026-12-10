@@ -2,10 +2,11 @@ import { memo, type ReactNode } from "react";
 import { Inbox } from "lucide-react";
 import { cn } from "cn";
 
-type EmptyVariant = "table" | "panel" | "chart";
+import { surfaceAttrs } from "@/components/surface/surface-attrs";
+
+const BADGE_SURFACE = surfaceAttrs({ role: "well" });
 
 interface EmptyStateProps {
-  variant?: EmptyVariant;
   /** Names the object and the next step; there is no generic fallback. */
   title: string;
   description?: string | undefined;
@@ -33,7 +34,11 @@ export const EmptyState = memo(function EmptyState({
       )}
     >
       {fill && (
-        <span className="mb-2 flex size-11 shrink-0 items-center justify-center rounded-full bg-muted/60 text-muted-foreground">
+        <span
+          {...BADGE_SURFACE}
+          data-shape="circle"
+          className="mb-2 flex size-(--icon-btn) shrink-0 items-center justify-center text-muted-foreground"
+        >
           <Inbox className="size-icon" aria-hidden="true" />
         </span>
       )}

@@ -26,7 +26,6 @@ interface RegionProps<T> {
   error?: ErrorCopy;
   className?: string;
   label: string;
-  statusLabel?: (state: AsyncState<T>) => string;
 }
 
 function renderBranch<T>(
@@ -70,13 +69,9 @@ function renderBranch<T>(
   }
 }
 
-function announcementFor<T>(
-  state: AsyncState<T>,
-  label: string,
-  statusLabel: ((state: AsyncState<T>) => string) | undefined,
-): string {
-  if (state.status === "ready") return statusLabel?.(state) ?? `${label}: loaded`;
-  if (state.status === "empty") return statusLabel?.(state) ?? `${label}: no results`;
+function announcementFor<T>(state: AsyncState<T>, label: string): string {
+  if (state.status === "ready") return `${label}: loaded`;
+  if (state.status === "empty") return `${label}: no results`;
   return "";
 }
 
@@ -88,7 +83,6 @@ export function Region<T>({
   error,
   className,
   label,
-  statusLabel,
 }: RegionProps<T>) {
   return (
     <section
@@ -97,7 +91,7 @@ export function Region<T>({
       className={cn("state-enter", className)}
     >
       <output aria-live="polite" aria-atomic="true" className="sr-only">
-        {announcementFor(state, label, statusLabel)}
+        {announcementFor(state, label)}
       </output>
       {renderBranch(state, children, skeleton, empty, error)}
     </section>
