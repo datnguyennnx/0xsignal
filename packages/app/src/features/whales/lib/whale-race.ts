@@ -1,5 +1,7 @@
 import type { WhalePosition } from "@0xsignal/shared";
 
+import { walletKey } from "@/core/utils/identity";
+
 export interface WhaleRaceSide {
   wallets: number;
   positions: number;
@@ -12,10 +14,6 @@ export interface WhaleRace {
   long: WhaleRaceSide;
   short: WhaleRaceSide;
   missingLiquidationPx: number;
-}
-
-function walletKey(address: string): string {
-  return address.trim().toLowerCase();
 }
 
 function hasLiquidationPrice(value: string | undefined): boolean {

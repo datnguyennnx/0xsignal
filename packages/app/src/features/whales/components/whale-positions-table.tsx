@@ -1,9 +1,10 @@
-import { memo, useEffect, useMemo, useRef, useState, type JSX } from "react";
+import { memo, type JSX } from "react";
 import { cn } from "cn";
 
 import { useOpenCoin } from "@/components/app-side-panel-context";
 import { Region } from "@/components/region";
 import { preloadRoute } from "@/lib/preload-routes";
+import { toneClass } from "@/lib/state-classes";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -14,7 +15,6 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { useHyperliquidMeta } from "@/features/trade/hooks/use-hyperliquid-meta";
 import {
   formatCompactUsd,
   formatPrice,
@@ -23,14 +23,9 @@ import {
   formatSize,
 } from "@/core/utils/formatters";
 
-import {
-  normalizeWhaleSymbol,
-  resolveWhaleSymbol,
-  useWhalePositionsState,
-  whalePositionRowKey,
-} from "../hooks/use-whale-positions";
+import { useWhalePositionsTable } from "../hooks/use-whale-positions-table";
+import { whalePositionRowKey } from "../lib/coin-models";
 import { WhalePositionFiltersBar } from "./whale-position-filters";
-import { DEFAULT_WHALE_FILTERS, type WhalePositionFilters } from "./whale-filter-defaults";
 import {
   areWhaleRowPropsEqual,
   formatEntryTime,
@@ -38,22 +33,6 @@ import {
 } from "./whale-positions-table-format";
 
 const CELL_CLASS = "px-3";
-
-const SYMBOL_DEBOUNCE_MS = 250;
-
-/** The query trails the input by one pause, so typing never fires a request per keystroke. */
-function useDebouncedValue<T>(value: T, delayMs: number): T {
-  const [debounced, setDebounced] = useState(value);
-  useEffect(() => {
-    const timeout = setTimeout(() => {
-      setDebounced(value);
-    }, delayMs);
-    return () => {
-      clearTimeout(timeout);
-    };
-  }, [value, delayMs]);
-  return debounced;
-}
 
 type ColumnRole = "text" | "num" | "addr";
 
@@ -91,17 +70,13 @@ const COLUMNS: readonly Column[] = [
 
 const SKELETON_ROW_KEYS = Array.from({ length: 8 }, (_, index) => `whale-row-${index}`);
 
-function toneClass(value: number): string {
-  return value >= 0 ? "text-gain" : "text-loss";
-}
-
 interface WhalePositionsTableProps {
   onSelectWallet: (address: string) => void;
 }
 
 function TableColumnHeaders() {
   return (
-    <TableHeader className="[&_th]:h-9 [&_th]:bg-(--plate-fill)">
+    <TableHeader>
       <TableRow>
         {COLUMNS.map((column) => (
           <TableHead
@@ -165,7 +140,7 @@ const WhalePositionRow = memo(function WhalePositionRow({
         event.preventDefault();
         onSelectWallet(position.userAddress);
       }}
-      className="h-12 cursor-pointer focus-ring-inset"
+      className="h-12 cursor-pointer focus-delegated after:pointer-events-none after:absolute after:inset-0 focus-visible:after:shadow-[inset_0_0_0_var(--focus-width)_var(--focus-color)]"
     >
       <TableCell className={cn(CELL_CLASS, "col-num text-muted-foreground")}>{index + 1}</TableCell>
       <TableCell className={cn(CELL_CLASS, "col-addr font-mono")}>
@@ -251,82 +226,15 @@ const WhalePositionRow = memo(function WhalePositionRow({
 }, areWhaleRowPropsEqual);
 
 export function WhalePositionsTable({ onSelectWallet }: WhalePositionsTableProps): JSX.Element {
-  const [filters, setFilters] = useState<WhalePositionFilters>(DEFAULT_WHALE_FILTERS);
-  const [symbolInput, setSymbolInput] = useState(DEFAULT_WHALE_FILTERS.symbol);
-  const [symbolSubmitted, setSymbolSubmitted] = useState(false);
-  const debouncedSymbol = useDebouncedValue(symbolInput, SYMBOL_DEBOUNCE_MS);
-  const { meta } = useHyperliquidMeta();
+  const table = useWhalePositionsTable();
   const openCoin = useOpenCoin();
 
-  const knownSymbols = useMemo(() => {
-    const symbols = new Set<string>();
-    for (const market of meta ?? []) {
-      if (market.coin !== "") symbols.add(market.coin);
-      if (market.rawCoin !== "") symbols.add(market.rawCoin);
-    }
-    return [...symbols].toSorted((a, b) => a.localeCompare(b));
-  }, [meta]);
-
-  const knownSymbolSet = useMemo(
-    () => new Set(knownSymbols.map((symbol) => normalizeWhaleSymbol(symbol))),
-    [knownSymbols],
-  );
-  const typedSymbol = normalizeWhaleSymbol(symbolInput);
-  const symbolUnknown =
-    typedSymbol !== "" && knownSymbols.length > 0 && !knownSymbolSet.has(typedSymbol);
-
-  // An unknown value issues no query until the user submits it; then the server decides.
-  const querySymbol =
-    normalizeWhaleSymbol(debouncedSymbol) === "" || (symbolUnknown && !symbolSubmitted)
-      ? undefined
-      : resolveWhaleSymbol(debouncedSymbol, knownSymbols);
-
-  const query = useMemo(
-    () => ({
-      symbol: querySymbol === "" ? undefined : querySymbol,
-      side: filters.side === "all" ? undefined : filters.side,
-      sort: filters.sort,
-    }),
-    [querySymbol, filters.side, filters.sort],
-  );
-
-  const hasActiveFilters = query.symbol !== undefined || filters.side !== "all";
-  const { state, refetch, hasNextPage, fetchNextPage, isFetchingNextPage } = useWhalePositionsState(
-    query,
-    hasActiveFilters,
-  );
-  const sentinelRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    const sentinel = sentinelRef.current;
-    if (sentinel === null || state.status !== "ready") return () => {};
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (!entries.some((entry) => entry.isIntersecting)) return;
-        if (!hasNextPage || isFetchingNextPage) return;
-        void fetchNextPage();
-      },
-      { root: sentinel.parentElement, rootMargin: "200px 0px" },
-    );
-    observer.observe(sentinel);
-    return () => {
-      observer.disconnect();
-    };
-  }, [state.status, hasNextPage, isFetchingNextPage, fetchNextPage]);
-
-  const empty = hasActiveFilters
+  const empty = table.hasActiveFilters
     ? {
         title: "No matching positions",
         description: "No positions match the current filters.",
         action: (
-          <Button
-            variant="outline"
-            onClick={() => {
-              setFilters(DEFAULT_WHALE_FILTERS);
-              setSymbolInput(DEFAULT_WHALE_FILTERS.symbol);
-            }}
-          >
+          <Button variant="outline" onClick={table.clearFilters}>
             Clear filters
           </Button>
         ),
@@ -339,44 +247,35 @@ export function WhalePositionsTable({ onSelectWallet }: WhalePositionsTableProps
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <WhalePositionFiltersBar
-        filters={filters}
-        onChange={(patch) => {
-          setFilters((prev) => ({ ...prev, ...patch }));
-        }}
-        symbolInput={symbolInput}
-        onSymbolChange={(value) => {
-          setSymbolInput(value);
-          setSymbolSubmitted(false);
-        }}
-        onSymbolSubmit={() => {
-          setSymbolSubmitted(true);
-        }}
-        knownSymbols={knownSymbols}
-        symbolUnknown={symbolUnknown}
+        filters={table.filters}
+        onChange={table.onFiltersChange}
+        symbolInput={table.symbolInput}
+        onSymbolChange={table.onSymbolChange}
+        onSymbolSubmit={table.onSymbolSubmit}
+        knownSymbols={table.knownSymbols}
+        symbolUnknown={table.symbolUnknown}
       />
 
       <Region
-        state={state}
+        state={table.state}
         label="Whale positions"
         className="mt-4 flex min-h-0 flex-1 flex-col"
         skeleton={<WhalePositionsSkeleton />}
         empty={empty}
         error={{
           title: "Unable to load whale positions",
-          retry: () => {
-            void refetch();
-          },
+          retry: table.retry,
         }}
       >
-        {(rows) => (
+        {() => (
           <Table
             aria-label="Whale positions"
             className="table-cull"
-            footer={<div ref={sentinelRef} aria-hidden="true" className="h-px w-full" />}
+            footer={<div ref={table.sentinelRef} aria-hidden="true" className="h-px w-full" />}
           >
             <TableColumnHeaders />
             <TableBody>
-              {rows.map((position, index) => (
+              {table.rows.map((position, index) => (
                 <WhalePositionRow
                   key={whalePositionRowKey(position)}
                   position={position}
@@ -391,9 +290,9 @@ export function WhalePositionsTable({ onSelectWallet }: WhalePositionsTableProps
       </Region>
 
       <span aria-live="polite" className="sr-only">
-        {isFetchingNextPage
+        {table.isFetchingNextPage
           ? "Loading more…"
-          : state.status === "ready" && !hasNextPage
+          : table.state.status === "ready" && !table.hasNextPage
             ? "All positions loaded"
             : ""}
       </span>

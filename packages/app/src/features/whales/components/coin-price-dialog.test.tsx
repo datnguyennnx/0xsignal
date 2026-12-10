@@ -1,12 +1,13 @@
 /// <reference types="bun-types" />
 import "../../../../test/setup";
-import { afterAll, afterEach, describe, expect, mock, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 import type { HistoricalOrderEntry, UserFill } from "@0xsignal/shared";
 
 import { waitFor } from "@testing-library/react";
 
-import { cleanup, hasDom, renderDom } from "../../../../test/render";
-import type { WhaleCoinView } from "../hooks/use-whale-coin-summary";
+import { cleanup, renderDom } from "../../../../test/render";
+import { stubModule } from "../../../../test/isolate";
+import type { WhaleCoinView } from "../lib/coin-models";
 import type { AtRiskLine } from "../lib/liquidation-ladder";
 import type { SubjectPosition } from "./coin-price-dialog";
 
@@ -26,22 +27,31 @@ const settled = <T,>(data: T) => ({
   refetch: async () => undefined,
 });
 
-mock.module("@/features/portfolio/hooks/use-portfolio-data", () => ({
-  useWhaleHistoricalOrders: (address?: string) => {
-    requestedOrderAddresses.push(address);
-    return settled(ordersData);
-  },
-  useWhaleFills: (address?: string) => {
-    requestedFillAddresses.push(address);
-    return settled(fillsData);
-  },
-}));
+const realPortfolioData = await import("@/features/portfolio/hooks/use-portfolio-data");
+const realTradingChart = await import("@/features/chart/components/trading-chart");
 
-mock.module("@/features/chart/components/trading-chart", () => ({
-  TradingChart: () => <div data-testid="trading-chart" />,
-}));
+let portfolioData: ReturnType<typeof stubModule>;
+let tradingChart: ReturnType<typeof stubModule>;
 
-const { CoinPriceDialog } = await import("./coin-price-dialog");
+beforeAll(() => {
+  portfolioData = stubModule(realPortfolioData, () => ({
+    useWhaleHistoricalOrders: (address?: string) => {
+      requestedOrderAddresses.push(address);
+      return settled(ordersData);
+    },
+    useWhaleFills: (address?: string) => {
+      requestedFillAddresses.push(address);
+      return settled(fillsData);
+    },
+  }));
+
+  tradingChart = stubModule(realTradingChart, () => ({
+    TradingChart: () => <div data-testid="trading-chart" />,
+  }));
+});
+
+const dialogSpecifier = "./coin-price-dialog?isolated";
+const { CoinPriceDialog } = (await import(dialogSpecifier)) as typeof import("./coin-price-dialog");
 
 const AT_RISK: AtRiskLine = {
   side: "long",
@@ -125,10 +135,20 @@ afterEach(() => {
 });
 
 afterAll(() => {
-  mock.restore();
+  portfolioData.restore();
+  tradingChart.restore();
 });
 
-describe.skipIf(!hasDom)("CoinPriceDialog", () => {
+describe("CoinPriceDialog", () => {
+  if (typeof document === "undefined") {
+    test("fails loudly because the DOM is missing", () => {
+      throw new Error(
+        "CoinPriceDialog tests need a DOM; test/setup did not install happy-dom. Fail instead of skipping.",
+      );
+    });
+    return;
+  }
+
   test("no address renders the ladder and prompt without mounting the history rail", async () => {
     await renderDialog();
 

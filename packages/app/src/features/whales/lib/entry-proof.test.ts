@@ -111,13 +111,15 @@ describe("entryMarkers", () => {
     expect(markers).toEqual([]);
   });
 
-  test("maps Open Short to short exposure at the fill price and time", () => {
+  test("maps Open Long and Open Short to their side at the fill price and time", () => {
     const markers = entryMarkers([
       fill({ dir: "Open Short", side: "A", px: "2500", tid: 7, time: 123 }),
+      fill({ dir: "Open Long", side: "B", px: "101.5", tid: 8, time: 124 }),
     ]);
 
     expect(markers).toEqual([
       { id: "7", coin: "BTC", side: "short", price: 2_500, time: 123, dir: "Open Short" },
+      { id: "8", coin: "BTC", side: "long", price: 101.5, time: 124, dir: "Open Long" },
     ]);
   });
 

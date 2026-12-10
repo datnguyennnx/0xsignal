@@ -1,11 +1,14 @@
 /// <reference types="bun-types" />
 import "../../../../test/setup";
-import { afterAll, afterEach, describe, expect, mock, spyOn, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import type { HistoricalOrderEntry, UserFill } from "@0xsignal/shared";
 
 import { act } from "@testing-library/react";
 
 import { cleanup, fireEvent, renderDom } from "../../../../test/render";
+import { stubModule } from "../../../../test/isolate";
+
+import * as portfolioDataModule from "@/features/portfolio/hooks/use-portfolio-data";
 
 const WHALE = "0x0000000000000000000000000000000000000002";
 const OTHER_WHALE = "0x0000000000000000000000000000000000000003";
@@ -24,10 +27,14 @@ const settled = <T,>(data: T) => ({
   refetch: async () => undefined,
 });
 
-mock.module("@/features/portfolio/hooks/use-portfolio-data", () => ({
-  useWhaleHistoricalOrders: () => settled(ordersData),
-  useWhaleFills: () => settled(fillsData),
-}));
+let portfolioData: ReturnType<typeof stubModule>;
+
+beforeAll(() => {
+  portfolioData = stubModule(portfolioDataModule, () => ({
+    useWhaleHistoricalOrders: () => settled(ordersData),
+    useWhaleFills: () => settled(fillsData),
+  }));
+});
 
 function orderAt(
   oid: number,
@@ -122,7 +129,7 @@ afterAll(() => {
       value: priorIntersectionObserver,
     });
   }
-  mock.restore();
+  portfolioData.restore();
 });
 
 const activePanel = (container: HTMLElement): HTMLElement => {

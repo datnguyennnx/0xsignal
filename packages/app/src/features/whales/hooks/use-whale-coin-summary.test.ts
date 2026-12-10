@@ -9,7 +9,7 @@ import type {
 
 import { position } from "../../../test/fixtures";
 
-import { buildWhaleCoinView } from "./use-whale-coin-summary";
+import { buildWhaleCoinView } from "../lib/coin-models";
 
 const MARK = 1_000;
 

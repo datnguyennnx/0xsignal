@@ -2,7 +2,7 @@ import { use, useState, type JSX } from "react";
 
 import { formatCompactUsd } from "@/core/utils/formatters";
 
-import { countLabel, sharePercent, sharePercentLabel } from "../hooks/use-coin-market";
+import { countLabel, sharePercent, sharePercentLabel } from "../lib/coin-models";
 
 /** One module promise for every mount; the panel's lazy boundary shows nothing until it resolves. */
 const recharts = import("recharts");
@@ -142,7 +142,7 @@ export function LongShortDonut({ long, short }: LongShortDonutProps): JSX.Elemen
                 >
                   {centrePercent(shownSplit.notional, shownPercent)}
                 </span>
-                <span className="max-w-full truncate type-label leading-none tracking-wide text-muted-foreground uppercase">
+                <span className="max-w-full truncate type-label leading-none tracking-(--tracking-label) text-muted-foreground uppercase">
                   {shown}
                 </span>
               </div>
@@ -155,7 +155,7 @@ export function LongShortDonut({ long, short }: LongShortDonutProps): JSX.Elemen
         )}
       </div>
       {hasData && (
-        <p className="min-h-4 text-center type-label tracking-wide tabular-nums text-muted-foreground">
+        <p className="min-h-4 text-center type-label tracking-(--tracking-label) tabular-nums text-muted-foreground">
           {detailLabel}
         </p>
       )}

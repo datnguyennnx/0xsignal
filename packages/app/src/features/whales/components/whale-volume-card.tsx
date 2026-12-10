@@ -1,9 +1,10 @@
 import type { JSX } from "react";
 
-import { Surface } from "@/components/surface/surface";
+import { surfaceAttrs } from "@/components/surface/surface-attrs";
 import { formatCompactUsd, truncateAddress } from "@/core/utils/formatters";
 
-import { sharePercentLabel } from "../hooks/use-coin-market";
+import type { WhaleSubjectMeta } from "../lib/whale-labels";
+import { subjectCaption } from "../lib/whale-labels";
 
 const SIDE_TONE = {
   long: "var(--market-up)",
@@ -13,14 +14,7 @@ const SIDE_TONE = {
 const SUBJECT_CAPTION_CLASS = "truncate type-label text-muted-foreground tabular-nums";
 const ROW_GRID_CLASS =
   "grid grid-cols-[3.25rem_minmax(0,1fr)_clamp(4rem,5vw,6rem)] items-center gap-inline";
-const CARD_CLASS = "flex flex-col gap-1 px-2 py-3";
-
-interface SubjectMeta {
-  rank: number;
-  total: number;
-  side: "long" | "short";
-  sharePercent: number;
-}
+const CARD_CLASS = "flex flex-col gap-1 p-2 [--r-inner:var(--radius-control)] rounded-(--r-inner)";
 
 interface WhaleVolumeCardProps {
   whales: readonly {
@@ -29,22 +23,7 @@ interface WhaleVolumeCardProps {
     notional: number;
   }[];
   subjectAddress?: string | undefined;
-  subjectMeta?: SubjectMeta | undefined;
-}
-
-function ordinal(value: number): string {
-  const tens = value % 100;
-  if (tens >= 11 && tens <= 13) return `${value}th`;
-  const units = value % 10;
-  if (units === 1) return `${value}st`;
-  if (units === 2) return `${value}nd`;
-  if (units === 3) return `${value}rd`;
-  return `${value}th`;
-}
-
-function subjectCaption({ rank, total, side, sharePercent }: SubjectMeta): string {
-  const share = sharePercentLabel(sharePercent);
-  return `This whale · ${ordinal(rank)} of ${total} ${side}s · ${share} of tracked ${side}`;
+  subjectMeta?: WhaleSubjectMeta | undefined;
 }
 
 export function WhaleVolumeCard({
@@ -63,16 +42,15 @@ export function WhaleVolumeCard({
         const meta = subject !== undefined && whale.address === subject ? subjectMeta : undefined;
 
         return (
-          <Surface
-            as="li"
+          <li
             key={whale.address}
-            tier="content"
-            radius="control"
+            {...surfaceAttrs({ role: "control" })}
+            data-state={meta === undefined ? undefined : "active"}
             className={CARD_CLASS}
           >
             <div className={ROW_GRID_CLASS}>
               <span
-                className="type-label font-medium uppercase tracking-wide"
+                className="type-label font-medium uppercase tracking-(--tracking-label)"
                 style={{ color: SIDE_TONE[whale.side] }}
               >
                 {whale.side}
@@ -88,7 +66,7 @@ export function WhaleVolumeCard({
               </span>
             </div>
             {meta !== undefined && <p className={SUBJECT_CAPTION_CLASS}>{subjectCaption(meta)}</p>}
-          </Surface>
+          </li>
         );
       })}
     </ul>

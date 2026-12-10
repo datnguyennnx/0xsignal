@@ -1,9 +1,12 @@
 /// <reference types="bun-types" />
 import "../../../../test/setup";
-import { afterAll, afterEach, describe, expect, mock, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 import type { HistoricalOrderEntry, UserFill } from "@0xsignal/shared";
 
 import { cleanup, fireEvent, renderDom } from "../../../../test/render";
+import { stubModule } from "../../../../test/isolate";
+
+import * as portfolioDataModule from "@/features/portfolio/hooks/use-portfolio-data";
 
 const COIN = "BTC";
 const WHALE = "0x0000000000000000000000000000000000000002";
@@ -73,10 +76,14 @@ const settled = <T,>(data: T) => ({
   refetch: async () => undefined,
 });
 
-mock.module("@/features/portfolio/hooks/use-portfolio-data", () => ({
-  useWhaleHistoricalOrders: () => settled(orders),
-  useWhaleFills: () => settled(fills),
-}));
+let portfolioData: ReturnType<typeof stubModule>;
+
+beforeAll(() => {
+  portfolioData = stubModule(portfolioDataModule, () => ({
+    useWhaleHistoricalOrders: () => settled(orders),
+    useWhaleFills: () => settled(fills),
+  }));
+});
 
 const { WhaleCoinHistory } = await import("./whale-coin-history");
 
@@ -95,7 +102,7 @@ afterAll(() => {
       value: priorIntersectionObserver,
     });
   }
-  mock.restore();
+  portfolioData.restore();
 });
 
 const activePanel = (container: HTMLElement): HTMLElement => {

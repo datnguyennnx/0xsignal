@@ -7,6 +7,7 @@ import {
   RAW_PRICE_NSIG_FIGS,
   truncateAddress,
 } from "@/core/utils/formatters";
+import { walletKey } from "@/core/utils/identity";
 import type { ChartPriceLine } from "@/features/chart/lib/price-lines";
 
 import type { AtRiskLine, LadderLine, LiquidationLadder } from "./liquidation-ladder";
@@ -151,10 +152,6 @@ interface CascadeCandidate {
   wallets: string[];
   walletCount: number;
   isSubject: boolean;
-}
-
-function walletKey(address: string): string {
-  return address.trim().toLowerCase();
 }
 
 function includesWallet(wallets: readonly string[], key: string): boolean {

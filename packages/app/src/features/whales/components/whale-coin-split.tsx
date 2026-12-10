@@ -23,8 +23,14 @@ import {
 
 const DEFAULT_CHART_PERCENT = 70;
 const KEYBOARD_STEP_PERCENT = 2;
-/** Mirrors `--whale-rail-min:16rem`; rem tracks the fluid root font size. */
+/** The history rail's floor; the split math and the chart cap read one value. */
 const RAIL_MIN_REM = 16;
+
+interface RailMinStyle extends CSSProperties {
+  "--whale-rail-min": string;
+}
+
+const RAIL_MIN_STYLE: RailMinStyle = { "--whale-rail-min": `${RAIL_MIN_REM}rem` };
 
 interface WhaleCoinSplitProps {
   coin: string;
@@ -42,7 +48,11 @@ function clampChartPercent(value: number, maxPercent: number): number {
 
 export function WhaleCoinSplit({ coin, chart, history }: WhaleCoinSplitProps): JSX.Element {
   const containerRef = useRef<HTMLDivElement>(null);
+  const chartPaneRef = useRef<HTMLDivElement>(null);
+  const separatorRef = useRef<HTMLDivElement>(null);
   const activePointerRef = useRef<number | null>(null);
+  const livePercentRef = useRef<number | null>(null);
+  const paintFrameRef = useRef<number | null>(null);
   const [chartPercent, setChartPercent] = useState(DEFAULT_CHART_PERCENT);
   const [containerWidth, setContainerWidth] = useState(0);
   const [rootFontSizePx, setRootFontSizePx] = useState(getRootFontSizePx);
@@ -65,20 +75,43 @@ export function WhaleCoinSplit({ coin, chart, history }: WhaleCoinSplitProps): J
     });
   }, []);
 
+  useEffect(() => {
+    return () => {
+      if (paintFrameRef.current !== null) cancelAnimationFrame(paintFrameRef.current);
+    };
+  }, []);
+
+  const paintLivePercent = useCallback((percent: number) => {
+    chartPaneRef.current?.style.setProperty("--whale-chart-split", `${percent}%`);
+    const separator = separatorRef.current;
+    if (separator === null) return;
+    const rounded = Math.round(percent);
+    separator.setAttribute("aria-valuenow", String(rounded));
+    separator.setAttribute("aria-valuetext", `${rounded}% chart width`);
+  }, []);
+
   const applyPointerPosition = useCallback(
     (clientX: number) => {
       const container = containerRef.current;
       if (container === null) return;
       const rect = container.getBoundingClientRect();
       if (rect.width === 0) return;
-      setChartPercent(
-        clampChartPercent(
-          ((clientX - rect.left) / rect.width) * 100,
-          effectiveMaxPercent(rect.width, railMinWidthPx),
-        ),
+      livePercentRef.current = clampChartPercent(
+        ((clientX - rect.left) / rect.width) * 100,
+        effectiveMaxPercent(rect.width, railMinWidthPx),
       );
+      if (paintFrameRef.current !== null) return;
+      if (typeof requestAnimationFrame !== "function") {
+        paintLivePercent(livePercentRef.current);
+        return;
+      }
+      paintFrameRef.current = requestAnimationFrame(() => {
+        paintFrameRef.current = null;
+        const live = livePercentRef.current;
+        if (live !== null) paintLivePercent(live);
+      });
     },
-    [railMinWidthPx],
+    [paintLivePercent, railMinWidthPx],
   );
 
   const handlePointerDown = useCallback((event: PointerEvent<HTMLDivElement>) => {
@@ -100,6 +133,13 @@ export function WhaleCoinSplit({ coin, chart, history }: WhaleCoinSplitProps): J
   const handlePointerEnd = useCallback((event: PointerEvent<HTMLDivElement>) => {
     if (activePointerRef.current !== event.pointerId) return;
     activePointerRef.current = null;
+    const live = livePercentRef.current;
+    livePercentRef.current = null;
+    if (paintFrameRef.current !== null) {
+      cancelAnimationFrame(paintFrameRef.current);
+      paintFrameRef.current = null;
+    }
+    if (live !== null) setChartPercent(live);
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId);
     }
@@ -130,8 +170,12 @@ export function WhaleCoinSplit({ coin, chart, history }: WhaleCoinSplitProps): J
 
   return (
     <div ref={containerRef} className="@container flex min-h-0 flex-1 flex-col">
-      <div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto [--whale-rail-min:16rem] @min-[72rem]:flex-row @min-[72rem]:overflow-hidden">
+      <div
+        className="relative flex min-h-0 flex-1 flex-col overflow-y-auto @min-[72rem]:flex-row @min-[72rem]:overflow-hidden"
+        style={RAIL_MIN_STYLE}
+      >
         <div
+          ref={chartPaneRef}
           className="flex h-[clamp(18rem,50dvh,30rem)] w-full min-w-0 shrink-0 flex-col @min-[72rem]:h-full @min-[72rem]:basis-(--whale-chart-split) @min-[72rem]:max-w-[calc(100%_-_var(--whale-rail-min))]"
           style={chartStyle}
         >
@@ -140,6 +184,7 @@ export function WhaleCoinSplit({ coin, chart, history }: WhaleCoinSplitProps): J
 
         {/* oxlint-disable jsx-a11y/prefer-tag-over-role -- No native resizable splitter exists; this focusable separator drives the pointer and keyboard resize gesture. */}
         <div
+          ref={separatorRef}
           role="separator"
           aria-orientation="vertical"
           aria-label={`Resize ${coin} chart and history`}

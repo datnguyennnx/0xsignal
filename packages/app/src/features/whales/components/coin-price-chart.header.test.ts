@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 
 import { market } from "../../../test/fixtures";
 
-import { deriveChange24h, resolveHeaderPrice, resolveMidKey } from "../hooks/use-coin-asset";
+import { deriveChange24h, resolveHeaderPrice, resolveMidKey } from "../lib/coin-models";
 
 describe("resolveMidKey", () => {
   test("keys a builder perp by rawCoin, not the bare ticker", () => {

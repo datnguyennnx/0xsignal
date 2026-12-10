@@ -6,7 +6,7 @@ import {
   sharePercent,
   sharePercentLabel,
   trackedInterestAnchor,
-} from "./use-coin-market";
+} from "../lib/coin-models";
 
 describe("sharePercent", () => {
   test("returns the part as a percentage of the total", () => {

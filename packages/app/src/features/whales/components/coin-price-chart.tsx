@@ -3,15 +3,13 @@ import { useState, type JSX } from "react";
 import { Region } from "@/components/region";
 import { useCandleHistory } from "@/features/trade/hooks/use-candle-history";
 
-import { resolveHeaderPrice } from "../hooks/use-coin-asset";
-import type { WhaleCoinView } from "../hooks/use-whale-coin-summary";
+import { resolveHeaderPrice, type WhaleCoinView } from "../lib/coin-models";
 import { CoinPriceDialog, type SubjectPosition } from "./coin-price-dialog";
 import CoinPriceSparkline from "./coin-price-sparkline";
 import { WhaleRaceHeader } from "./whale-race-header";
 
 const SPARKLINE_CANDLES = 48;
-const BUTTON_CLASS =
-  "block w-full cursor-pointer rounded-control focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+const BUTTON_CLASS = "block w-full cursor-pointer rounded-control focus-ring";
 
 interface CoinPriceChartProps {
   coin: string;

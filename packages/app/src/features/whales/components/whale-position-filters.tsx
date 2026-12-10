@@ -38,7 +38,7 @@ export function WhalePositionFiltersBar({
 }: WhalePositionFiltersBarProps): JSX.Element {
   return (
     <div className="flex flex-wrap items-end gap-3">
-      <div className="relative flex w-[18rem] max-w-full flex-col gap-1.5">
+      <div className="relative flex w-full max-w-(--select-max-w) flex-col gap-1.5">
         <label htmlFor="whale-symbol" className="type-label font-medium text-muted-foreground">
           Symbol
         </label>

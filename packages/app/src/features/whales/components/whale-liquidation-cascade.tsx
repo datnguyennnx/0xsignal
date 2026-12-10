@@ -9,7 +9,7 @@ const SIDE_TONE = {
 } as const;
 
 const ROW_CLASS =
-  "grid grid-cols-[2.75rem_minmax(0,1fr)_auto] items-baseline gap-x-inline gap-y-0.5 border-b border-border/40 px-1 py-1.5 last:border-0";
+  "grid grid-cols-[var(--ctl-xl)_minmax(0,1fr)_auto] items-baseline gap-x-inline gap-y-0.5 border-b border-border/40 px-1 py-1.5 last:border-0";
 
 interface WhaleLiquidationCascadeProps {
   atRisk: readonly AtRiskLine[];

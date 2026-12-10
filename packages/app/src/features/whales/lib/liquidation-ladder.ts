@@ -1,7 +1,15 @@
 import type { WhaleLiquidationSide, WhalePosition } from "@0xsignal/shared";
 
+import { walletKey } from "@/core/utils/identity";
+
 /** Same-side levels this close to the mark read as one shelf once drawn. */
 const LADDER_COALESCE_PCT = 0.0015;
+
+export function parsePx(value: string | undefined): number | null {
+  if (value === undefined || value === "") return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
 
 const DEFAULT_LADDER_LINES = 6;
 
@@ -41,16 +49,6 @@ interface LevelAccumulator {
 }
 
 type SideLevels = Record<WhaleLiquidationSide, Map<number, LevelAccumulator>>;
-
-function parseLiquidationPx(value: string | undefined): number | null {
-  if (value === undefined || value === "") return null;
-  const parsed = Number(value);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
-}
-
-function walletKey(address: string): string {
-  return address.trim().toLowerCase();
-}
 
 function emptyLadder(): LiquidationLadder {
   return {
@@ -152,7 +150,7 @@ export function buildLiquidationLadder(options: LiquidationLadderOptions): Liqui
   const subjectLevels: SideLevels = { long: new Map(), short: new Map() };
 
   for (const row of options.rows) {
-    const price = parseLiquidationPx(row.liquidationPx);
+    const price = parsePx(row.liquidationPx);
     if (price === null) continue;
 
     const side: WhaleLiquidationSide = row.side === "buy" ? "long" : "short";
