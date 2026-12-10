@@ -1,9 +1,78 @@
 /// <reference types="bun-types" />
-import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 
+import { stubModule } from "../../test/isolate";
 import { queryClient } from "./query-client";
 import { restoreDomGlobals } from "../../test/setup";
-import { installResumeResync, shouldResync } from "./resume-resync";
+import { queryNamespacePolicy, resyncQueryRoots } from "./query-keys";
+
+type PageListener = () => void;
+
+interface PageEventTarget {
+  addEventListener: (type: string, listener: PageListener) => void;
+  removeEventListener: (type: string, listener: PageListener) => void;
+}
+
+interface PageEventBinding {
+  readonly resolve: () => unknown;
+  readonly type: string;
+  readonly fires: () => boolean;
+}
+
+const asTarget = (value: unknown): PageEventTarget | null => {
+  if (typeof value !== "object" || value === null) return null;
+  const add = Reflect.get(value, "addEventListener");
+  const remove = Reflect.get(value, "removeEventListener");
+  if (typeof add !== "function" || typeof remove !== "function") return null;
+  return value as PageEventTarget;
+};
+
+const isHidden = (): boolean =>
+  (globalThis.document as { visibilityState?: string } | undefined)?.visibilityState === "hidden";
+
+/** Rebind page-lifecycle subscriptions to the document/window installed by the current test. */
+const watch = (listener: PageListener, bindings: readonly PageEventBinding[]): (() => void) => {
+  const attached: { target: PageEventTarget; type: string; handler: PageListener }[] = [];
+  for (const binding of bindings) {
+    const target = asTarget(binding.resolve());
+    if (target === null) continue;
+    const handler = (): void => {
+      if (binding.fires()) listener();
+    };
+    target.addEventListener(binding.type, handler);
+    attached.push({ target, type: binding.type, handler });
+  }
+  return () => {
+    for (const { target, type, handler } of attached) target.removeEventListener(type, handler);
+  };
+};
+
+const documentTarget = (): unknown => globalThis.document;
+const windowTarget = (): unknown => globalThis.window;
+
+// The shared page-visibility module keeps one native binding per event type for the whole
+// process; another file's fake document can pin it. Bind this file's fakes locally instead.
+const pageVisibility = stubModule(await import("@/lib/page-visibility"), () => ({
+  onPageResume: (listener: PageListener) =>
+    watch(listener, [
+      { resolve: documentTarget, type: "visibilitychange", fires: () => !isHidden() },
+      { resolve: windowTarget, type: "pageshow", fires: () => true },
+      { resolve: documentTarget, type: "resume", fires: () => true },
+    ]),
+  onPageSuspend: (listener: PageListener) =>
+    watch(listener, [
+      { resolve: documentTarget, type: "visibilitychange", fires: isHidden },
+      { resolve: windowTarget, type: "pagehide", fires: () => true },
+      { resolve: documentTarget, type: "freeze", fires: () => true },
+    ]),
+  wasPageDiscarded: () =>
+    (globalThis.document as { wasDiscarded?: boolean } | undefined)?.wasDiscarded === true,
+}));
+
+const resumeSpecifier = "./resume-resync?isolated";
+const { installResumeResync, shouldResync } = (await import(
+  resumeSpecifier
+)) as typeof import("./resume-resync");
 
 const RESUME_RESYNC_AFTER_MS = 5 * 60_000;
 
@@ -92,6 +161,10 @@ afterEach(() => {
   currentDocument = null;
 });
 
+afterAll(() => {
+  pageVisibility.restore();
+});
+
 describe("shouldResync", () => {
   test("is false without a hidden timestamp", () => {
     expect(shouldResync(null, 1_000_000, false)).toBe(false);
@@ -108,6 +181,16 @@ describe("shouldResync", () => {
   test("resyncs a discarded page even without a hidden timestamp", () => {
     expect(shouldResync(null, 1_000_000, true)).toBe(true);
     expect(shouldResync(1_000_000, 1_000_001, true)).toBe(true);
+  });
+});
+
+describe("resync root policy", () => {
+  test("resyncs exactly the namespaces flagged for wake resync", () => {
+    const flagged = Object.entries(queryNamespacePolicy)
+      .filter(([, policy]) => policy.resyncOnWake)
+      .map(([name]) => name);
+
+    expect(resyncQueryRoots.map((root) => root[0])).toEqual(flagged);
   });
 });
 
