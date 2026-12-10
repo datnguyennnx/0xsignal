@@ -26,7 +26,7 @@ export function ConnectWalletAddressForm({ onViewAddress }: ConnectWalletAddress
   return (
     <form className="flex flex-col gap-inline" onSubmit={handleSubmit}>
       <div className="flex flex-col gap-1">
-        <Label htmlFor="wallet-address" className="text-[0.8125rem]!">
+        <Label htmlFor="wallet-address" className="type-body">
           Wallet address
         </Label>
         <Input
@@ -53,7 +53,7 @@ export function ConnectWalletAddressForm({ onViewAddress }: ConnectWalletAddress
           </p>
         )}
       </div>
-      <Button type="submit" variant={isValid ? "default" : "outline"} size="cta" className="w-full">
+      <Button type="submit" variant={isValid ? "cta" : "outline"} size="cta" className="w-full">
         View address
       </Button>
     </form>

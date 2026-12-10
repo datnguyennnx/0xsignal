@@ -6,7 +6,6 @@ import {
   useEffect,
   useMemo,
   useRef,
-  useState,
   useSyncExternalStore,
   type ReactNode,
 } from "react";
@@ -27,6 +26,10 @@ const NO_CONNECTION: WalletConnection = {
 };
 
 const WalletConnectionContext = createContext<WalletConnection>(NO_CONNECTION);
+
+const WagmiMountedContext = createContext(false);
+
+const WalletRuntimeScope = createContext(false);
 
 /** The persisted shape wagmi's own storage middleware writes under `wagmi.store`. */
 interface PersistedWalletState {
@@ -93,16 +96,10 @@ export function useWalletAddress(): string | undefined {
   );
 }
 
-/** The wallet chunk is in flight: hold the slot instead of blanking the subtree. */
-function WalletPendingShell() {
-  return <div aria-hidden="true" className="contents" />;
-}
-
 const LazyWagmiProvider = lazy(async () => {
-  const [{ WagmiProvider, useConnection, useDisconnect }, config] = await Promise.all([
-    import("wagmi"),
-    import("@/config/web3").then((module) => module.loadWeb3Config()),
-  ]);
+  const [{ WagmiContext, WagmiProvider, useConnection, useDisconnect }, config] = await Promise.all(
+    [import("wagmi"), import("@/config/web3-loader").then((module) => module.loadWeb3Config())],
+  );
 
   function ConnectionBridge({ children }: { children: ReactNode }) {
     const { address, isConnected, status } = useConnection();
@@ -137,12 +134,33 @@ const LazyWagmiProvider = lazy(async () => {
     );
   }
 
-  return {
-    default: ({ children }: { children: ReactNode }) => (
+  function WalletRuntime({ children }: { children?: ReactNode }) {
+    return (
       <WagmiProvider config={config}>
-        <ConnectionBridge>{children}</ConnectionBridge>
+        <WagmiMountedContext.Provider value={true}>
+          <ConnectionBridge>{children}</ConnectionBridge>
+        </WagmiMountedContext.Provider>
       </WagmiProvider>
-    ),
+    );
+  }
+
+  function WalletContext({ children }: { children?: ReactNode }) {
+    return (
+      <WagmiContext.Provider value={config}>
+        <WagmiMountedContext.Provider value={true}>
+          <ConnectionBridge>{children}</ConnectionBridge>
+        </WagmiMountedContext.Provider>
+      </WagmiContext.Provider>
+    );
+  }
+
+  return {
+    default: ({ children, hydrate = false }: { children?: ReactNode; hydrate?: boolean }) =>
+      hydrate ? (
+        <WalletRuntime>{children}</WalletRuntime>
+      ) : (
+        <WalletContext>{children}</WalletContext>
+      ),
   };
 });
 
@@ -152,7 +170,7 @@ async function disconnectWalletSession(): Promise<void> {
   try {
     const [{ disconnect }, config] = await Promise.all([
       import("wagmi/actions"),
-      import("@/config/web3").then((module) => module.loadWeb3Config()),
+      import("@/config/web3-loader").then((module) => module.loadWeb3Config()),
     ]);
     await Promise.all(
       [...config.state.connections.values()].map((connection) =>
@@ -185,18 +203,28 @@ export function useWalletConnection(): WalletConnection {
 }
 
 export function useWalletAvailable(): boolean {
-  const [available] = useState(() => hasWalletSession());
-  return available;
+  return useContext(WalletRuntimeScope);
+}
+
+export function WalletRoot({ children }: { children?: ReactNode }) {
+  return (
+    <WalletRuntimeScope.Provider value={true}>
+      {children}
+      <Suspense fallback={null}>
+        <LazyWagmiProvider hydrate />
+      </Suspense>
+    </WalletRuntimeScope.Provider>
+  );
 }
 
 export function WalletProvider({ children }: { children: ReactNode }) {
-  const available = useWalletAvailable();
+  const mounted = useContext(WagmiMountedContext);
+  const scoped = useContext(WalletRuntimeScope);
+  if (mounted || !scoped) return children;
 
-  return available ? (
-    <Suspense fallback={<WalletPendingShell />}>
+  return (
+    <Suspense fallback={null}>
       <LazyWagmiProvider>{children}</LazyWagmiProvider>
     </Suspense>
-  ) : (
-    children
   );
 }

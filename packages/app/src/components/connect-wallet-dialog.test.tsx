@@ -6,6 +6,41 @@ import { createElement } from "react";
 import { MemoryRouter, useLocation } from "react-router";
 import { waitFor } from "@testing-library/react";
 
+import { captureGlobals, stubModule } from "../../test/isolate";
+import { restoreDomGlobals } from "../../test/setup";
+
+const DOM_GLOBALS = [
+  "Node",
+  "Element",
+  "HTMLElement",
+  "HTMLInputElement",
+  "HTMLButtonElement",
+  "HTMLAnchorElement",
+  "HTMLTemplateElement",
+  "SVGElement",
+  "DocumentFragment",
+  "Event",
+  "MouseEvent",
+  "KeyboardEvent",
+  "FocusEvent",
+  "MutationObserver",
+  "ResizeObserver",
+  "DOMRect",
+  "getComputedStyle",
+  "requestAnimationFrame",
+  "cancelAnimationFrame",
+  "matchMedia",
+] as const;
+
+const restoreGlobals = captureGlobals([
+  "window",
+  "document",
+  "navigator",
+  "location",
+  "history",
+  ...DOM_GLOBALS,
+]);
+
 // The DOM globals live in one shared Bun process and an SSR test removes them.
 // Reinstall a realm so this file's behavior tests run regardless of file order.
 function ensureDom(): void {
@@ -18,28 +53,7 @@ function ensureDom(): void {
     location: window.location,
     history: window.history,
   };
-  for (const name of [
-    "Node",
-    "Element",
-    "HTMLElement",
-    "HTMLInputElement",
-    "HTMLButtonElement",
-    "HTMLAnchorElement",
-    "HTMLTemplateElement",
-    "SVGElement",
-    "DocumentFragment",
-    "Event",
-    "MouseEvent",
-    "KeyboardEvent",
-    "FocusEvent",
-    "MutationObserver",
-    "ResizeObserver",
-    "DOMRect",
-    "getComputedStyle",
-    "requestAnimationFrame",
-    "cancelAnimationFrame",
-    "matchMedia",
-  ]) {
+  for (const name of DOM_GLOBALS) {
     const value: unknown = Reflect.get(window, name);
     globals[name] = typeof value === "function" ? value.bind(window) : value;
   }
@@ -78,7 +92,10 @@ let connectCalls = 0;
 let connectPending = false;
 let connectOutcome: "pending" | "reject" = "pending";
 
-mock.module("wagmi", () => ({
+const realWagmi = await import("wagmi");
+const realSonner = await import("sonner");
+
+const wagmi = stubModule(realWagmi, () => ({
   useConnection: () => ({ isConnected: connected }),
   useConnect: (options: MockConnectOptions = {}) => ({
     mutate: (variables: { connector: MockConnector }) => {
@@ -98,11 +115,11 @@ mock.module("wagmi", () => ({
   }),
 }));
 
-mock.module("sonner", () => ({
-  toast: {
+const sonner = stubModule(realSonner, () => ({
+  toast: Object.assign(() => {}, realSonner.toast, {
     error: () => {},
     success: () => {},
-  },
+  }),
 }));
 
 interface InjectedWallet {
@@ -128,7 +145,7 @@ function setEthereum(provider: InjectedWallet): void {
 }
 
 const { ConnectWalletDialog } = await import("./connect-wallet-dialog");
-const { cleanup, fireEvent, hasDom, renderDom } = await import("../../test/render");
+const { cleanup, fireEvent, renderDom } = await import("../../test/render");
 
 const ADDRESS = "0x00000000000000000000000000000000000000a1";
 const INVALID_ERROR = "Enter a valid address (0x followed by 40 hex characters).";
@@ -159,10 +176,13 @@ function renderDialog(options: DialogOptions = {}) {
 const pathnameOf = (baseElement: HTMLElement): string =>
   baseElement.querySelector("[data-probe]")?.textContent ?? "";
 
-// happy-dom has no `oninput`, so React 19 falls back to its legacy selection
+// happy-dom has no `oninput`, so React 19 falls back to its earlier selection
 // polyfill and only reads a changed value after focusin + keyup. The prototype
 // setter is required because React patches `value` on the instance (tracker).
-function typeAddress(view: ReturnType<typeof renderDialog>, value: string): HTMLInputElement {
+async function typeAddress(
+  view: ReturnType<typeof renderDialog>,
+  value: string,
+): Promise<HTMLInputElement> {
   const input = view.getByLabelText("Wallet address") as HTMLInputElement;
   Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input) as object, "value")?.set?.call(
     input,
@@ -170,6 +190,8 @@ function typeAddress(view: ReturnType<typeof renderDialog>, value: string): HTML
   );
   fireEvent.focusIn(input);
   fireEvent.keyUp(input);
+  fireEvent.change(input);
+  await Promise.resolve();
   const form = input.closest("form");
   if (form === null) throw new Error("the address form did not render");
   fireEvent.submit(form);
@@ -198,10 +220,22 @@ afterEach(() => {
 });
 
 afterAll(() => {
-  mock.restore();
+  wagmi.restore();
+  sonner.restore();
+  restoreGlobals();
+  restoreDomGlobals();
 });
 
-describe.skipIf(!hasDom)("ConnectWalletDialog", () => {
+describe("ConnectWalletDialog", () => {
+  if (typeof document === "undefined") {
+    test("fails loudly because the DOM is missing", () => {
+      throw new Error(
+        "ConnectWalletDialog tests need a DOM; test/setup did not install happy-dom. Fail instead of skipping.",
+      );
+    });
+    return;
+  }
+
   test("is one named dialog with the two panels and the approved copy", () => {
     const view = renderDialog();
 
@@ -230,11 +264,11 @@ describe.skipIf(!hasDom)("ConnectWalletDialog", () => {
     expect(dialog.querySelectorAll('[data-slot="dialog-body"]')).toHaveLength(1);
   });
 
-  test("invalid input shows the exact error, marks the field and does not navigate", () => {
+  test("invalid input shows the exact error, marks the field and does not navigate", async () => {
     const onOpenChange = mock(() => {});
     const view = renderDialog({ onOpenChange });
 
-    const input = typeAddress(view, "0xnot-an-address");
+    const input = await typeAddress(view, "0xnot-an-address");
 
     expect(view.getByRole("alert").textContent).toBe(INVALID_ERROR);
     expect(input.getAttribute("aria-invalid")).toBe("true");
@@ -246,7 +280,7 @@ describe.skipIf(!hasDom)("ConnectWalletDialog", () => {
     const onOpenChange = mock(() => {});
     const view = renderDialog({ onOpenChange });
 
-    typeAddress(view, `  ${ADDRESS}  `);
+    await typeAddress(view, `  ${ADDRESS}  `);
 
     expect(onOpenChange).toHaveBeenCalledTimes(1);
     expect(onOpenChange).toHaveBeenCalledWith(false);

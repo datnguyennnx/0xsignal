@@ -17,8 +17,8 @@ const EXPLAINER_ITEMS = [
 
 export function ConnectWalletExplainer() {
   return (
-    <aside aria-label="About wallets" className="flex max-w-[24rem] flex-col gap-6">
-      <h2 className="text-lg leading-tight font-semibold text-balance">What is a wallet?</h2>
+    <aside aria-label="About wallets" className="flex max-w-(--measure-form) flex-col gap-6">
+      <h2 className="type-title leading-tight font-semibold text-balance">What is a wallet?</h2>
       <ul className="flex flex-col gap-5">
         {EXPLAINER_ITEMS.map((item) => {
           const Icon = item.icon;
@@ -26,8 +26,8 @@ export function ConnectWalletExplainer() {
             <li key={item.title} className="flex gap-3">
               <Icon aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-muted-foreground" />
               <div className="flex min-w-0 flex-col gap-1">
-                <h3 className="text-[0.9375rem] leading-snug font-medium">{item.title}</h3>
-                <p className="text-[0.875rem] leading-relaxed text-pretty text-muted-foreground">
+                <h3 className="type-control leading-snug font-medium">{item.title}</h3>
+                <p className="type-body leading-relaxed text-pretty text-muted-foreground">
                   {item.body}
                 </p>
               </div>
@@ -39,10 +39,10 @@ export function ConnectWalletExplainer() {
         href={WALLETS_URL}
         target="_blank"
         rel="noreferrer"
-        className="inline-flex min-h-11 items-center gap-1 self-start rounded-control text-[0.875rem] font-medium text-foreground transition-colors duration-150 hover:underline focus-ring"
+        className="motion-control inline-flex min-h-(--control-h) items-center gap-1 self-start rounded-control type-control font-medium text-foreground hover:underline focus-ring"
       >
         Get a wallet
-        <ArrowUpRight aria-hidden="true" className="size-[0.875rem]" />
+        <ArrowUpRight aria-hidden="true" className="size-icon" />
       </a>
     </aside>
   );

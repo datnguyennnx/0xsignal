@@ -15,10 +15,10 @@ interface ConnectWalletStatusProps {
   status: ActiveConnectStatus;
 }
 
-const HEADING_CLASS = "text-[1.25rem] leading-tight font-semibold text-balance";
-const BODY_CLASS = "text-[0.875rem] leading-relaxed text-pretty text-muted-foreground";
+const HEADING_CLASS = "type-title leading-tight font-semibold text-balance";
+const BODY_CLASS = "type-body leading-relaxed text-pretty text-muted-foreground";
 const INSTALL_LINK_CLASS =
-  "motion-control inline-flex h-(--control-h-cta) w-full shrink-0 items-center justify-center gap-(--control-gap) rounded-control border border-transparent bg-primary bg-clip-padding px-(--control-px) type-control font-medium whitespace-nowrap text-primary-foreground select-none press focus-ring hover:bg-primary/80";
+  "motion-control inline-flex h-(--control-h-cta) w-full shrink-0 items-center justify-center gap-(--control-gap) [--ctl-h:var(--control-h-cta)] border border-transparent bg-primary bg-clip-padding px-(--control-px) type-control font-medium whitespace-nowrap text-primary-foreground select-none press focus-ring hover:bg-primary/80";
 
 function WalletIcon({ wallet }: { wallet: WalletId }) {
   const Icon = wallet === "metamask" ? WalletMetamask : WalletCoinbase;
@@ -31,7 +31,7 @@ function StatusPanel({ children }: { children: ReactNode }) {
       // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- The panel holds headings and links, which <output> (phrasing content) cannot contain.
       role="status"
       aria-live="polite"
-      className="m-auto flex w-full max-w-[24rem] flex-col items-center gap-4 text-center"
+      className="m-auto flex w-full max-w-(--measure-form) flex-col items-center gap-4 text-center"
     >
       {children}
     </section>
@@ -68,6 +68,7 @@ export function ConnectWalletStatus({ status }: ConnectWalletStatusProps) {
           href={WALLET_INSTALL_URLS[status.wallet]}
           target="_blank"
           rel="noreferrer"
+          data-shape="capsule"
           className={INSTALL_LINK_CLASS}
         >
           Install {label}
