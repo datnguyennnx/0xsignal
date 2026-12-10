@@ -3,13 +3,9 @@ import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 
 import { restoreDomGlobals } from "../../test/setup";
 
-import {
-  isPageHidden,
-  onPageResume,
-  onPageSuspend,
-  onPageVisibilityChange,
-  wasPageDiscarded,
-} from "./page-visibility";
+const visibilitySpecifier = "./page-visibility?isolated";
+const { isPageHidden, onPageResume, onPageSuspend, onPageVisibilityChange, wasPageDiscarded } =
+  (await import(visibilitySpecifier)) as typeof import("./page-visibility");
 
 type Listener = () => void;
 

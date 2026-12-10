@@ -6,12 +6,19 @@ import { initAppearance } from "./lib/appearance";
 import { prefetchCriticalQueries } from "./lib/preload-routes";
 import { ROUTE_OBJECTS } from "./lib/routes";
 import { installResumeResync } from "./lib/resume-resync";
-import { initAppStore } from "./stores/use-app-store";
+import { startMarketStream } from "./market-stream-bootstrap";
+import { initAppStore, resolveThemeMode, useAppStore } from "./stores/use-app-store";
 
 export function bootstrap(): void {
   initAppStore();
-  initAppearance();
+  initAppearance({
+    current: () => resolveThemeMode(useAppStore.getState()),
+    subscribe: (listener) => {
+      useAppStore.subscribe((state) => resolveThemeMode(state), listener);
+    },
+  });
   installResumeResync();
+  startMarketStream();
 
   const router = createBrowserRouter(ROUTE_OBJECTS);
   const rootEl = document.querySelector<HTMLElement>("#root");

@@ -1,60 +1,67 @@
 /// <reference types="bun-types" />
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 
-import type { BrowserMarketStreamClient } from "@/features/trade/lib/hl-market-stream";
+import type { MarketStreamFactory, MarketStreamPort } from "@/core/market-stream-port";
 import { useMarketDataStore } from "@/stores/use-market-data-store";
 
-import { ensureMarketStreamClient } from "./market-stream-init";
+import { createMarketStreamBoot } from "./market-stream-init";
 
 const client = {
-  getStatus: () => ({ source: "backend", state: "connecting" }),
+  getStatus: () => ({ source: "backend", state: "connecting", reason: null }),
   subscribe: () => Promise.reject(new Error("unused")),
-} as unknown as BrowserMarketStreamClient;
+} as unknown as MarketStreamPort;
 
-const originalInitialize = useMarketDataStore.getState().initializeStreamClient;
+const store = {
+  getClient: () => useMarketDataStore.getState().marketStreamClient,
+  register: (factory: MarketStreamFactory) =>
+    useMarketDataStore.getState().registerMarketStreamFactory(factory),
+  initialize: () => useMarketDataStore.getState().initializeStreamClient(),
+};
 
-let initializeCalls = 0;
+let factoryCalls = 0;
 let failure: Error | null = null;
 
-const initialize = (): BrowserMarketStreamClient => {
-  initializeCalls += 1;
+const factory: MarketStreamFactory = () => {
+  factoryCalls += 1;
   if (failure !== null) {
     const error = failure;
     failure = null;
     throw error;
   }
-  useMarketDataStore.setState({ marketStreamClient: client });
   return client;
 };
 
+const ensureMarketStreamClient = createMarketStreamBoot(store, factory);
+
 beforeEach(() => {
-  initializeCalls = 0;
+  factoryCalls = 0;
   failure = null;
   useMarketDataStore.setState({
     marketStreamClient: null,
-    initializeStreamClient: initialize,
+    marketStreamFactory: null,
   });
 });
 
 afterAll(() => {
   useMarketDataStore.setState({
     marketStreamClient: null,
-    initializeStreamClient: originalInitialize,
+    marketStreamFactory: null,
   });
 });
 
 describe("ensureMarketStreamClient", () => {
   test("boots the shared client on the first call", () => {
     expect(ensureMarketStreamClient()).toBe(client);
-    expect(initializeCalls).toBe(1);
+    expect(factoryCalls).toBe(1);
     expect(useMarketDataStore.getState().marketStreamClient).toBe(client);
+    expect(useMarketDataStore.getState().marketStreamFactory).toBe(factory);
   });
 
-  test("reuses the store singleton without calling the action again", () => {
+  test("reuses the store singleton without calling the factory again", () => {
     ensureMarketStreamClient();
 
     expect(ensureMarketStreamClient()).toBe(client);
-    expect(initializeCalls).toBe(1);
+    expect(factoryCalls).toBe(1);
   });
 
   test("a failed init leaves the guard open so the next call retries", () => {
@@ -64,6 +71,20 @@ describe("ensureMarketStreamClient", () => {
     expect(useMarketDataStore.getState().marketStreamClient).toBeNull();
 
     expect(ensureMarketStreamClient()).toBe(client);
-    expect(initializeCalls).toBe(2);
+    expect(factoryCalls).toBe(2);
+  });
+
+  test("a re-entrant call returns null instead of opening a second socket", () => {
+    let nested: (() => MarketStreamPort | null) | null = null;
+    const reentrantFactory: MarketStreamFactory = () => {
+      factoryCalls += 1;
+      expect(nested?.()).toBeNull();
+      return client;
+    };
+    const ensureReentrant = createMarketStreamBoot(store, reentrantFactory);
+    nested = ensureReentrant;
+
+    expect(ensureReentrant()).toBe(client);
+    expect(factoryCalls).toBe(1);
   });
 });

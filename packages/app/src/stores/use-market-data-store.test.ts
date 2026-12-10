@@ -1,14 +1,13 @@
 /// <reference types="bun-types" />
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 
 import type { ChartDataPoint } from "@0xsignal/shared";
 
+import { isRecord } from "@/core/utils/identity";
 import type { L2BookLevel } from "@/core/utils/hyperliquid";
 import type { AssetCtxSnapshot } from "@/features/trade/lib/asset-ctx";
 import { MAX_TRADE_TICKS, type TradeTick } from "@/features/trade/lib/trade-tick";
 import { restoreDomGlobals } from "../../test/setup";
-
-import { cancelMidsFlush, useMarketDataStore } from "./use-market-data-store";
 
 // Installed before any store write so the module-lifetime visibility watcher
 // binds to this document rather than whichever one a prior test left behind.
@@ -22,10 +21,16 @@ const fakeDocument = {
     if (type === "visibilitychange") visibilityListeners.delete(listener);
   },
 };
-Object.defineProperty(globalThis, "document", { configurable: true, value: fakeDocument });
+beforeAll(() => {
+  Object.defineProperty(globalThis, "document", { configurable: true, value: fakeDocument });
+});
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null;
+const storeSpecifier = "./use-market-data-store?isolated";
+const { cancelMidsFlush, useMarketDataStore } = (await import(
+  storeSpecifier
+)) as typeof import("./use-market-data-store");
+
+afterAll(restoreDomGlobals);
 
 /**
  * This test file lives outside the app tsconfig project, so store reads resolve
@@ -307,6 +312,19 @@ describe("orderbook eviction", () => {
     expect(useMarketDataStore.getState().orderbookData["xyz:YEETI:5"]).toBeUndefined();
     expect(useMarketDataStore.getState().orderbookData["xyz:CVX:5"]).toBeDefined();
     expect(useMarketDataStore.getState().orderbookData["BTC:5"]).toBeDefined();
+  });
+
+  test("retiring a HIP-3 key does not sweep a symbol that extends it", () => {
+    seedBook("xyz:YEETI:5");
+    seedBook("xyz:YEETI:PERP:5");
+
+    useMarketDataStore.getState().appendCandles("xyz:YEETI:1m", [bar(1, 1)]);
+    for (const other of ["PUSH-1", "PUSH-2", "PUSH-3", "PUSH-4"]) {
+      useMarketDataStore.getState().appendCandles(`${other}:1m`, [bar(1, 1)]);
+    }
+
+    expect(useMarketDataStore.getState().orderbookData["xyz:YEETI:5"]).toBeUndefined();
+    expect(useMarketDataStore.getState().orderbookData["xyz:YEETI:PERP:5"]).toBeDefined();
   });
 
   test("retiring a plain candle key does not sweep HIP-3 books", () => {

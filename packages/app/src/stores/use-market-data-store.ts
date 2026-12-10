@@ -2,16 +2,18 @@ import { useEffect } from "react";
 import { create } from "zustand";
 import { subscribeWithSelector } from "zustand/middleware";
 import {
-  type BrowserMarketStreamClient,
-  createBrowserMarketStreamClient,
-} from "@/features/trade/lib/hl-market-stream";
-import { replaceBookLevels } from "@/features/trade/lib/orderbook-book";
-import type { AssetCtxSnapshot } from "@/features/trade/lib/asset-ctx";
-import { MAX_TRADE_TICKS, type TradeTick } from "@/features/trade/lib/trade-tick";
+  MAX_TRADE_TICKS,
+  type AssetCtxSnapshot,
+  type MarketStreamFactory,
+  type MarketStreamPort,
+  type TradeTick,
+} from "@/core/market-stream-port";
 import { isPageHidden, onPageVisibilityChange } from "@/lib/page-visibility";
 import {
   MAX_BOOK_DEPTH,
+  decodeCandleKey,
   processRawL2Levels,
+  replaceBookLevels,
   type DisplayOrderbookLevel,
   type OrderbookData,
   type L2BookLevel,
@@ -44,7 +46,8 @@ export interface OrderbookSnapshotMeta {
 
 export interface MarketDataState {
   /** Singleton WS client instance (lazy-initialized). */
-  marketStreamClient: BrowserMarketStreamClient | null;
+  marketStreamClient: MarketStreamPort | null;
+  marketStreamFactory: MarketStreamFactory | null;
 
   // ── Processed display data ─────────────────────────────────────────
   /** Per-symbol processed orderbook display data. */
@@ -61,7 +64,9 @@ export interface MarketDataState {
 
   // ── Actions ────────────────────────────────────────────────────────
 
-  initializeStreamClient: () => BrowserMarketStreamClient;
+  registerMarketStreamFactory: (factory: MarketStreamFactory) => void;
+
+  initializeStreamClient: () => MarketStreamPort;
 
   /** Apply an L2 book snapshot (replaces all levels for symbol). */
   applyOrderbookSnapshot: (
@@ -139,9 +144,8 @@ function releaseOrderbookSubscriber(symbol: string): void {
 }
 
 /** The symbol is every segment but the trailing precision or interval. */
-function symbolFromCandleKey(key: string): string {
-  const separator = key.lastIndexOf(":");
-  return separator === -1 ? key : key.slice(0, separator);
+function symbolFromKey(key: string): string {
+  return decodeCandleKey(key)?.symbol ?? key;
 }
 
 function cancelScheduledFlush(): void {
@@ -163,7 +167,7 @@ function evictOrderbookSymbol(symbol: string): void {
     const orderbookMeta = { ...state.orderbookMeta };
     const hadBook = symbol in orderbookData;
     const hadMeta = symbol in orderbookMeta;
-    const coin = symbolFromCandleKey(symbol);
+    const coin = symbolFromKey(symbol);
     const hadTrades = coin !== "" && coin in state.trades;
     if (!hadBook && !hadMeta && !hadTrades) return state;
     delete orderbookData[symbol];
@@ -208,14 +212,13 @@ function touchCandleKey(key: string): string[] {
 function evictRetiredSymbols(evictedKeys: readonly string[]): void {
   if (evictedKeys.length === 0) return;
 
-  const liveSymbols = new Set(candleKeyOrder.map((key) => symbolFromCandleKey(key)));
+  const liveSymbols = new Set(candleKeyOrder.map((key) => symbolFromKey(key)));
   for (const key of evictedKeys) {
-    const symbol = symbolFromCandleKey(key);
+    const symbol = symbolFromKey(key);
     if (symbol === "" || liveSymbols.has(symbol)) continue;
     // Orderbook state is keyed `${symbol}:${precision}`, so a bare symbol never
     // matches; sweep every precision tracked for the retired symbol.
-    const prefix = `${symbol}:`;
-    const retired = orderbookSymbolOrder.filter((candidate) => candidate.startsWith(prefix));
+    const retired = orderbookSymbolOrder.filter((candidate) => symbolFromKey(candidate) === symbol);
     for (const orderbookKey of retired) {
       if (activeOrderbookSubscribers.has(orderbookKey)) continue;
       evictOrderbookSymbol(orderbookKey);
@@ -525,6 +528,7 @@ function writeCandleKey(
 export const useMarketDataStore = create<MarketDataState>()(
   subscribeWithSelector((set, get) => ({
     marketStreamClient: null,
+    marketStreamFactory: null,
     orderbookData: {},
     orderbookMeta: {},
     allMids: {},
@@ -532,11 +536,17 @@ export const useMarketDataStore = create<MarketDataState>()(
     trades: {},
     candleData: {},
 
+    registerMarketStreamFactory: (factory) => {
+      set({ marketStreamFactory: factory });
+    },
+
     // ── Initialize WS client singleton ──────────────────────────
     initializeStreamClient: () => {
       const existing = get().marketStreamClient;
       if (existing) return existing;
-      const client = createBrowserMarketStreamClient();
+      const factory = get().marketStreamFactory;
+      if (factory === null) throw new Error("Market stream factory is not registered");
+      const client = factory();
       set({ marketStreamClient: client });
       return client;
     },
@@ -684,7 +694,7 @@ export const useOrderbookData = (symbol: string): OrderbookData | undefined => {
 };
 
 /** Subscribe to one coin's mid; a tick for another coin never re-renders the caller. */
-export const useMidPrice = (coin: string): number | undefined =>
+export const useStoredMidPrice = (coin: string): number | undefined =>
   useMarketDataStore((s) => (coin === "" ? undefined : s.allMids[coin]));
 
 export const useAssetCtx = (coin: string): AssetCtxSnapshot | undefined =>
