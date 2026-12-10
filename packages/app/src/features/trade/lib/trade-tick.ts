@@ -1,15 +1,8 @@
 import type { WsTrade } from "@0xsignal/sdk-hyperliquid/subscription";
 
-export type TradeTick = {
-  readonly px: number;
-  readonly sz: number;
-  readonly time: number;
-  readonly side: "buy" | "sell";
-  readonly hash: string | null;
-  readonly tid: number | null;
-};
+import type { TradeTick } from "@/core/market-stream-port";
 
-export const MAX_TRADE_TICKS = 50;
+export { MAX_TRADE_TICKS, type TradeTick } from "@/core/market-stream-port";
 
 export const isTradeBatch = (value: unknown): value is readonly WsTrade[] => Array.isArray(value);
 

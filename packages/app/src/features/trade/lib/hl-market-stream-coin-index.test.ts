@@ -2,6 +2,10 @@
 import { afterEach, describe, expect, mock, test } from "bun:test";
 import type { AggregatedMarket } from "@0xsignal/shared";
 
+import { stubModule } from "../../../../test/isolate";
+
+import * as marketModule from "@/services/api/market";
+
 const market = (rawCoin: string, name: string): AggregatedMarket => ({
   coin: rawCoin,
   rawCoin,
@@ -39,8 +43,11 @@ const raceIndexWindow = <T>(promise: Promise<T>): Promise<T | "timeout"> =>
     }),
   ]);
 
+const stubs: Array<{ restore(): void }> = [];
+
 afterEach(() => {
   setCoinIndexLoader(null);
+  for (const stub of stubs.splice(0)) stub.restore();
   mock.restore();
 });
 
@@ -73,9 +80,11 @@ describe("perp fast path before the markets index arrives", () => {
 
 describe("coin index loader seam", () => {
   test("an injected loader supplies the index and the network is not touched", async () => {
-    mock.module("@/services/api/market", () => ({
-      getMarkets: () => Promise.reject(new Error("network must not be used")),
-    }));
+    stubs.push(
+      stubModule(marketModule, () => ({
+        getMarkets: () => Promise.reject(new Error("network must not be used")),
+      })),
+    );
     let loaderCalls = 0;
     setCoinIndexLoader(() => {
       loaderCalls += 1;
@@ -88,9 +97,11 @@ describe("coin index loader seam", () => {
   });
 
   test("with no loader injected the fallback resolves the coin through getMarkets", async () => {
-    mock.module("@/services/api/market", () => ({
-      getMarkets: () => Promise.resolve([market("AAA", "AAA")]),
-    }));
+    stubs.push(
+      stubModule(marketModule, () => ({
+        getMarkets: () => Promise.resolve([market("AAA", "AAA")]),
+      })),
+    );
     setCoinIndexLoader(null);
 
     const coin = await resolveHlCoin("AAA");

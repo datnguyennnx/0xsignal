@@ -1,5 +1,5 @@
 import type { AggregatedMarket, MarketTypeCategory } from "@0xsignal/shared";
-import { parseSymbol } from "./symbol";
+import { parseSymbol } from "@0xsignal/shared";
 
 /** Indexes by both identifiers: rawCoin keeps HIP-3/spot distinct, coin tolerates suffixes. */
 export function buildAssetIndexMap(markets: readonly AggregatedMarket[]): Map<string, number> {

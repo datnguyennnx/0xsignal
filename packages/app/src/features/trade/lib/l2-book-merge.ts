@@ -1,5 +1,6 @@
 import { cast, type DecimalString } from "@0xsignal/sdk-hyperliquid";
 import type { BookFrame as SdkBookFrame, BookLevel } from "@0xsignal/sdk-hyperliquid/subscription";
+import { isRecord } from "@/core/utils/identity";
 import { MAX_BOOK_DEPTH } from "@/core/utils/hyperliquid";
 
 export interface BookFrame {
@@ -10,9 +11,6 @@ export interface BookFrame {
 export type BookDegradedLeg = "fast" | "slow";
 
 export type BookLegFrame = SdkBookFrame & { readonly fast: boolean | undefined };
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 const sliceSide = (side: unknown[]): unknown[] => side.slice(0, MAX_BOOK_DEPTH);
 

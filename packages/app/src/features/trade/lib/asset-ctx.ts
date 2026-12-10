@@ -1,13 +1,8 @@
 import type { WsActiveAssetCtx } from "@0xsignal/sdk-hyperliquid/subscription";
 
-export type AssetCtxSnapshot = {
-  readonly markPx: number;
-  readonly prevDayPx: number;
-  readonly funding: number;
-  readonly dayNtlVlm: number;
-  readonly openInterest: number;
-  readonly oraclePx: number;
-};
+import type { AssetCtxSnapshot } from "@/core/market-stream-port";
+
+export type { AssetCtxSnapshot } from "@/core/market-stream-port";
 
 export function parseAssetCtx(raw: WsActiveAssetCtx["ctx"]): AssetCtxSnapshot | null {
   const markPx = Number(raw.markPx);

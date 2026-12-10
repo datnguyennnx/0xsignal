@@ -1,6 +1,9 @@
 import type { ChartDataPoint, WsMarketChannel } from "@0xsignal/shared";
 import { normalizeCandle } from "@0xsignal/shared";
+import { isRecord } from "@/core/utils/identity";
 import { isTradeBatch } from "../lib/trade-tick";
+
+export { isRecord };
 
 type MarketStreamChannel = WsMarketChannel | "trades";
 
@@ -48,9 +51,6 @@ type DecodedMessage =
     };
 
 const CHANNELS: readonly MarketStreamChannel[] = ["candle", "l2Book", "allMids", "trades"];
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null;
 
 const isMarketChannel = (s: string): s is MarketStreamChannel =>
   (CHANNELS as readonly string[]).includes(s);
@@ -150,8 +150,8 @@ const extractCandlePayload = (value: unknown): unknown[] | null => {
 /**
  * Extract L2 book payload from the WS wire contract.
  *
- * The hub emits the merged book as `data.snapshot.levels`; the direct/legacy
- * shape puts `levels` straight on `data`.
+ * The hub emits the merged book as `data.snapshot.levels`; the direct shape
+ * puts `levels` straight on `data`.
  */
 const extractOrderbookPayload = (
   dataField: unknown,
@@ -159,7 +159,7 @@ const extractOrderbookPayload = (
 ): { payload: L2BookSnapshotPayload; nSigFigs?: number | undefined } | null => {
   if (!isRecord(dataField)) return null;
 
-  // The hub wraps the merged book as `data.snapshot.levels`; older/legacy
+  // The hub wraps the merged book as `data.snapshot.levels`; direct
   // producers put `levels` directly on `data`.
   const levelsSource = isRecord(dataField.snapshot) ? dataField.snapshot : dataField;
   if (!isLevelsPair(levelsSource.levels)) return null;

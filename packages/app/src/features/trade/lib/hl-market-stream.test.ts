@@ -13,6 +13,7 @@ import {
 } from "./hl-market-stream";
 import { orderbookStoreKey, replaceBookLevels } from "./orderbook-book";
 import type { L2BookLevel } from "../../../core/utils/hyperliquid";
+import { isRecord } from "../../../core/utils/identity";
 import { useMarketDataStore } from "../../../stores/use-market-data-store";
 
 beforeEach(() => {
@@ -107,9 +108,6 @@ const flush = (): Promise<void> =>
   });
 
 const quietCallbacks = (): MarketStreamCallbacks => ({ onMessage: () => {} });
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 const toLevels = (value: unknown): L2BookLevel[] => {
   if (!Array.isArray(value)) return [];

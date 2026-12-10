@@ -1,5 +1,5 @@
 /// <reference types="bun-types" />
-import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
 
 import type { WsMarketSubscription } from "@0xsignal/shared";
 
@@ -342,8 +342,9 @@ const setVisibility = (visibilityState: DocumentVisibilityState): void => {
   for (const listener of visibilityListeners) listener();
 };
 
-// Installed at module load so the client's module-lifetime watcher binds here.
 Object.defineProperty(globalThis, "document", { configurable: true, value: fakeDocument });
+
+afterAll(restoreDomGlobals);
 
 const candleMessage = (coin: string, close: number) => ({
   channel: "candle",

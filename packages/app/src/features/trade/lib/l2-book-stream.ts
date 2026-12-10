@@ -7,9 +7,8 @@ import {
   type MergedBook,
 } from "@0xsignal/sdk-hyperliquid/subscription";
 import { MAX_BOOK_DEPTH } from "@/core/utils/hyperliquid";
+import { BOOK_SETTLE_MS } from "@/lib/timing";
 import { readBookLeg, type BookLegFrame } from "./l2-book-merge";
-
-const DEFAULT_SETTLE_MS = 120;
 
 interface BookParams {
   readonly coin: string;
@@ -167,7 +166,7 @@ export function createBookStream(options: BookStreamOptions = {}): BookStream {
   const url = options.url ?? WS_MAINNET_URL;
   const depth = options.depth ?? MAX_BOOK_DEPTH;
   const now = options.now ?? Date.now;
-  const settleMs = options.settleMs ?? DEFAULT_SETTLE_MS;
+  const settleMs = options.settleMs ?? BOOK_SETTLE_MS;
   const createClient = options.createClient ?? defaultCreateClient;
   const books = new Map<string, BookEntry>();
   let closed = false;
@@ -192,11 +191,12 @@ export function createBookStream(options: BookStreamOptions = {}): BookStream {
   const hold = (entry: BookEntry, merged: MergedBook, at: number): void => {
     entry.pending = merged;
     if (entry.pendingTimer !== null) return;
+    const age = at - entry.createdAt;
     entry.pendingTimer = setTimeout(
       () => {
         flushPending(entry);
       },
-      Math.max(0, settleMs - (at - entry.createdAt)),
+      Math.max(0, settleMs - age),
     );
   };
 

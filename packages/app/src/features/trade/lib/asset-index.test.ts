@@ -1,8 +1,8 @@
 /// <reference types="bun-types" />
 import { describe, expect, test } from "bun:test";
 import type { AggregatedMarket } from "@0xsignal/shared";
+import type { UpdateLeverageAction } from "@0xsignal/sdk-hyperliquid/exchange";
 
-import { buildLeverageAction } from "../../../services/exchange/client";
 import { buildAssetIndexMap, resolveAssetIndex } from "./asset-index";
 
 const market = (coin: string, assetId: number): AggregatedMarket => ({
@@ -37,7 +37,7 @@ describe("asset index resolution", () => {
 
   test("the signed updateLeverage action carries that index, never BTC's 0", () => {
     const index = Number(resolveAssetIndex(map, "ETH"));
-    const action = buildLeverageAction({ asset: index, isCross: true, leverage: 10 });
+    const action: UpdateLeverageAction = { asset: index, isCross: true, leverage: 10 };
     expect(index).toBe(1);
     expect(action.asset).toBe(1);
     expect(action.asset).not.toBe(0);

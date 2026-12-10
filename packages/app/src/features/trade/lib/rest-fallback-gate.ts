@@ -1,9 +1,4 @@
-/**
- * User reads prefer the direct WS stream, but a browser that cannot reach
- * Hyperliquid must still get data. The REST fallback therefore waits a short
- * grace period: a stream that wins the race means the REST read is never issued.
- */
-const USER_STREAM_REST_GRACE_MS = 800;
+import { REST_GRACE_MS } from "@/lib/timing";
 
 export interface RestFallbackGate {
   /** Mark the stream live (`true`) or unconfirmed (`false`). */
@@ -13,7 +8,7 @@ export interface RestFallbackGate {
 
 export function createRestFallbackGate(
   onOpen: () => void,
-  graceMs: number = USER_STREAM_REST_GRACE_MS,
+  graceMs: number = REST_GRACE_MS,
 ): RestFallbackGate {
   let opened = false;
   let hasBeenLive = false;

@@ -1,18 +1,18 @@
+import type { MarketStreamPort } from "@/core/market-stream-port";
+
+export type { MarketStreamStatus } from "@/core/market-stream-port";
 import { mapToHLInterval } from "@/core/utils/hyperliquid";
 import { API_BASE } from "@/lib/api-base";
 import { isPageHidden, onPageResume, onPageVisibilityChange } from "@/lib/page-visibility";
-import { normalizeSymbol } from "./symbol";
+import { MARKET_STALE_MS, nextReconnectDelay } from "@/lib/timing";
+import { normalizeSymbol, type WsMarketSubscription } from "@0xsignal/shared";
 import { SubscriptionKey } from "./stream-identity";
-import type { WsMarketSubscription } from "@0xsignal/shared";
 import {
   decodeMarketWsMessage,
   convertToCandlePayload,
   unwrapTickerPayload,
   type MarketStreamMeta,
 } from "../utils/market-stream-decoder";
-
-// Re-export shared type for backward-compatible import path
-export type { WsMarketSubscription as MarketSubscription } from "@0xsignal/shared";
 
 /**
  * Build the WebSocket URL for the market stream.
@@ -51,15 +51,11 @@ const resolveWsApiBase = (): string => API_BASE;
 const WS_API_BASE = resolveWsApiBase();
 const MARKET_STREAM_WS_URL = createMarketStreamWsUrl(WS_API_BASE, globalThis.location);
 
-const RECONNECT_BASE_DELAY_MS = 1000;
-const RECONNECT_MAX_DELAY_MS = 30000;
-
 /**
  * A socket that produced no inbound frame for this long is presumed dead even
  * when it still reports `readyState === OPEN` (OS sleep, network change). The
  * threshold is 2× the 30s SDK keepalive plus margin.
  */
-const STALE_CONNECTION_MS = 65_000;
 
 interface MarketStreamCallbacks {
   onMessage: (data: unknown, channel: string, meta?: MarketStreamMeta) => void;
@@ -71,9 +67,9 @@ interface MarketStreamCallbacks {
 // One socket carries every subscription for an endpoint, so frames are
 // routed by the identity echoed on the wire, never by socket instance.
 
-type WireMarketSubscription = WsMarketSubscription & { readonly dex?: string };
+type WireSubscription = WsMarketSubscription & { readonly dex?: string };
 
-const toWireSubscription = (subscription: WireMarketSubscription): WireMarketSubscription => {
+const toWireSubscription = (subscription: WireSubscription): WireSubscription => {
   const symbol = normalizeSymbol(subscription.symbol ?? "");
   if (subscription.channel === "allMids") {
     const dex = subscription.dex;
@@ -319,10 +315,7 @@ function openConnection(entry: SharedConnection): void {
 
 function scheduleReconnect(entry: SharedConnection): void {
   if (entry.cancelled || entry.reconnectTimer !== null) return;
-  const delay = Math.min(
-    RECONNECT_BASE_DELAY_MS * Math.pow(2, entry.reconnectAttempt),
-    RECONNECT_MAX_DELAY_MS,
-  );
+  const delay = nextReconnectDelay(entry.reconnectAttempt);
   entry.reconnectAttempt++;
   entry.reconnectTimer = setTimeout(() => {
     entry.reconnectTimer = null;
@@ -360,7 +353,7 @@ const replaceStaleConnection = (entry: SharedConnection): void => {
 };
 
 /** Hard-reconnect every pooled socket whose newest inbound frame is too old. */
-const reconnectStaleConnections = (maxAgeMs: number = STALE_CONNECTION_MS): void => {
+const reconnectStaleConnections = (maxAgeMs: number = MARKET_STALE_MS): void => {
   const now = Date.now();
   for (const entry of connectionPool.values()) {
     // Entries with no subscriptions are closing; leave them alone.
@@ -489,11 +482,7 @@ const createWebSocketSubscription = (
   };
 };
 
-export interface MarketStreamClient {
-  subscribe: (
-    subscription: WsMarketSubscription,
-    callbacks: MarketStreamCallbacks,
-  ) => Promise<MarketStreamSubscription>;
+export interface MarketStreamClient extends Pick<MarketStreamPort, "subscribe"> {
   /**
    * Hard-reconnect pooled sockets with no inbound frame within `maxAgeMs`.
    * Optional so delegating wrappers that only implement `subscribe` remain
