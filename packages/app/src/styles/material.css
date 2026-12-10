@@ -1,0 +1,390 @@
+@layer components {
+  [data-material] {
+    --mat: 1;
+    --surface-light: var(--l-panel-light);
+    background-color: var(--surface-fill);
+    background-image: var(--material-tint-layer), var(--surface-light), var(--surface-sheen);
+    box-shadow:
+      var(--l-edge), var(--surface-edge), var(--material-inset-edge), var(--material-inner-glow),
+      var(--surface-shadow, 0 0 transparent), var(--l-drop);
+    -webkit-backdrop-filter: var(--surface-backdrop);
+    backdrop-filter: var(--surface-backdrop);
+  }
+
+  [data-material="thin"] {
+    --surface-fill: var(--material-thin-fill);
+    --surface-backdrop: var(--material-thin-backdrop);
+    --surface-edge: var(--material-thin-edge);
+    --surface-sheen: var(--material-thin-sheen);
+    --surface-shadow: var(--material-thin-shadow);
+    --surface-fallback: var(--material-thin-fallback);
+  }
+
+  [data-material="regular"] {
+    --surface-fill: var(--material-regular-fill);
+    --surface-backdrop: var(--material-regular-backdrop);
+    --surface-edge: var(--material-regular-edge);
+    --surface-sheen: var(--material-regular-sheen);
+    --surface-shadow: var(--material-regular-shadow);
+    --surface-fallback: var(--material-regular-fallback);
+  }
+
+  [data-material="thick"] {
+    --surface-fill: var(--material-thick-fill);
+    --surface-backdrop: var(--material-thick-backdrop);
+    --surface-edge: var(--material-thick-edge);
+    --surface-sheen: var(--material-thick-sheen);
+    --surface-shadow: var(--material-thick-shadow);
+    --surface-fallback: var(--material-thick-fallback);
+  }
+
+  [data-material="chrome"] {
+    --surface-fill: var(--material-chrome-fill);
+    --surface-backdrop: var(--material-chrome-backdrop);
+    --surface-edge: var(--material-chrome-edge);
+    --surface-sheen: var(--material-chrome-sheen);
+    --surface-shadow: var(--material-chrome-shadow);
+    --surface-fallback: var(--material-chrome-fallback);
+  }
+
+  [data-material="opaque"] {
+    --surface-fill: var(--material-opaque-fill);
+    --surface-backdrop: var(--material-opaque-backdrop);
+    --surface-edge: var(--material-opaque-edge);
+    --surface-sheen: var(--material-opaque-sheen);
+    --surface-light: none;
+    --surface-shadow: var(--material-opaque-shadow);
+    --surface-fallback: var(--material-opaque-fallback);
+    --material-tint-layer: none;
+    --material-inset-edge: none;
+    --material-inner-glow: none;
+  }
+
+  [data-elevation="0"] {
+    --surface-key-raw: var(--light-key-strength-0);
+    --surface-thickness-raw: var(--light-thickness-0);
+  }
+
+  [data-elevation="1"] {
+    --surface-key-raw: var(--light-key-strength-1);
+    --surface-thickness-raw: var(--light-thickness-1);
+  }
+
+  [data-elevation="2"] {
+    --surface-key-raw: var(--light-key-strength-2);
+    --surface-thickness-raw: var(--light-thickness-2);
+  }
+
+  [data-role="page"] {
+    --surface-fill: var(--surface-canvas);
+    --surface-backdrop: none;
+    --surface-edge: 0 0 transparent;
+    --surface-sheen: none;
+    --surface-light: none;
+    --surface-shadow: 0 0 transparent;
+  }
+
+  [data-role="pane"] {
+    --material-blur-k: 0.5;
+  }
+
+  [data-role="card"] {
+    --material-blur-k: 1;
+  }
+
+  [data-role="pane"],
+  [data-role="card"] {
+    --l-h0: 6px;
+    --l-relief: 1;
+    --l-rim-w0: 1px;
+    --l-shade-w: 1px;
+    --l-sheen-k: 0.62;
+    --l-edge: var(--l-edge-shadow);
+    --l-drop: var(--l-drop-shadow);
+    --surface-light: var(--l-panel-light);
+  }
+
+  [data-role="overlay"] {
+    --l-h0: 12px;
+    --l-relief: 1;
+    --l-rim-w0: 1px;
+    --l-shade-w: 1px;
+    --l-sheen-k: 0.58;
+    --l-edge: var(--l-edge-shadow);
+    --l-drop: var(--l-drop-shadow);
+    --surface-light: var(--l-overlay-light);
+    --material-blur-k: 1.5;
+  }
+
+  [data-role="control"] {
+    --l-h0: 2px;
+    --l-relief: 1;
+    --l-rim-w0: 0.75px;
+    --l-shade-w: 1px;
+    --l-sheen-k: 0.7;
+    --l-edge: var(--l-edge-shadow);
+    --l-drop: var(--l-drop-shadow);
+    --surface-backdrop: none;
+    --surface-light: var(--l-control-light);
+    --material-blur-k: 0;
+  }
+
+  [data-role="control"] [data-role="control"] {
+    --surface-light: none;
+    --surface-sheen: none;
+    background-color: transparent;
+    box-shadow: none;
+  }
+
+  [data-role="well"] {
+    --l-h0: 0px;
+    --l-relief: -1;
+    --l-rim-w0: 1.4px;
+    --l-shade-w: 2px;
+    --l-sheen-k: 0.45;
+    --l-edge: var(--l-edge-shadow);
+    --l-drop: 0 0 transparent;
+    --surface-fill: var(--well-fill);
+    --surface-backdrop: none;
+    --surface-sheen: none;
+    --surface-light: var(--l-well-light);
+    --material-blur-k: 0;
+    box-shadow: var(--well-shadow);
+  }
+
+  [data-role="well"]:is([data-slot="input"], [data-slot="native-select"]) {
+    box-shadow:
+      var(--well-shadow),
+      inset 0 0 0 1px var(--field-edge);
+  }
+
+  :is(
+    [data-role="pane"],
+    [data-role="card"],
+    [data-role="overlay"],
+    [data-role="control"],
+    [data-role="well"]
+  ) {
+    --mat: 1;
+    --l-height: calc(var(--l-h0) + var(--hover, 0) * 1px - var(--press, 0) * 3px / 2);
+    --l-rim-w: calc(var(--l-rim-w0) + (var(--l-height) - var(--l-h0)) * 0.25);
+    --l-hotspot-x: calc(var(--l-hx, 0.48) * 100%);
+    --l-hotspot-y: calc(var(--l-hy, 0) * 100%);
+    --l-fill-angle: calc(
+      180deg + atan2(var(--l-x, -0.2079), calc(-1 * var(--l-y, -0.9781))) * 1rad
+    );
+    --l-tint-strength: clamp(
+      0%,
+      calc(var(--hover, 0) * 8% + var(--sel, 0) * 16% - var(--press, 0) * 4%),
+      24%
+    );
+    --l-tint: linear-gradient(
+      color-mix(in srgb, var(--moss) var(--l-tint-strength), transparent),
+      color-mix(in srgb, var(--moss) var(--l-tint-strength), transparent)
+    );
+    --l-touch: radial-gradient(
+      circle at var(--px, 50%) var(--py, 50%),
+      color-mix(
+          in srgb,
+          var(--material-rim-specular) clamp(0%, calc(var(--press, 0) * 26%), 26%),
+          transparent
+        )
+        0%,
+      transparent calc(var(--press, 0) * 120% * (1 + var(--material-refraction)))
+    );
+    --l-alpha: calc(
+      var(--l-i, 0.8) * var(--l-z, 0.56) * var(--l-sheen-k) * var(--light-sun-gain) *
+        var(--material-edge) * var(--surface-key-strength, 0.75) / 0.75 * clamp(0, var(--mat, 0), 1)
+    );
+    --l-rim: color-mix(in srgb, var(--light-sun-tint) calc(var(--l-alpha) * 70%), transparent);
+    --l-shade: var(--material-rim-occlusion);
+    --l-edge-shadow:
+      inset calc(-1 * var(--l-relief) * var(--l-rim-w) * var(--l-x, -0.2079))
+        calc(-1 * var(--l-relief) * var(--l-rim-w) * var(--l-y, -0.9781)) calc(var(--l-rim-w) * 0.6)
+        0 var(--l-rim),
+      inset calc(var(--l-relief) * var(--l-shade-w) * var(--l-x, -0.2079))
+        calc(var(--l-relief) * var(--l-shade-w) * var(--l-y, -0.9781)) calc(var(--l-shade-w) * 0.6)
+        0 var(--l-shade);
+    --l-drop-shadow: calc(-1 * var(--l-x, -0.2079) / var(--l-z, 0.56) * var(--l-height))
+      calc(-1 * var(--l-y, -0.9781) / var(--l-z, 0.56) * var(--l-height)) calc(var(--l-height) * 2)
+      calc(var(--l-height) * -0.4) var(--material-rim-contact);
+    --l-specular: radial-gradient(
+      ellipse var(--material-specular-reach) calc(var(--material-rim-band) * 4) at
+        var(--l-hotspot-x) var(--l-hotspot-y),
+      color-mix(
+          in srgb,
+          var(--material-rim-specular) calc(var(--l-alpha) * var(--material-specular) * 100%),
+          transparent
+        )
+        10%,
+      color-mix(
+          in srgb,
+          var(--material-rim-shoulder) calc(var(--l-alpha) * var(--material-specular) * 58%),
+          transparent
+        )
+        55%,
+      transparent 100%
+    );
+    --l-wall: radial-gradient(
+      ellipse calc(var(--material-specular-reach) * 1.35) calc(var(--material-rim-band) * 4) at
+        var(--l-hotspot-x) var(--l-hotspot-y),
+      color-mix(in srgb, var(--material-rim-wall) calc(var(--l-alpha) * 100%), transparent) 0,
+      transparent 100%
+    );
+    --l-wall-deep: radial-gradient(
+      ellipse calc(var(--material-specular-reach) * 1.6) calc(var(--material-rim-band) * 6) at
+        var(--l-hotspot-x) var(--l-hotspot-y),
+      color-mix(in srgb, var(--material-rim-wall) calc(var(--l-alpha) * 100%), transparent) 0,
+      color-mix(in srgb, var(--material-rim-body) calc(var(--l-alpha) * 70%), transparent) 55%,
+      transparent 100%
+    );
+    --l-shadow-side: linear-gradient(
+      180deg,
+      transparent 60%,
+      color-mix(in srgb, var(--material-rim-occlusion) calc(var(--l-alpha) * 45%), transparent) 100%
+    );
+    --l-body: linear-gradient(
+      var(--l-fill-angle),
+      transparent 52%,
+      color-mix(in srgb, var(--material-rim-body) calc(var(--l-alpha) * 100%), transparent) 76%,
+      color-mix(in srgb, var(--material-rim-fill) calc(var(--l-alpha) * 40%), transparent) 100%
+    );
+    --l-ambient: var(--material-ambient);
+    --l-control-light:
+      var(--l-tint), var(--l-touch), var(--l-specular), var(--l-wall), var(--l-shadow-side),
+      var(--l-body);
+    --l-panel-light:
+      var(--l-tint), var(--l-specular), var(--l-wall-deep), var(--l-shadow-side), var(--l-ambient);
+    --l-overlay-light:
+      var(--l-tint), var(--l-specular), var(--l-wall-deep), var(--l-shadow-side), var(--l-ambient);
+    --l-well-light: var(--l-tint), var(--l-body), var(--l-ambient);
+  }
+
+  [data-role="well"]
+    > [data-role="control"]:not(
+      :is(
+        :active,
+        [data-state="active"],
+        [data-state="checked"],
+        [aria-selected="true"],
+        [aria-pressed="true"],
+        [aria-expanded="true"],
+        [data-active]:not([data-active="false"]),
+        [data-semantic-fill]
+      )
+    ) {
+    background-color: transparent;
+    background-image: none;
+    box-shadow: none;
+  }
+
+  [data-role="pane"] [data-role="card"],
+  [data-role="overlay"][data-stack="material"],
+  [data-role="pane"] [data-role="overlay"],
+  [data-role="card"] [data-role="card"],
+  [data-role="card"] [data-role="overlay"],
+  [data-role="overlay"] [data-role="card"],
+  [data-role="overlay"] [data-role="overlay"] {
+    --surface-fill: var(--material-opaque-fill);
+    --surface-backdrop: none;
+    --surface-sheen: none;
+    --surface-light: none;
+    --surface-edge: var(--material-opaque-edge);
+    --l-edge: 0 0 transparent;
+    --l-drop: 0 0 transparent;
+    --material-tint-layer: none;
+    --material-inset-edge: none;
+    --material-inner-glow: none;
+  }
+
+  thead[data-role="well"] {
+    --surface-fill: var(--material-opaque-fill);
+    --surface-backdrop: none;
+    --surface-sheen: none;
+    --surface-light: none;
+    --surface-edge: var(--material-opaque-edge);
+    --l-edge: 0 0 transparent;
+    --l-drop: 0 0 transparent;
+  }
+
+  [data-role="pane"] [data-role="card"],
+  [data-role="overlay"][data-stack="material"],
+  [data-role="card"] [data-role="card"],
+  [data-role="overlay"] [data-role="card"],
+  [data-role="pane"] [data-role="overlay"],
+  [data-role="card"] [data-role="overlay"],
+  [data-role="overlay"] [data-role="overlay"] {
+    --surface-edge: var(--material-occlusion);
+    --surface-key-strength: calc(var(--surface-key-raw) * 0.5);
+    --surface-thickness: calc(var(--surface-thickness-raw) * 0.5);
+  }
+
+  [data-role="control"] {
+    --surface-key-strength: calc(var(--surface-key-raw) * (1 + 0.12 * var(--hover, 0)));
+  }
+
+  @media (hover: hover) {
+    [data-role="control"]:not([data-semantic-fill]):hover:not(:disabled):not(
+        [aria-disabled="true"]
+      ) {
+      --hover: 1;
+    }
+  }
+
+  [data-role="control"]:not([data-semantic-fill]):is(
+      [data-state="active"],
+      [aria-selected="true"],
+      [aria-pressed="true"],
+      [aria-expanded="true"],
+      [data-active]:not([data-active="false"])
+    ) {
+    --sel: 1;
+  }
+
+  :is(
+    [data-role="control"]:not([data-semantic-fill]):is(
+        :active:not(:disabled):not([aria-disabled="true"]),
+        [data-state="active"]
+      ),
+    .press:active
+  ) {
+    --press: 1;
+  }
+
+  @media (forced-colors: active) {
+    [data-role="control"]:is(
+      [data-state="active"],
+      [data-state="checked"],
+      [aria-selected="true"],
+      [aria-pressed="true"],
+      [aria-expanded="true"],
+      [data-active]:not([data-active="false"])
+    ) {
+      background-color: Highlight;
+      background-image: none;
+      color: HighlightText;
+    }
+  }
+
+  .scrim {
+    background-color: var(--scrim);
+  }
+
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    [data-material] {
+      background-color: var(--surface-fallback);
+      background-image: none;
+      --surface-light: none;
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+
+    [data-role="page"] {
+      background-color: var(--surface-canvas);
+    }
+
+    [data-role="well"] {
+      background-color: var(--well-fill);
+    }
+  }
+}
