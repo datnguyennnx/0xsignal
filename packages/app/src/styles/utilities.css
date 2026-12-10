@@ -8,6 +8,12 @@
   --measure-settings: clamp(48rem, 84vw, 80rem);
 }
 
+@property --scroll-edge-fade {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
 @layer utilities {
   .h-control {
     height: var(--control-h);
@@ -583,22 +589,68 @@
     opacity: calc(0.16 * var(--material-alpha));
   }
 
+  .scroll-edge-fade {
+    scroll-padding-block: 24px;
+  }
+
   @supports (animation-timeline: scroll()) {
     .scroll-edge {
+      opacity: clamp(0, tan(atan2(var(--scroll-edge-fade, 0px), 24px)), 1);
       animation: scroll-edge-enter linear both;
       animation-duration: auto;
       animation-timeline: scroll(nearest block);
       animation-range: 0 var(--scroll-edge-h);
     }
+
+    .scroll-edge-scope {
+      timeline-scope: --panel-scroll;
+    }
+
+    .scroll-edge-panel {
+      --scroll-edge-fade-bottom: var(--scroll-edge-fade);
+      animation: scroll-edge-enter linear both;
+      animation-duration: auto;
+      animation-timeline: --panel-scroll;
+      animation-direction: reverse;
+      animation-range: calc(100% - 24px) 100%;
+    }
+
+    .scroll-edge-fade {
+      scroll-timeline: --panel-scroll block;
+      animation: scroll-edge-enter linear both;
+      animation-duration: auto;
+      animation-timeline: scroll(self block);
+      animation-range: 0px 24px;
+      mask-image:
+        linear-gradient(to bottom, transparent 0px, #000 var(--scroll-edge-fade, 0px)),
+        linear-gradient(to top, transparent 0px, #000 var(--scroll-edge-fade-bottom, 0px));
+      mask-composite: intersect;
+      mask-repeat: no-repeat;
+      mask-clip: no-clip;
+    }
+  }
+
+  @supports not (animation-timeline: scroll()) {
+    .scroll-edge-fade {
+      mask-image: linear-gradient(to bottom, transparent 0px, #000 24px);
+      mask-repeat: no-repeat;
+      mask-clip: no-clip;
+    }
+  }
+
+  @supports not (mask-clip: no-clip) {
+    .scroll-edge-fade {
+      mask-image: none;
+    }
   }
 
   @keyframes scroll-edge-enter {
     from {
-      opacity: 0;
+      --scroll-edge-fade: 0px;
     }
 
     to {
-      opacity: 1;
+      --scroll-edge-fade: 24px;
     }
   }
 
