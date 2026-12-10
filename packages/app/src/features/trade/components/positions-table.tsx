@@ -8,6 +8,7 @@ import {
   TableCell,
 } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/empty-state";
 import { cn } from "cn";
 import { formatPrice, formatCompactUsd, formatSize } from "@/core/utils/formatters";
 import { c, cNum, cHead, cHeadNum } from "../utils/orderbook-table-classes";
@@ -17,8 +18,9 @@ import {
   TableEmptyRow,
   resolveRowStatus,
 } from "./shared-table-components";
-import { computeAccruedFunding, deriveMarkPrice } from "../utils/trade-math";
-import { useMidPrice } from "@/stores/use-market-data-store";
+import { computeAccruedFunding } from "../utils/trade-math";
+import { derivePositionDisplay } from "../lib/position-display";
+import { useStoredMidPrice } from "@/stores/use-market-data-store";
 
 import { useNavigate } from "react-router";
 
@@ -121,22 +123,18 @@ const PositionRowView = memo(function PositionRowView({
   onCloseLimit,
 }: PositionRowViewProps) {
   // Row-scoped subscription: a tick for another coin leaves this row untouched.
-  const liveMid = useMidPrice(readOnly ? "" : position.coin);
-  const signedSz = Number(position.szi);
-  const sz = Math.abs(signedSz);
-  const entryPx = Number(position.entryPx);
-  const posValue = Number(position.positionValue);
-  const liqPx = Number(position.liquidationPx);
-  const marginUsed = Number(position.marginUsed);
-  const unrealizedPnl = Number(position.unrealizedPnl);
-  const roe = Number(position.returnOnEquity) * 100;
+  const liveMid = useStoredMidPrice(readOnly ? "" : position.coin);
+  const display = derivePositionDisplay(position, {
+    markPrice: readOnly ? { kind: "notional" } : { kind: "live", liveMid },
+    liquidation: "positive",
+  });
   const settledFunding = Number(position.cumFunding.sinceOpen);
-  const isLong = signedSz >= 0;
-  const totalFunding = computeAccruedFunding(settledFunding, posValue, fundingRate, isLong);
-  const computedMarkPx = signedSz === 0 ? entryPx : entryPx + unrealizedPnl / signedSz;
-  const markPx = readOnly
-    ? deriveMarkPrice(position.positionValue, signedSz)
-    : (liveMid ?? computedMarkPx);
+  const totalFunding = computeAccruedFunding(
+    settledFunding,
+    display.notional,
+    fundingRate,
+    display.side === "long",
+  );
 
   return (
     <TableRow>
@@ -148,7 +146,7 @@ const PositionRowView = memo(function PositionRowView({
           onClick={() => {
             onCoinClick(position.coin);
           }}
-          className="relative flex w-full items-center justify-start overflow-hidden -mx-1 text-left font-medium hover:bg-transparent active:scale-100"
+          className="relative flex w-full items-center justify-start overflow-hidden -mx-1 text-left font-medium hover:bg-transparent"
         >
           <span className="relative z-10">{position.coin}</span>
         </Button>
@@ -157,17 +155,21 @@ const PositionRowView = memo(function PositionRowView({
         <PosDirLabel szi={position.szi} />
       </TableCell>
       <TableCell className={CELL_NUM}>
-        <span>{formatSize(sz)}</span>
+        <span>{formatSize(display.absoluteSize)}</span>
         <span className="text-muted-foreground ml-1">{position.coin}</span>
       </TableCell>
-      <TableCell className={CELL_NUM}>{formatCompactUsd(posValue)}</TableCell>
+      <TableCell className={CELL_NUM}>{formatCompactUsd(display.notional)}</TableCell>
       <TableCell className={CELL_NUM}>
-        <PnLDisplay usd={unrealizedPnl} pct={roe} />
+        <PnLDisplay usd={display.unrealizedPnl} pct={display.roePercent} />
       </TableCell>
-      <TableCell className={CELL_NUM}>{formatPrice(entryPx)}</TableCell>
-      <TableCell className={CELL_NUM}>{markPx === null ? "—" : formatPrice(markPx)}</TableCell>
-      <TableCell className={CELL_NUM}>{liqPx > 0 ? formatPrice(liqPx) : "—"}</TableCell>
-      <TableCell className={CELL_NUM}>{formatCompactUsd(marginUsed)}</TableCell>
+      <TableCell className={CELL_NUM}>{formatPrice(display.entryPrice)}</TableCell>
+      <TableCell className={CELL_NUM}>
+        {display.markPrice === null ? "—" : formatPrice(display.markPrice)}
+      </TableCell>
+      <TableCell className={CELL_NUM}>
+        {display.liquidationPrice === null ? "—" : formatPrice(display.liquidationPrice)}
+      </TableCell>
+      <TableCell className={CELL_NUM}>{formatCompactUsd(display.marginUsed)}</TableCell>
       <TableCell className={CELL_NUM}>
         {position.leverage?.type === "isolated"
           ? "Isolated"
@@ -185,7 +187,7 @@ const PositionRowView = memo(function PositionRowView({
               type="button"
               variant="link"
               size="auto"
-              onClick={() => onCloseMarket?.(position.coin, position.szi, signedSz >= 0)}
+              onClick={() => onCloseMarket?.(position.coin, position.szi, display.side === "long")}
               className="text-foreground hover:text-foreground/80 hover:no-underline"
             >
               Market
@@ -197,9 +199,9 @@ const PositionRowView = memo(function PositionRowView({
               onClick={() =>
                 onCloseLimit?.({
                   coin: position.coin,
-                  sz,
-                  isLong: signedSz >= 0,
-                  markPx: markPx ?? computedMarkPx,
+                  sz: display.absoluteSize,
+                  isLong: display.side === "long",
+                  markPx: display.markPrice ?? display.impliedMarkPrice,
                 })
               }
               className="text-foreground hover:text-foreground/80 hover:no-underline"
@@ -295,12 +297,22 @@ export function PositionsTable({
               onCloseLimit={onCloseLimit}
             />
           ))
+        ) : state === "empty" ? (
+          <TableRow className="hover:bg-transparent">
+            <TableCell colSpan={columnCount} className="p-0">
+              <EmptyState
+                fill
+                title="No open positions"
+                description="Open a position to see it here."
+              />
+            </TableCell>
+          </TableRow>
         ) : (
           <TableEmptyRow
             colSpan={columnCount}
             status={state}
             onRetry={onRetry}
-            emptyTitle="No open positions — open a position to see it here"
+            emptyTitle="No open positions"
             errorTitle="Couldn't load positions"
             errorDescription="The positions request failed. Check your connection and try again."
           />

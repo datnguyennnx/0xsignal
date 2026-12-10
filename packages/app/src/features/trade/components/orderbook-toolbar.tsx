@@ -15,7 +15,6 @@ export const OrderbookToolbar = memo(
     currentNSigFigs,
     onNSigFigsChange,
     scalingOptions,
-    showPrecision = true,
   }: OrderbookToolbarProps) => {
     const parsed = parseSymbol(symbol);
     const base = parsed.coin.toUpperCase();
@@ -26,14 +25,14 @@ export const OrderbookToolbar = memo(
     ];
 
     return (
-      <div data-dense className="flex items-center justify-between gap-inline shrink-0">
+      <div className="flex w-full min-w-0 flex-nowrap items-center justify-between gap-inline">
         <NativeSelect
           aria-label="Coin"
           value={pairFocus}
           onChange={(e) => {
             onPairFocusChange(e.target.value);
           }}
-          wrapperClassName="min-w-[clamp(4rem,5vw,6rem)] max-w-[clamp(6rem,8vw,10rem)]"
+          wrapperClassName="min-w-0 max-w-[clamp(6rem,8vw,10rem)]"
           className="font-semibold"
         >
           {coinOptions.map((opt) => (
@@ -42,22 +41,20 @@ export const OrderbookToolbar = memo(
             </NativeSelectOption>
           ))}
         </NativeSelect>
-        {showPrecision && (
-          <NativeSelect
-            aria-label="Price precision"
-            value={String(currentNSigFigs ?? 0)}
-            onChange={(e) => {
-              onNSigFigsChange(Number(e.target.value));
-            }}
-            wrapperClassName="min-w-fit"
-          >
-            {scalingOptions.map((opt) => (
-              <NativeSelectOption key={opt.value} value={opt.value.toString()}>
-                {opt.label}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
-        )}
+        <NativeSelect
+          aria-label="Price precision"
+          value={String(currentNSigFigs ?? 0)}
+          onChange={(e) => {
+            onNSigFigsChange(Number(e.target.value));
+          }}
+          wrapperClassName="min-w-0"
+        >
+          {scalingOptions.map((opt) => (
+            <NativeSelectOption key={opt.value} value={opt.value.toString()}>
+              {opt.label}
+            </NativeSelectOption>
+          ))}
+        </NativeSelect>
       </div>
     );
   },

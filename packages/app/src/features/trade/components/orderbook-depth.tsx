@@ -1,37 +1,61 @@
 import {
   memo,
   useCallback,
+  useId,
+  useLayoutEffect,
   useMemo,
-  type MouseEvent,
-  type FocusEvent,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
   type ReactNode,
+  type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
 import { Skeleton } from "@/components/ui/skeleton";
-import { type OrderbookData, priceKey } from "@/core/utils/hyperliquid";
 import { getDepthStyle, resolveBookDisplayNSigFigs } from "../utils/orderbook-widget-shared";
 import { Surface } from "@/components/surface/surface";
+import { overlayHost, overlayZ } from "@/components/ui/overlay-layer";
+import { remToPx } from "@/core/utils/rem";
+import { observeResize } from "@/lib/resize-observer";
 import { formatPriceWithNSigFigs, formatSize, formatSignedPercent } from "@/core/utils/formatters";
-import {
-  type PopupData,
-  formatLevel,
-  toQuoteDenom,
-  ROW_HEIGHT_CLASS,
-} from "../utils/orderbook-utils";
+import { type PopupData, formatLevel, ROW_HEIGHT_CLASS } from "../utils/orderbook-utils";
 import {
   HANDOFF_FADE_CLASS,
   emptySideNotice,
   withDepthTransition,
 } from "../utils/orderbook-depth-view";
+import {
+  type BookSide,
+  type OrderbookBook,
+  type PopupPlacement,
+  bookSpread,
+  depthPercent as depthPercentOfTotal,
+  popupLevelSummary,
+  popupPlacement,
+  visibleBookWindow,
+} from "../lib/orderbook-depth-model";
 import { useOrderbookRows } from "../hooks/use-orderbook-rows";
 import { OrderRowCells } from "./orderbook-row-cells";
 import { buildRowAriaLabel } from "./orderbook-row-label";
 
-type BookSide = "bid" | "ask";
 interface RowIndex {
   side: BookSide;
   index: number;
 }
+
+export interface OrderbookHoverRect {
+  rowRect: DOMRect;
+  panelRect: DOMRect | null;
+}
+
+export interface OrderbookPopupAnchor {
+  rowRect: DOMRect;
+  viewportWidth: number;
+  bounds: { top: number; right: number; bottom: number; left: number };
+}
+
+const POPUP_WIDTH_REM = 16;
+const POPUP_GAP_REM = 0.5;
 
 interface OrderRowProps {
   price: number;
@@ -41,20 +65,12 @@ interface OrderRowProps {
   side: BookSide;
   index: number;
   isHovered: boolean;
-  isPinned: boolean;
   isInRange: boolean;
-  onHover: (
-    data: PopupData | null,
-    index?: number,
-    point?: { clientX: number; clientY: number },
-  ) => void;
-  onActivate: (side: BookSide, index: number) => void;
+  detailsId: string;
+  onHover: (data: PopupData | null, index?: number, point?: OrderbookHoverRect) => void;
   nSigFigs: number;
   rowHeightPx: number;
 }
-
-const depthPercentOf = (total: number, maxTotal: number): number =>
-  maxTotal > 0 ? Math.round((total / maxTotal) * 1000) / 10 : 0;
 
 const OrderRow = memo(
   ({
@@ -65,10 +81,9 @@ const OrderRow = memo(
     side,
     index,
     isHovered,
-    isPinned,
     isInRange,
+    detailsId,
     onHover,
-    onActivate,
     nSigFigs,
     rowHeightPx,
   }: OrderRowProps) => {
@@ -81,20 +96,16 @@ const OrderRow = memo(
     );
 
     // Stable event handlers — created once, never recreated per row
-    const handleMouseEnter = useCallback(
-      (e: MouseEvent<HTMLButtonElement> | FocusEvent<HTMLButtonElement>) => {
+    const handlePointerEnter = useCallback(
+      (e: ReactPointerEvent<HTMLButtonElement>) => {
+        if (e.pointerType !== "mouse") return;
         const dataset = e.currentTarget.dataset;
         if (dataset.price === undefined) return;
         const rowSide = dataset.side;
         if (rowSide !== "bid" && rowSide !== "ask") return;
-        // Pointer events carry the popup anchor; keyboard focus anchors on the row box.
-        const point =
-          "clientX" in e
-            ? { clientX: e.clientX, clientY: e.clientY }
-            : (() => {
-                const rect = e.currentTarget.getBoundingClientRect();
-                return { clientX: rect.right, clientY: rect.top + rect.height / 2 };
-              })();
+        const panelRect =
+          e.currentTarget.closest<HTMLElement>("[data-orderbook-panel]")?.getBoundingClientRect() ??
+          null;
         onHover(
           {
             price: Number(dataset.price),
@@ -103,13 +114,13 @@ const OrderRow = memo(
             side: rowSide,
           },
           Number(dataset.index),
-          point,
+          { rowRect: e.currentTarget.getBoundingClientRect(), panelRect },
         );
       },
       [onHover],
     );
 
-    const handleMouseLeave = useCallback(() => {
+    const handlePointerLeave = useCallback(() => {
       onHover(null);
     }, [onHover]);
 
@@ -119,7 +130,6 @@ const OrderRow = memo(
       <button
         type="button"
         disabled={price <= 0}
-        aria-pressed={price > 0 ? isPinned : undefined}
         data-orderbook-row
         data-price={price}
         data-size={size}
@@ -127,24 +137,15 @@ const OrderRow = memo(
         data-side={side}
         data-index={index}
         style={{ height: rowHeightPx }}
-        onMouseEnter={price > 0 ? handleMouseEnter : undefined}
-        onMouseLeave={price > 0 ? handleMouseLeave : undefined}
-        onFocus={price > 0 ? handleMouseEnter : undefined}
-        onBlur={price > 0 ? handleMouseLeave : undefined}
-        onClick={
-          price > 0
-            ? () => {
-                onActivate(side, index);
-              }
-            : undefined
-        }
-        className={`${ROW_HEIGHT_CLASS} relative isolate flex w-full items-center px-2 gap-1 cursor-pointer text-left tabular-nums select-none shrink-0 focus-ring-inset bg-transparent border-0 ${
-          isHovered
-            ? "bg-[color-mix(in_oklch,var(--control-hover-bg),var(--control-active-bg)_50%)]"
-            : "hover:bg-(--control-hover-bg)"
+        onPointerEnter={price > 0 ? handlePointerEnter : undefined}
+        onPointerLeave={price > 0 ? handlePointerLeave : undefined}
+        onPointerCancel={price > 0 ? handlePointerLeave : undefined}
+        onBlur={price > 0 ? handlePointerLeave : undefined}
+        className={`${ROW_HEIGHT_CLASS} relative isolate flex w-full items-center px-2 gap-1 text-left tabular-nums select-none shrink-0 focus-inset bg-transparent border-0 ${
+          isHovered ? "bg-(--state-hover-fill)" : "hover:bg-(--state-hover-fill)"
         }`}
         aria-label={rowAriaLabel}
-        aria-describedby={price > 0 && isHovered ? "orderbook-depth-details" : undefined}
+        aria-describedby={price > 0 && isHovered ? detailsId : undefined}
       >
         <OrderRowCells
           price={price}
@@ -164,12 +165,11 @@ const OrderRow = memo(
     prev.side === next.side &&
     prev.index === next.index &&
     prev.isHovered === next.isHovered &&
-    prev.isPinned === next.isPinned &&
     prev.isInRange === next.isInRange &&
+    prev.detailsId === next.detailsId &&
     prev.nSigFigs === next.nSigFigs &&
     prev.rowHeightPx === next.rowHeightPx &&
-    prev.onHover === next.onHover &&
-    prev.onActivate === next.onActivate,
+    prev.onHover === next.onHover,
 );
 
 OrderRow.displayName = "OrderRow";
@@ -203,9 +203,13 @@ export const OrderbookColumnHeader = memo(function OrderbookColumnHeader({
     <div
       className={`${ROW_HEIGHT_CLASS} flex items-center px-2 type-label uppercase text-muted-foreground shrink-0`}
     >
-      <span className="flex-1">Price</span>
-      <span className="flex-1 text-right">{pairFocus === "quote" ? "Value" : "Size"}</span>
-      <span className="flex-1 text-right">{pairFocus === "quote" ? "Total Val" : "Total"}</span>
+      <span className="min-w-0 flex-1 truncate">Price</span>
+      <span className="hidden min-w-0 flex-1 truncate text-right @min-[10rem]:block">
+        {pairFocus === "quote" ? "Value" : "Size"}
+      </span>
+      <span className="min-w-0 flex-1 truncate text-right">
+        {pairFocus === "quote" ? "Total Val" : "Total"}
+      </span>
     </div>
   );
 });
@@ -220,7 +224,7 @@ function OrderbookPlaceholderRows({ count, heightPx }: { count: number; heightPx
           style={{ height: heightPx }}
         >
           <Skeleton className="h-2.5 flex-1" />
-          <Skeleton className="h-2.5 flex-1" />
+          <Skeleton className="hidden h-2.5 flex-1 @min-[10rem]:block" />
           <Skeleton className="h-2.5 flex-1" />
         </div>
       ))}
@@ -236,7 +240,7 @@ export function OrderbookPlaceholder({ pairFocus }: { pairFocus: string }) {
   return (
     <Surface
       as="output"
-      tier="content"
+      surfaceRole="card"
       radius="panel"
       className={`${HANDOFF_FADE_CLASS} relative isolate h-full flex flex-col p-panel gap-inline`}
       aria-live="polite"
@@ -247,7 +251,7 @@ export function OrderbookPlaceholder({ pairFocus }: { pairFocus: string }) {
         <Skeleton className="h-7 w-[4.5rem]" />
         <Skeleton className="h-7 w-20" />
       </div>
-      <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex min-h-0 flex-1 flex-col @container">
         <div aria-hidden="true">
           <OrderbookColumnHeader pairFocus={pairFocus} />
         </div>
@@ -269,21 +273,128 @@ export function OrderbookPlaceholder({ pairFocus }: { pairFocus: string }) {
   );
 }
 
+interface OrderbookPopupProps {
+  detailsId: string;
+  popupData: PopupData | null;
+  geometry: PopupPlacement | null;
+  containerRef: RefObject<HTMLDivElement | null>;
+  symbol: string;
+  pairFocus: string;
+  displayNSigFigs: number;
+}
+
+interface OrderbookPopupContentProps {
+  popupData: PopupData;
+  symbol: string;
+  pairFocus: string;
+  displayNSigFigs: number;
+}
+
+function OrderbookPopupContent({
+  popupData,
+  symbol,
+  pairFocus,
+  displayNSigFigs,
+}: OrderbookPopupContentProps) {
+  return (
+    <Surface
+      surfaceRole="overlay"
+      radius="overlay"
+      className="flex w-full flex-col gap-stack p-3 text-popover-foreground"
+    >
+      <div className="flex items-center justify-between">
+        <span className="type-label text-muted-foreground uppercase">
+          {popupData.side === "ask" ? "Ask" : "Bid"}
+        </span>
+        <span className="type-label text-muted-foreground">{symbol.toUpperCase()}</span>
+      </div>
+      <div className="space-y-2">
+        <div className="flex justify-between">
+          <span className="type-label text-muted-foreground">Price</span>
+          <span className="type-data tabular-nums font-medium">
+            {formatPriceWithNSigFigs(popupData.price, displayNSigFigs)}
+          </span>
+        </div>
+        <div className="flex justify-between">
+          <span className="type-label text-muted-foreground">
+            {pairFocus === "quote" ? "Value" : "Size"}
+          </span>
+          <span className="type-data tabular-nums">{formatSize(popupData.size)}</span>
+        </div>
+        <div className="flex justify-between">
+          <span className="type-label text-muted-foreground">
+            {pairFocus === "quote" ? "Total Val" : "Total"}
+          </span>
+          <span className="type-data tabular-nums font-medium">{formatSize(popupData.total)}</span>
+        </div>
+        {popupData.cumulativeSize !== undefined && popupData.cumulativeSize > popupData.size && (
+          <>
+            <div className="type-data text-muted-foreground uppercase">To Best Price</div>
+            <div className="flex justify-between">
+              <span className="type-label text-muted-foreground">Avg Price</span>
+              <span className="type-data tabular-nums font-medium">
+                {popupData.avgPrice !== undefined && popupData.avgPrice !== 0
+                  ? formatPriceWithNSigFigs(popupData.avgPrice, displayNSigFigs)
+                  : "-"}
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span className="type-label text-muted-foreground">Total Size</span>
+              <span className="type-data tabular-nums">{formatSize(popupData.cumulativeSize)}</span>
+            </div>
+          </>
+        )}
+      </div>
+    </Surface>
+  );
+}
+
+function OrderbookPopup({
+  detailsId,
+  popupData,
+  geometry,
+  containerRef,
+  symbol,
+  pairFocus,
+  displayNSigFigs,
+}: OrderbookPopupProps) {
+  return (
+    <div
+      id={detailsId}
+      role="tooltip"
+      ref={containerRef}
+      aria-hidden={popupData === null ? true : undefined}
+      className="fixed -translate-y-1/2"
+      style={{
+        top: geometry?.top ?? 0,
+        left: geometry?.left ?? 0,
+        width: geometry?.widthPx ?? remToPx(POPUP_WIDTH_REM),
+        zIndex: overlayZ("tooltip"),
+        visibility: popupData !== null && geometry?.measured === true ? undefined : "hidden",
+        pointerEvents: "none",
+      }}
+    >
+      {popupData !== null && (
+        <OrderbookPopupContent
+          popupData={popupData}
+          symbol={symbol}
+          pairFocus={pairFocus}
+          displayNSigFigs={displayNSigFigs}
+        />
+      )}
+    </div>
+  );
+}
+
 interface OrderbookDepthProps {
   symbol: string;
-  orderbook: OrderbookData;
+  orderbook: OrderbookBook;
   pairFocus: string;
   effectiveNSigFigs: number | null;
   hoveredIndex: RowIndex | null;
-  pinnedIndex: RowIndex | null;
   hoverTarget: PopupData | null;
-  popupPosition: { top: number; left?: number; right?: number } | null;
-  onHover: (
-    data: PopupData | null,
-    index?: number,
-    point?: { clientX: number; clientY: number },
-  ) => void;
-  onActivate: (side: BookSide, index: number) => void;
+  popupAnchor: OrderbookPopupAnchor | null;
+  onHover: (data: PopupData | null, index?: number, point?: OrderbookHoverRect) => void;
 }
 
 export function OrderbookDepth({
@@ -292,70 +403,71 @@ export function OrderbookDepth({
   pairFocus,
   effectiveNSigFigs,
   hoveredIndex,
-  pinnedIndex,
   hoverTarget,
-  popupPosition,
+  popupAnchor,
   onHover,
-  onActivate,
 }: OrderbookDepthProps) {
   const { bodyRef, rowsPerHalf, rowHeightPx } = useOrderbookRows();
   const visibleRows = rowsPerHalf;
   const displayNSigFigs = resolveBookDisplayNSigFigs(effectiveNSigFigs);
+  const detailsId = useId();
   // Capping each half at the measured rows keeps a stale measurement from clipping a row mid-height.
   const halfMaxHeightPx = visibleRows * rowHeightPx;
 
-  // nSigFigs controls price display precision, not level grouping.
-  // Levels arrive pre-aggregated from the server (Hyperliquid's own
-  // nSigFigs grouping over the full deep orderbook). No client-side
-  // aggregation needed — just slice to the visible window.
-  const { visibleAsks, visibleBids, maxTotal } = useMemo(() => {
-    const rawAsks = orderbook.asks.slice(0, visibleRows);
-    const rawBids = orderbook.bids.slice(0, visibleRows);
+  const {
+    asks: visibleAsks,
+    bids: visibleBids,
+    maxTotal,
+  } = useMemo(
+    () => visibleBookWindow(orderbook, visibleRows, pairFocus),
+    [orderbook, pairFocus, visibleRows],
+  );
 
-    const convAsks = pairFocus === "quote" ? rawAsks.map((level) => toQuoteDenom(level)) : rawAsks;
-    const convBids = pairFocus === "quote" ? rawBids.map((level) => toQuoteDenom(level)) : rawBids;
+  const { value: spread, percent: spreadPercent } = useMemo(
+    () => bookSpread(orderbook),
+    [orderbook],
+  );
 
-    let peakTotal = 0;
-    for (let i = 0; i < convAsks.length; i++) peakTotal = Math.max(peakTotal, convAsks[i].total);
-    for (let i = 0; i < convBids.length; i++) peakTotal = Math.max(peakTotal, convBids[i].total);
-    peakTotal = Math.round(peakTotal * 100) / 100;
+  const popupData = useMemo(
+    () => popupLevelSummary(orderbook, hoverTarget, pairFocus),
+    [hoverTarget, orderbook, pairFocus],
+  );
 
-    return { visibleAsks: convAsks, visibleBids: convBids, maxTotal: peakTotal };
-  }, [orderbook, pairFocus, visibleRows]);
+  const popupRef = useRef<HTMLDivElement | null>(null);
+  const [popupHeightPx, setPopupHeightPx] = useState(0);
 
-  const { spread, spreadPercent } = useMemo(() => {
-    if (orderbook.asks.length === 0 || orderbook.bids.length === 0) {
-      return { spread: 0, spreadPercent: 0 };
-    }
-    const bestAsk = orderbook.asks[0]?.price || 0;
-    const bestBid = orderbook.bids[0]?.price || 0;
-    const spreadValue = bestAsk - bestBid;
-    const spreadPercentValue = bestBid > 0 ? (spreadValue / bestBid) * 100 : 0;
-    return { spread: spreadValue, spreadPercent: spreadPercentValue };
-  }, [orderbook]);
-
-  const popupData = useMemo((): PopupData | null => {
-    if (!hoverTarget) return null;
-    const rawLevels = hoverTarget.side === "ask" ? orderbook.asks : orderbook.bids;
-    const targetIndex = rawLevels.findIndex((l) => Math.abs(l.price - hoverTarget.price) < 1e-8);
-    if (targetIndex === -1) return { ...hoverTarget };
-
-    const levels =
-      pairFocus === "quote" ? rawLevels.map((level) => toQuoteDenom(level)) : rawLevels;
-
-    let totalSize = 0;
-    let weightedPriceSum = 0;
-    for (let i = 0; i <= targetIndex; i++) {
-      totalSize += levels[i].size;
-      weightedPriceSum += levels[i].price * levels[i].size;
-    }
-
-    return {
-      ...hoverTarget,
-      avgPrice: totalSize > 0 ? weightedPriceSum / totalSize : 0,
-      cumulativeSize: totalSize,
+  useLayoutEffect(() => {
+    const element = popupRef.current;
+    if (element === null) return () => {};
+    const apply = (heightPx: number) => {
+      setPopupHeightPx((previous) => (previous === heightPx ? previous : heightPx));
     };
-  }, [hoverTarget, orderbook, pairFocus]);
+    apply(element.getBoundingClientRect().height);
+    return observeResize(element, (entry) => {
+      if (entry.contentRect.height === 0) return;
+      apply(entry.contentRect.height);
+    });
+  }, []);
+
+  const popupGeometry = useMemo(
+    () =>
+      popupPlacement(
+        popupAnchor === null
+          ? null
+          : {
+              rowTop: popupAnchor.rowRect.top,
+              rowHeight: popupAnchor.rowRect.height,
+              bounds: popupAnchor.bounds,
+              viewportWidth: popupAnchor.viewportWidth,
+            },
+        {
+          heightPx: popupHeightPx,
+          gapPx: remToPx(POPUP_GAP_REM),
+          widthPx: remToPx(POPUP_WIDTH_REM),
+        },
+      ),
+    [popupAnchor, popupHeightPx],
+  );
 
   const isRowHovered = (side: BookSide, index: number) =>
     hoveredIndex?.side === side && hoveredIndex?.index === index;
@@ -381,18 +493,17 @@ export function OrderbookDepth({
           {askNotice !== null && <EmptySideRow text={askNotice} heightPx={rowHeightPx} />}
           {visibleAsks.map((level, index) => (
             <OrderRow
-              key={priceKey("ask", level.price)}
+              key={`ask-${level.price}`}
               price={level.price}
               size={level.size}
               total={level.total}
-              depthPercent={depthPercentOf(level.total, maxTotal)}
+              depthPercent={depthPercentOfTotal(level.total, maxTotal)}
               side="ask"
               index={index}
               isHovered={isRowHovered("ask", index)}
-              isPinned={pinnedIndex?.side === "ask" && pinnedIndex.index === index}
               isInRange={isRowInHighlightRange("ask", index)}
+              detailsId={detailsId}
               onHover={onHover}
-              onActivate={onActivate}
               nSigFigs={displayNSigFigs}
               rowHeightPx={rowHeightPx}
             />
@@ -416,18 +527,17 @@ export function OrderbookDepth({
           {bidNotice !== null && <EmptySideRow text={bidNotice} heightPx={rowHeightPx} />}
           {visibleBids.map((level, index) => (
             <OrderRow
-              key={priceKey("bid", level.price)}
+              key={`bid-${level.price}`}
               price={level.price}
               size={level.size}
               total={level.total}
-              depthPercent={depthPercentOf(level.total, maxTotal)}
+              depthPercent={depthPercentOfTotal(level.total, maxTotal)}
               side="bid"
               index={index}
               isHovered={isRowHovered("bid", index)}
-              isPinned={pinnedIndex?.side === "bid" && pinnedIndex.index === index}
               isInRange={isRowInHighlightRange("bid", index)}
+              detailsId={detailsId}
               onHover={onHover}
-              onActivate={onActivate}
               nSigFigs={displayNSigFigs}
               rowHeightPx={rowHeightPx}
             />
@@ -435,72 +545,18 @@ export function OrderbookDepth({
         </div>
       </div>
 
-      {popupData &&
-        popupPosition &&
-        createPortal(
-          <Surface
-            id="orderbook-depth-details"
-            tier="floating"
-            radius="overlay"
-            material="glass"
-            className="fixed p-3 z-50 w-64 pointer-events-none flex flex-col gap-stack -translate-y-1/2 text-popover-foreground"
-            style={{
-              top: popupPosition.top,
-              left: popupPosition.left,
-              right: popupPosition.right,
-            }}
-          >
-            <div className="flex items-center justify-between">
-              <span className="type-label text-muted-foreground uppercase">
-                {popupData.side === "ask" ? "Ask" : "Bid"}
-              </span>
-              <span className="type-label text-muted-foreground">{symbol.toUpperCase()}</span>
-            </div>
-            <div className="space-y-2">
-              <div className="flex justify-between">
-                <span className="type-label text-muted-foreground">Price</span>
-                <span className="type-data tabular-nums font-medium">
-                  {formatPriceWithNSigFigs(popupData.price, displayNSigFigs)}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="type-label text-muted-foreground">
-                  {pairFocus === "quote" ? "Value" : "Size"}
-                </span>
-                <span className="type-data tabular-nums">{formatSize(popupData.size)}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="type-label text-muted-foreground">
-                  {pairFocus === "quote" ? "Total Val" : "Total"}
-                </span>
-                <span className="type-data tabular-nums font-medium">
-                  {formatSize(popupData.total)}
-                </span>
-              </div>
-              {popupData.cumulativeSize !== undefined &&
-                popupData.cumulativeSize > popupData.size && (
-                  <>
-                    <div className="type-data text-muted-foreground uppercase">To Best Price</div>
-                    <div className="flex justify-between">
-                      <span className="type-label text-muted-foreground">Avg Price</span>
-                      <span className="type-data tabular-nums font-medium">
-                        {popupData.avgPrice !== undefined && popupData.avgPrice !== 0
-                          ? formatPriceWithNSigFigs(popupData.avgPrice, displayNSigFigs)
-                          : "-"}
-                      </span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="type-label text-muted-foreground">Total Size</span>
-                      <span className="type-data tabular-nums">
-                        {formatSize(popupData.cumulativeSize)}
-                      </span>
-                    </div>
-                  </>
-                )}
-            </div>
-          </Surface>,
-          document.body,
-        )}
+      {createPortal(
+        <OrderbookPopup
+          detailsId={detailsId}
+          popupData={popupData}
+          geometry={popupGeometry}
+          containerRef={popupRef}
+          symbol={symbol}
+          pairFocus={pairFocus}
+          displayNSigFigs={displayNSigFigs}
+        />,
+        overlayHost(),
+      )}
     </>
   );
 }

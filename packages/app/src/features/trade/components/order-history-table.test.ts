@@ -51,7 +51,8 @@ describe("prepareFillRows", () => {
   test("a repeated hash and time still gets a unique row key", () => {
     const rows = prepareFillRows([fill(), fill()]);
 
-    expect(rows[0]?.key).toBe("0xabc-1700000000000#1");
+    expect(rows[0]?.key).toBe("0xabc-1700000000000");
     expect(rows[1]?.key).toBe("0xabc-1700000000000#2");
+    expect(rows[0]?.key).not.toBe(rows[1]?.key);
   });
 });

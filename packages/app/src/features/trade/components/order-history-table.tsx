@@ -19,7 +19,7 @@ import {
 import { getOrderType, getTriggerLabel, formatOrderValue } from "../utils/trigger-utils";
 import { c, cNum, cHead, cHeadNum } from "../utils/orderbook-table-classes";
 import { prepareFillRows } from "../lib/order-history-rows";
-import { assignOrderRowKeys } from "@/features/whales/lib/entry-proof";
+import { assignOrderRowKeys } from "@/core/utils/order-row-keys";
 import type { UserFill, HistoricalOrderEntry } from "@0xsignal/shared";
 
 interface TradeHistoryTableProps {

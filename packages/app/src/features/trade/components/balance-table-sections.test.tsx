@@ -1,10 +1,46 @@
 /// <reference types="bun-types" />
 import "../../../../test/setup";
-import { afterAll, afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { createElement } from "react";
 import { Window } from "happy-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router";
+
+import * as wagmiModule from "wagmi";
+import * as effectiveAddressModule from "@/hooks/use-effective-address";
+
+import { captureGlobals, stubModule } from "../../../../test/isolate";
+
+const DOM_GLOBALS = [
+  "Node",
+  "Element",
+  "HTMLElement",
+  "HTMLInputElement",
+  "HTMLButtonElement",
+  "HTMLTemplateElement",
+  "SVGElement",
+  "DocumentFragment",
+  "Event",
+  "MouseEvent",
+  "KeyboardEvent",
+  "FocusEvent",
+  "MutationObserver",
+  "ResizeObserver",
+  "DOMRect",
+  "getComputedStyle",
+  "requestAnimationFrame",
+  "cancelAnimationFrame",
+  "matchMedia",
+] as const;
+
+const restoreGlobals = captureGlobals([
+  "window",
+  "document",
+  "navigator",
+  "location",
+  "history",
+  ...DOM_GLOBALS,
+]);
 
 // The DOM globals live in one shared Bun process and an SSR test removes them.
 // Reinstall a realm so this file's behavior test runs regardless of file order.
@@ -18,27 +54,7 @@ function ensureDom(): void {
     location: window.location,
     history: window.history,
   };
-  for (const name of [
-    "Node",
-    "Element",
-    "HTMLElement",
-    "HTMLInputElement",
-    "HTMLButtonElement",
-    "HTMLTemplateElement",
-    "SVGElement",
-    "DocumentFragment",
-    "Event",
-    "MouseEvent",
-    "KeyboardEvent",
-    "FocusEvent",
-    "MutationObserver",
-    "ResizeObserver",
-    "DOMRect",
-    "getComputedStyle",
-    "requestAnimationFrame",
-    "cancelAnimationFrame",
-    "matchMedia",
-  ]) {
+  for (const name of DOM_GLOBALS) {
     const value: unknown = Reflect.get(window, name);
     globals[name] = typeof value === "function" ? value.bind(window) : value;
   }
@@ -57,7 +73,7 @@ beforeEach(ensureDom);
 // No wallet, no account: the trade path should be one content-sized panel, not
 // the connected tab shell. The wallet module is stubbed so a regressed guard
 // would mount a real hook and fail instead of silently reading a fake.
-mock.module("wagmi", () => ({
+const wagmi = stubModule(wagmiModule, () => ({
   useConnection: () => ({ isConnected: false, address: undefined, chainId: undefined }),
   useConnect: () => ({ mutate: () => {}, isPending: false }),
   useConnectors: () => [],
@@ -68,7 +84,7 @@ mock.module("wagmi", () => ({
   }),
 }));
 
-mock.module("@/hooks/use-effective-address", () => ({
+const effectiveAddress = stubModule(effectiveAddressModule, () => ({
   useOwnAddress: () => undefined,
   useWhaleAddress: () => undefined,
   useIsSigningDisabled: () => false,
@@ -108,7 +124,7 @@ function renderBalancesPanel() {
   return renderDom(
     createElement(
       Surface,
-      { tier: "content", radius: "panel", className: "flex flex-col p-3 gap-3" },
+      { surfaceRole: "card", radius: "panel", className: "flex flex-col p-3 gap-3" },
       createElement(BalanceTable, EMPTY_BALANCES),
     ),
   );
@@ -129,14 +145,16 @@ afterEach(() => {
   useAppStore.setState({ connectWalletOpen: {} });
 });
 afterAll(() => {
-  mock.restore();
+  wagmi.restore();
+  effectiveAddress.restore();
+  restoreGlobals();
 });
 
 describe("trade positions panel without a wallet", () => {
   test("is one panel: header kept, action inside it, no connected tab shell", () => {
     const view = renderNoWallet();
 
-    const panel = view.container.querySelector('[data-tier="content"][data-radius="panel"]');
+    const panel = view.container.querySelector('[data-role="card"][data-radius="panel"]');
     expect(panel).not.toBeNull();
 
     // The connected tab shell must not mount when there is no account.

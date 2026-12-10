@@ -2,7 +2,7 @@
 import { describe, expect, test } from "bun:test";
 
 import type { TradeTick } from "../lib/trade-tick";
-import { buildTradeRows, exchangeTxUrl, tradeRowView } from "../utils/orderbook-trades-view";
+import { buildTradeRows } from "../utils/orderbook-trades-view";
 
 const TIME_FORMATTER = new Intl.DateTimeFormat("en-GB", {
   hour: "2-digit",
@@ -21,16 +21,19 @@ const baseTick = (overrides: Partial<TradeTick> = {}): TradeTick => ({
   ...overrides,
 });
 
+const viewOf = (tick: TradeTick, baseSymbol = "BTC", nSigFigs = 5) =>
+  buildTradeRows([tick], baseSymbol, nSigFigs)[0]!.view;
+
 describe("exchangeTxUrl", () => {
   test("builds the Hyperliquid explorer link", () => {
-    expect(exchangeTxUrl("0xabc")).toBe("https://app.hyperliquid.xyz/explorer/tx/0xabc");
+    expect(viewOf(baseTick()).link).toBe("https://app.hyperliquid.xyz/explorer/tx/0xabc");
   });
 });
 
 describe("tradeRowView", () => {
   test("formats a buy tick", () => {
     const tick = baseTick();
-    const view = tradeRowView(tick, "BTC", 5);
+    const view = viewOf(tick, "BTC", 5);
 
     expect(view.price).toBe(123.45);
     expect(view.sizeText).toBe("0.5000");
@@ -41,14 +44,14 @@ describe("tradeRowView", () => {
   });
 
   test("formats a sell tick", () => {
-    const view = tradeRowView(baseTick({ side: "sell" }), "ETH", 5);
+    const view = viewOf(baseTick({ side: "sell" }), "ETH", 5);
 
     expect(view.price).toBe(123.45);
     expect(view.sideClass).toBe("text-data-down");
   });
 
   test("renders no link when the hash is missing", () => {
-    const view = tradeRowView(baseTick({ hash: null }), "BTC", 5);
+    const view = viewOf(baseTick({ hash: null }), "BTC", 5);
 
     expect(view.link).toBeNull();
   });
@@ -56,22 +59,22 @@ describe("tradeRowView", () => {
   test("renders the tape price at the book's resolved precision", () => {
     const tick = baseTick({ px: 74094 });
 
-    expect(tradeRowView(tick, "BTC", 5).priceText).toBe("74,094");
-    expect(tradeRowView(tick, "BTC", 2).priceText).toBe("74,094");
+    expect(viewOf(tick, "BTC", 5).priceText).toBe("74,094");
+    expect(viewOf(tick, "BTC", 2).priceText).toBe("74,094");
   });
 
   test("two precisions produce different strings for the same px", () => {
     const tick = baseTick({ px: 123.45 });
 
-    expect(tradeRowView(tick, "BTC", 5).priceText).toBe("123.45");
-    expect(tradeRowView(tick, "BTC", 2).priceText).toBe("123");
+    expect(viewOf(tick, "BTC", 5).priceText).toBe("123.45");
+    expect(viewOf(tick, "BTC", 2).priceText).toBe("123");
   });
 
   test("a cheap asset keeps its significant decimals at the same precision", () => {
     const tick = baseTick({ px: 0.00012345 });
 
-    expect(tradeRowView(tick, "BTC", 5).priceText).toBe("0.00012345");
-    expect(tradeRowView(tick, "BTC", 2).priceText).toBe("0.00012");
+    expect(viewOf(tick, "BTC", 5).priceText).toBe("0.00012345");
+    expect(viewOf(tick, "BTC", 2).priceText).toBe("0.00012");
   });
 });
 

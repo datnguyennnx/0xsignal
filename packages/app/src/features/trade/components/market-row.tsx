@@ -1,42 +1,20 @@
 import { memo, useMemo } from "react";
 import { cn } from "cn";
-import {
-  computeLiveCells,
-  formatMarketCell,
-  type LiveCells,
-} from "@/features/trade/lib/format-trade-rows";
-import { useAssetCtx, useMidPrice } from "@/stores/use-market-data-store";
-import { gridTemplate } from "../utils/trade-dropdown-columns";
+import { NULL_PLACEHOLDER } from "@/core/utils/formatters";
+import { computeLiveCells, type LiveCells } from "@/features/trade/lib/format-trade-rows";
+import { useAssetCtx, useStoredMidPrice } from "@/stores/use-market-data-store";
+import { formatMarketCell, gridTemplate } from "../utils/trade-dropdown-columns";
 import type { ColumnDef } from "../utils/trade-dropdown-columns";
 import type { MarketRowData } from "../lib/market-row-data";
 
 const ROW_GRID = "grid min-w-0 gap-1 px-2";
 
-function liveText(live: LiveCells, field: ColumnDef["id"]): string | null {
-  switch (field) {
-    case "price":
-      return live.price;
-    case "change":
-      return live.change;
-    case "funding":
-      return live.funding;
-    case "volume":
-      return live.volume;
-    case "oi":
-      return live.openInterest;
-    case "symbol":
-    case "marketCap":
-      return null;
-  }
-  return null;
-}
-
 function cellText(row: MarketRowData, col: ColumnDef, version: number, live: LiveCells): string {
-  return liveText(live, col.id) ?? formatMarketCell(row, col.id, version);
+  return col.live?.(live) ?? formatMarketCell(row, col.id, version);
 }
 
 function signClass(value: string): string {
-  if (value === "--" || value === "—") return "text-muted-foreground";
+  if (value === NULL_PLACEHOLDER) return "text-muted-foreground";
   return value.startsWith("-") ? "text-loss" : "text-gain";
 }
 
@@ -70,35 +48,36 @@ interface MarketRowProps {
 export const MarketRow = memo(function MarketRow({ row, columns, version }: MarketRowProps) {
   const streamKey = row.marketType === "perp" ? row.midKey : "";
   const ctx = useAssetCtx(streamKey);
-  const mid = useMidPrice(streamKey);
+  const mid = useStoredMidPrice(streamKey);
   const live = useMemo(() => computeLiveCells({ row, ctx, midPx: mid }), [row, ctx, mid]);
 
   return (
     <div className={cn(ROW_GRID, "py-1")} style={{ gridTemplateColumns: gridTemplate(columns) }}>
-      {columns.map((col) => (
-        <div
-          key={col.id}
-          className={cn("flex items-center min-w-0", col.align === "right" && "justify-end")}
-        >
-          {col.id === "symbol" ? (
-            <MarketCell row={row} />
-          ) : (
-            <span
-              className={cn(
-                "type-body tabular-nums truncate min-w-0",
-                col.align === "right" && "text-right",
-                col.id === "change" && signClass(cellText(row, col, version, live)),
-                col.id === "funding" && signClass(cellText(row, col, version, live)),
-                col.id === "volume" && "text-muted-foreground",
-                col.id === "oi" && "text-muted-foreground type-label",
-                col.id === "marketCap" && "text-muted-foreground type-label",
-              )}
-            >
-              {cellText(row, col, version, live)}
-            </span>
-          )}
-        </div>
-      ))}
+      {columns.map((col) => {
+        const text = cellText(row, col, version, live);
+        return (
+          <div
+            key={col.id}
+            className={cn("flex items-center min-w-0", col.align === "right" && "justify-end")}
+          >
+            {col.badges === true ? (
+              <MarketCell row={row} />
+            ) : (
+              <span
+                className={cn(
+                  "type-body tabular-nums truncate min-w-0",
+                  col.align === "right" && "text-right",
+                  col.tone === "sign" && signClass(text),
+                  col.tone === "muted" && "text-muted-foreground",
+                  col.tone === "muted-label" && "text-muted-foreground type-label",
+                )}
+              >
+                {text}
+              </span>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 });

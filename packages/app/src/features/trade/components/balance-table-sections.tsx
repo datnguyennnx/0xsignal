@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/empty-state";
 import { formatCompactUsd } from "@/core/utils/formatters";
 import { useOwnAddress, useWhaleAddress } from "@/hooks/use-effective-address";
-import { useAppStore } from "@/stores/use-app-store";
+import { CONNECT_WALLET_KEYS, useAppStore, type ConnectWalletKey } from "@/stores/use-app-store";
 
 import { c, cNum } from "../utils/orderbook-table-classes";
 import {
@@ -14,10 +14,11 @@ import {
   resolveRowStatus,
 } from "./shared-table-components";
 import { QUOTE_ASSET } from "@/core/utils/hyperliquid";
+import { derivePositionDisplay } from "../lib/position-display";
 import { POSITIONS_EMPTY_COPY } from "./balance-table-model";
 
 /** The positions area's one connect affordance; every empty state renders it. */
-export function PositionsConnectAction({ context }: { context: string }) {
+export function PositionsConnectAction({ context }: { context: ConnectWalletKey }) {
   return (
     <Button
       variant="outline"
@@ -50,6 +51,9 @@ export interface BalanceTableBodyProps {
       positionValue: string;
       unrealizedPnl: string;
       returnOnEquity: string;
+      entryPx: string;
+      liquidationPx: string | null;
+      marginUsed: string;
     };
   }>;
   usdcTotalBalance: number;
@@ -124,7 +128,9 @@ export const BalanceTableBody = memo(function BalanceTableBody({
             <TableCell colSpan={6} className="py-6">
               <EmptyState
                 {...POSITIONS_EMPTY_COPY}
-                action={<PositionsConnectAction context="trade-position-management" />}
+                action={
+                  <PositionsConnectAction context={CONNECT_WALLET_KEYS.tradePositionManagement} />
+                }
               />
             </TableCell>
           </TableRow>
@@ -165,9 +171,10 @@ export const BalanceTableBody = memo(function BalanceTableBody({
       />
 
       {positions.map(({ position }) => {
-        const posValue = Number(position.positionValue);
-        const upnl = Number(position.unrealizedPnl);
-        const roe = Number(position.returnOnEquity) * 100;
+        const display = derivePositionDisplay(position, {
+          markPrice: { kind: "none" },
+          liquidation: "positive",
+        });
         return (
           <TableRow key={position.coin}>
             <TableCell className={`${c} font-medium`}>
@@ -181,7 +188,7 @@ export const BalanceTableBody = memo(function BalanceTableBody({
                   onClick={() => {
                     onSelectCoin?.(position.coin);
                   }}
-                  className="relative flex w-full items-center justify-start overflow-hidden -mx-1 text-left font-medium hover:bg-transparent active:scale-100"
+                  className="relative flex w-full items-center justify-start overflow-hidden -mx-1 text-left font-medium hover:bg-transparent"
                 >
                   <span className="relative z-10">{position.coin}</span>
                 </Button>
@@ -190,11 +197,15 @@ export const BalanceTableBody = memo(function BalanceTableBody({
             <TableCell className={c}>
               <PosDirLabel szi={position.szi} />
             </TableCell>
-            <TableCell className={cNum}>{formatCompactUsd(posValue + upnl)}</TableCell>
+            <TableCell className={cNum}>{formatCompactUsd(display.netValue)}</TableCell>
             <TableCell className={cNum}>
-              {upnl === 0 ? "—" : <PnLDisplay usd={upnl} pct={roe} />}
+              {display.unrealizedPnl === 0 ? (
+                "—"
+              ) : (
+                <PnLDisplay usd={display.unrealizedPnl} pct={display.roePercent} />
+              )}
             </TableCell>
-            <TableCell className={cNum}>{formatCompactUsd(posValue + upnl)}</TableCell>
+            <TableCell className={cNum}>{formatCompactUsd(display.netValue)}</TableCell>
             <TableCell className={cNum}>—</TableCell>
           </TableRow>
         );
