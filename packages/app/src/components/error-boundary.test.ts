@@ -2,7 +2,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { createElement, type ComponentProps, type ReactNode } from "react";
 
-import { cleanup, fireEvent, hasDom, renderDom } from "../../test/render";
+import { cleanup, fireEvent, renderDom } from "../../test/render";
 import { ErrorBoundary } from "./error-boundary";
 
 const realError = console.error;
@@ -23,7 +23,16 @@ beforeEach(() => {
   shouldThrow = true;
 });
 
-describe.skipIf(!hasDom)("ErrorBoundary", () => {
+describe("ErrorBoundary", () => {
+  if (typeof document === "undefined") {
+    test("fails loudly because the DOM is missing", () => {
+      throw new Error(
+        "ErrorBoundary tests need a DOM; test/setup did not install happy-dom. Fail instead of skipping.",
+      );
+    });
+    return;
+  }
+
   test("retry mounts the children again", () => {
     const view = renderDom(createElement(ErrorBoundary, null, createElement(Boom)));
     shouldThrow = false;

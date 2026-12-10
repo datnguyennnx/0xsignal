@@ -28,6 +28,9 @@ const globals = {
 
 Object.assign(globalThis, globals);
 
+const { installShellContributions } = await import("@/features/shell-contributions");
+installShellContributions();
+
 export const hasDom = typeof document !== "undefined";
 
 /** Undo a test's fake DOM install; deleting the global leaks into later files. */

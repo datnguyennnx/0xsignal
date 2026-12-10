@@ -1,0 +1,251 @@
+/// <reference types="bun-types" />
+import { describe, expect, test } from "bun:test";
+import { readFileSync, readdirSync } from "node:fs";
+
+function read(name: string): string {
+  return readFileSync(new URL(`../${name}`, import.meta.url), "utf8");
+}
+
+const motion = read("tokens.motion.css");
+const material = read("material.css");
+const utilities = read("utilities.css");
+const a11y = read("a11y.css");
+const scale = read("tokens.scale.css");
+const index = readFileSync(new URL("../../index.css", import.meta.url), "utf8");
+
+const STYLE_DIR = new URL("..", import.meta.url);
+const sheets = readdirSync(STYLE_DIR)
+  .filter((name) => name.endsWith(".css"))
+  .map((name) => readFileSync(new URL(name, STYLE_DIR), "utf8"))
+  .join("\n");
+
+const KEYFRAMES = [
+  "content-enter",
+  "nav-sheet-enter",
+  "nav-sheet-exit",
+  "scroll-edge-enter",
+  "state-delay-pulse",
+  "state-enter",
+] as const;
+
+const RETIRED_KEYFRAMES = ["overlay-enter", "overlay-exit", "toast-material"] as const;
+
+const PROPERTIES = [
+  "--hover",
+  "--press",
+  "--sel",
+  "--mat",
+  "--l-x",
+  "--l-y",
+  "--l-z",
+  "--l-i",
+  "--l-hx",
+  "--l-hy",
+  "--puck-x",
+  "--puck-w",
+] as const;
+
+const REGISTERED = new Map<string, string>();
+
+for (const match of motion.matchAll(/@property\s+(--[\w-]+)\s*\{([^}]*)\}/g)) {
+  const block = match[2] ?? "";
+  const initial = /initial-value:\s*([^;]+);/.exec(block)?.[1]?.trim() ?? "";
+  REGISTERED.set(match[1] ?? "", initial);
+}
+
+const consumers = `${material}\n${utilities}`;
+
+function roleValue(name: string): string {
+  const match = new RegExp(`${name}:\\s*([^;]+);`).exec(motion);
+  return (match?.[1] ?? "").replaceAll(/\s+/g, " ").trim();
+}
+
+const STATE = roleValue("--motion-state");
+const LIGHT_FLOW = roleValue("--motion-light-flow");
+
+function transitionProperties(declaration: string): string[] {
+  const resolved = declaration
+    .replaceAll("var(--motion-state)", STATE)
+    .replaceAll("var(--motion-light-flow)", LIGHT_FLOW);
+  return resolved.split(",").map((part) => part.trim().split(/\s+/)[0] ?? "");
+}
+
+function ruleBodies(source: string, matches: (selector: string) => boolean): string[] {
+  return [...source.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+    .filter((match) => matches((match[1] ?? "").replaceAll(/\s+/g, " ").trim()))
+    .map((match) => (match[2] ?? "").replaceAll(/\s+/g, " ").trim());
+}
+
+const declarations = [
+  ...`${material}\n${utilities}\n${a11y}`.matchAll(/transition:\s*([^;]+);/g),
+].map((match) => match[1] ?? "");
+
+const reduced = a11y.slice(a11y.indexOf("(prefers-reduced-motion: reduce)"));
+
+function reducedValue(name: string): string {
+  const match = new RegExp(`${name}:\\s*([^;]+);`).exec(reduced);
+  return (match?.[1] ?? "").replaceAll(/\s+/g, " ").trim();
+}
+
+const MS_DURATION = /^\s*(\d+(?:\.\d+)?)ms\s*$/;
+
+function durationMs(name: string): number {
+  const match = new RegExp(`${name}:\\s*([^;]+);`).exec(scale);
+  const raw = match?.[1];
+  const parsed = raw === undefined ? null : MS_DURATION.exec(raw);
+  if (parsed === null) throw new Error(`motion-contract: ${name} is not a millisecond duration`);
+  const value = Number(parsed[1]);
+  if (!Number.isFinite(value)) throw new Error(`motion-contract: ${name} is not numeric`);
+  return value;
+}
+
+const REDUCED_STATE = reducedValue("--motion-state");
+
+describe("motion tokens", () => {
+  test("registers every animated scalar with the recipe fallback as its initial", () => {
+    expect([...REGISTERED.keys()].sort()).toEqual([...PROPERTIES].sort());
+
+    for (const [name, initial] of REGISTERED) {
+      expect(initial).not.toBe("");
+      for (const usage of consumers.matchAll(new RegExp(`var\\(${name},\\s*([^)]+)\\)`, "g"))) {
+        expect(usage[1]?.trim()).toBe(initial);
+      }
+    }
+
+    expect(motion).toContain("inherits: false");
+  });
+
+  test("loads before the material recipe", () => {
+    expect(index.indexOf("tokens.motion.css")).toBeLessThan(index.indexOf("material.css"));
+  });
+
+  test("ships one spring per speed, each starting at 0 and settling at 1", () => {
+    const curves = [...motion.matchAll(/linear\(([^)]*)\)/g)].map((match) =>
+      (match[1] ?? "").split(",").map((step) => Number(step.trim())),
+    );
+
+    expect(curves.length).toBeGreaterThanOrEqual(3);
+    for (const curve of curves) {
+      expect(curve[0]).toBe(0);
+      expect(curve.at(-1)).toBe(1);
+      expect(Math.max(...curve)).toBeLessThanOrEqual(1.13);
+    }
+  });
+});
+
+describe("transition discipline", () => {
+  test("animates only registered scalars, color, opacity or transform", () => {
+    for (const declaration of declarations) {
+      for (const property of transitionProperties(declaration)) {
+        expect(
+          REGISTERED.has(property) || ["color", "opacity", "transform", "none"].includes(property),
+        ).toBe(true);
+      }
+    }
+  });
+
+  test("never transitions everything", () => {
+    expect(`${motion}${material}${utilities}${a11y}`).not.toMatch(/transition:\s*all\b/);
+  });
+
+  test("keeps the focus indicator out of the transition graph", () => {
+    const start = utilities.indexOf(".focus-ring:focus-visible,");
+    expect(start).toBeGreaterThan(-1);
+    expect(utilities.slice(start, utilities.indexOf("}", start))).not.toContain("transition:");
+  });
+
+  test("keeps light flow on controls and small overlays only", () => {
+    expect(utilities).toContain(
+      '[data-role="control"] {\n    transition: var(--motion-state), var(--motion-light-flow);',
+    );
+    expect(utilities).toContain("[data-dragging]");
+    expect(material).not.toContain("--motion-light-flow");
+  });
+});
+
+describe("material and state recipes", () => {
+  test("always tints from the hover, selection and press scalars", () => {
+    expect(material).toContain(
+      "calc(var(--hover, 0) * 8% + var(--sel, 0) * 16% - var(--press, 0) * 4%)",
+    );
+    for (const recipe of ["--l-control-light", "--l-panel-light", "--l-overlay-light"]) {
+      expect(material).toMatch(new RegExp(`${recipe}:\\s*var\\(--l-tint\\)`));
+    }
+    expect(material).toContain("--l-touch");
+  });
+
+  test("lets state selectors own the scalars, not the paint", () => {
+    expect(material).not.toContain("--state-hover-tint)");
+    expect(material).not.toContain("--state-selected-tint)");
+    expect(material).toMatch(
+      /--surface-key-strength:\s*calc\(var\(--surface-key-raw\) \* \(1 \+ 0\.12/,
+    );
+  });
+
+  test("materializes overlays through --mat and transform transitions, not keyframes", () => {
+    const overlay = (suffix: string) =>
+      ruleBodies(
+        utilities,
+        (selector) =>
+          selector.includes('[data-slot="dialog-content"]') && selector.endsWith(suffix),
+      );
+
+    const enter = overlay(")").filter((body) => body.includes("var(--motion-enter)"));
+    expect(enter).toHaveLength(1);
+    expect(enter[0]).toContain(
+      "transition: --mat var(--motion-enter) var(--spring-fluid), transform var(--motion-enter) var(--spring-fluid);",
+    );
+    expect(enter[0]).not.toContain("animation");
+
+    const exit = overlay("[data-ending-style]").filter((body) => body.includes("--mat"));
+    expect(exit).toHaveLength(1);
+    expect(exit[0]).toContain(
+      "transition: --mat var(--motion-exit) var(--ease-out), transform var(--motion-exit) var(--ease-out);",
+    );
+    expect(exit[0]).not.toContain("animation");
+
+    const starting = overlay("[data-starting-style]");
+    expect(starting).toHaveLength(1);
+    expect(starting[0]).toContain("--mat: 0");
+    expect(starting[0]).toContain("transform: scale(0.96)");
+    expect(utilities).toContain("[data-open]");
+    expect(utilities).toContain("transform-origin: var(--transform-origin");
+  });
+
+  test("keeps exactly the surviving keyframes and retires the overlay and toast ones", () => {
+    const declared = [...sheets.matchAll(/@keyframes\s+([\w-]+)/g)]
+      .map((match) => match[1] ?? "")
+      .sort();
+
+    expect(declared).toEqual([...KEYFRAMES].sort());
+    for (const retired of RETIRED_KEYFRAMES) {
+      expect(sheets).not.toMatch(new RegExp(`@keyframes\\s+${retired}\\b`));
+    }
+  });
+});
+
+describe("reduced motion", () => {
+  test("redefines every spring, collapses every beat to zero and removes travel", () => {
+    for (const spring of ["--spring-snap", "--spring-fluid", "--spring-liquid"]) {
+      expect(reduced).toContain(`${spring}:`);
+    }
+    expect(reduced).toContain("--motion-light-flow: none");
+    expect(reduced).toContain("--press-scale: 1");
+    expect(reduced).toContain("--focus-scale: 1");
+    expect(reduced).toContain(".segmented-indicator");
+
+    const instant = durationMs("--dur-instant");
+    expect(instant).toBe(0);
+    expect(instant).toBeLessThan(Math.min(durationMs("--dur-fade"), durationMs("--dur-fast")));
+    expect(STATE).not.toContain("--dur-instant");
+    expect(REDUCED_STATE).not.toMatch(/\d/);
+    for (const role of ["--hover", "--press", "--sel", "color"]) {
+      expect(REDUCED_STATE).toContain(`${role} var(--dur-instant) ease-out`);
+    }
+  });
+
+  test("deletes the blanket important block", () => {
+    expect(a11y).not.toMatch(/\*::before/);
+    expect(a11y).not.toMatch(/animation-iteration-count:\s*1 !important/);
+  });
+});
