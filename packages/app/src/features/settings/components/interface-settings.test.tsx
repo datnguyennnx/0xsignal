@@ -207,11 +207,16 @@ describe("interface settings", () => {
     if (surface === null || surface === undefined) throw new Error("no card surface");
     expect(surface.dataset.material).toBe("regular");
     expect(surface.dataset.elevation).toBe("1");
-    expect(classesOf(surface)).toEqual(
-      expect.arrayContaining([
-        "[--material-regular-edge:inset_0_0_0_1px_var(--material-rim-exit)]",
-      ]),
-    );
+    expect(surface.dataset.role).toBe("card");
+    expect(surface.getAttribute("style")).toBeNull();
+    expect(pane?.dataset.material).toBeUndefined();
+    expect(surface.outerHTML).not.toMatch(/--material-|inset[ _]0[ _]0[ _]0[ _]1px/);
+    expect(classesOf(surface).sort()).toEqual([
+      "absolute",
+      "inset-0",
+      "pointer-events-none",
+      "rounded-panel",
+    ]);
     expect(surface.className).not.toMatch(/(?:^|\s)(?:[\w-]+:)?(?:border|ring)(?:-|\s|$)/);
   });
 

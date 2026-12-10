@@ -67,6 +67,10 @@ const orderFormFieldsSource = readFileSync(
   new URL("../../features/trade/components/order-form-fields.tsx", import.meta.url),
   "utf8",
 );
+const settingsSectionSource = readFileSync(
+  new URL("../../features/settings/components/settings-section.tsx", import.meta.url),
+  "utf8",
+);
 
 const DARK_AT = source.material.indexOf(':is([data-theme="dark"], .dark)');
 const LIGHT_AT = source.material.indexOf(":root,\n  .light {");
@@ -766,5 +770,76 @@ describe("material core", () => {
     expect(reduced).toContain("--material-backdrop: none");
     expect(reduced).toContain("background-color: var(--surface-base)");
     expect(reduced).toContain("backdrop-filter: none");
+  });
+
+  test("resolves the settings card edge from the shared card recipe", () => {
+    const surface = settingsSectionSource.match(/<Surface[\s\S]*?\/>/)?.[0] ?? "";
+    expect(surface).toContain('surfaceRole="card"');
+    expect(settingsSectionSource).not.toContain("CARD_EDGE");
+    expect(settingsSectionSource).not.toContain("data-material");
+    expect(settingsSectionSource).not.toMatch(/--material-|inset 0 0 0 1px|style=/);
+    expect(all).not.toContain("settings-section");
+
+    expect(declaration(sharedMaterial, "--material-regular-edge")).toBe(
+      "var(--material-occlusion)",
+    );
+    expect(declaration(sharedMaterial, "--material-occlusion")).toContain(
+      "var(--material-rim-occlusion)",
+    );
+    expect(source.paint).toMatch(
+      /\[data-material="regular"\]\s*{[^}]*--surface-edge:\s*var\(--material-regular-edge\)/,
+    );
+
+    const inset = declaration(sharedMaterial, "--material-inset-edge");
+    expect(inset.match(/inset/g) ?? []).toHaveLength(2);
+    expect(inset).toContain("inset 0 var(--light-rim-width) 0 0 var(--material-specular-top)");
+  });
+
+  test("puts the settings clip on the panel and the fade on the scroll position", () => {
+    const slotClass = (slot: string): string =>
+      settingsSectionSource.match(new RegExp(`data-slot="${slot}"\\s+className="([^"]+)"`))?.[1] ??
+      "";
+
+    const panel = slotClass("settings-panel");
+    expect(panel).toContain("overflow-clip");
+    expect(panel).toContain("rounded-panel");
+    expect(panel).toContain("isolate");
+
+    const scroll = slotClass("settings-scroll");
+    expect(scroll).toContain("overflow-y-auto");
+    expect(scroll).toContain("rounded-none");
+    expect(scroll).toContain("p-(--settings-pane-pad)");
+    expect(scroll).not.toContain("rounded-panel");
+    expect(settingsSectionSource).not.toContain("ScrollEdge");
+
+    expect(source.utilities).toMatch(
+      /@property --scroll-edge-fade\s*{\s*syntax:\s*"<length>";\s*inherits:\s*false;\s*initial-value:\s*0px;/,
+    );
+    expect(source.utilities).toContain("scroll-padding-block: 24px");
+
+    const keyframes =
+      source.utilities.match(/@keyframes scroll-edge-enter\s*{[\s\S]*?\n  }/)?.[0] ?? "";
+    expect(keyframes).toContain("--scroll-edge-fade: 0px");
+    expect(keyframes).toContain("--scroll-edge-fade: 24px");
+    expect(keyframes).not.toContain("opacity");
+
+    const timelineAt = source.utilities.indexOf("@supports (animation-timeline: scroll())");
+    expect(timelineAt).toBeGreaterThan(-1);
+    expect(source.utilities.slice(0, timelineAt)).not.toContain("mask-image");
+
+    const scrollDriven = source.utilities.slice(timelineAt);
+    expect(scrollDriven).toContain("animation-timeline: scroll(self block)");
+    expect(scrollDriven).toContain("mask-composite: intersect");
+    expect(scrollDriven).toMatch(
+      /mask-image:\s*linear-gradient\(to bottom, transparent 0px, #000 var\(--scroll-edge-fade, 0px\)\),\s*linear-gradient\(to top, transparent 0px, #000 var\(--scroll-edge-fade-bottom, 0px\)\)/,
+    );
+
+    const fallback = source.utilities.slice(
+      source.utilities.indexOf("@supports not (animation-timeline: scroll())"),
+    );
+    expect(fallback).toContain(
+      "mask-image: linear-gradient(to bottom, transparent 0px, #000 24px)",
+    );
+    expect(fallback).not.toContain("to top");
   });
 });

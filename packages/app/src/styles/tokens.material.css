@@ -204,7 +204,7 @@
     --material-rim-ambient: oklch(0.995 0.008 132);
     --material-rim-wall: oklch(0.42 0.03 132 / calc(0.16 * var(--material-edge)));
     --material-rim-body: oklch(0.36 0.02 132 / calc(0.08 * var(--material-edge)));
-    --material-rim-occlusion: oklch(0.3 0.02 132 / calc(0.14 * var(--material-edge)));
+    --material-rim-occlusion: oklch(0.3 0.02 132 / calc(0.34 * var(--material-edge)));
     --material-rim-bounce: oklch(1 0 0 / calc(0.42 * var(--material-edge)));
     --material-rim-exit: oklch(0.3 0.02 132 / calc(0.32 * var(--material-edge)));
     --material-rim-fill: oklch(0.995 0.01 132 / calc(0.5 * var(--material-edge)));
