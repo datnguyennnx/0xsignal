@@ -19,13 +19,14 @@ export function QuickAlertFooter({
   return (
     <DialogFooter>
       <div className="grid w-full grid-cols-2 gap-field">
-        <Button variant="ghost" shape="capsule" className="h-control! w-full" onClick={onShowFull}>
+        <Button variant="ghost" size="md" shape="capsule" className="w-full" onClick={onShowFull}>
           More options
         </Button>
         <Button
           variant="cta"
+          size="md"
           shape="capsule"
-          className="h-control! w-full"
+          className="w-full"
           disabled={!canArm || isPending || limitReached}
           onClick={onArm}
         >

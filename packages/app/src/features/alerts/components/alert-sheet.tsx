@@ -4,9 +4,11 @@ import { toast } from "sonner";
 import {
   Dialog,
   DialogBody,
+  DialogCloseButton,
   DialogContent,
   DialogHeader,
   DialogTitle,
+  DialogTitleRow,
 } from "@/components/ui/dialog";
 import { useHyperliquidMeta } from "@/features/trade/hooks/use-hyperliquid-meta";
 
@@ -86,12 +88,15 @@ export function AlertSheet({
   if (isQuick) {
     return (
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent layout="dialog" className="w-(--dialog-form-max)! gap-panel">
+        <DialogContent layout="form" className="gap-(--panel-pad)" showCloseButton={false}>
           <DialogHeader>
-            <DialogTitle className="tabular-nums">{quickTitle}</DialogTitle>
+            <DialogTitleRow>
+              <DialogTitle className="tabular-nums">{quickTitle}</DialogTitle>
+              <DialogCloseButton />
+            </DialogTitleRow>
           </DialogHeader>
 
-          <DialogBody className="max-w-(--dialog-form-max)">
+          <DialogBody>
             <QuickAlertFields
               value={values.value}
               onValueChange={(value) => {
@@ -128,12 +133,15 @@ export function AlertSheet({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent layout="dialog" className="w-(--dialog-form-max)! gap-panel">
+      <DialogContent layout="form" className="gap-(--panel-pad)" showCloseButton={false}>
         <DialogHeader>
-          <DialogTitle>New alert</DialogTitle>
+          <DialogTitleRow>
+            <DialogTitle>New alert</DialogTitle>
+            <DialogCloseButton />
+          </DialogTitleRow>
         </DialogHeader>
 
-        <DialogBody className="max-w-(--dialog-form-max)">
+        <DialogBody>
           <FullAlertForm
             values={values}
             onChange={patch}

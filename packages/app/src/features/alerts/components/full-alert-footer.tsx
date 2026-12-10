@@ -12,14 +12,15 @@ export function FullAlertFooter({ canArm, isPending, onArm }: FullAlertFooterPro
     <DialogFooter>
       <div className="grid w-full grid-cols-2 gap-field">
         <DialogClose
-          render={<Button variant="secondary" shape="capsule" className="h-control! w-full" />}
+          render={<Button variant="secondary" size="md" shape="capsule" className="w-full" />}
         >
           Cancel
         </DialogClose>
         <Button
           variant="cta"
+          size="md"
           shape="capsule"
-          className="h-control! w-full"
+          className="w-full"
           disabled={!canArm || isPending}
           onClick={onArm}
         >
