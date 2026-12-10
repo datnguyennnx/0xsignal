@@ -1,10 +1,14 @@
-import { useState, type ChangeEvent } from "react";
+import { useId, useState, type ChangeEvent } from "react";
 import {
   Dialog,
+  DialogBody,
+  DialogCloseButton,
   DialogContent,
-  DialogTitle,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
+  DialogTitle,
+  DialogTitleRow,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { CONNECT_WALLET_KEYS, ConnectWalletMount } from "@/components/connect-wallet-loader";
@@ -35,6 +39,8 @@ export function AdjustLeverageModal({
   onConfirm,
 }: AdjustLeverageModalProps) {
   const [leverage, setLeverage] = useState(currentLeverage);
+  const unchanged = leverage === currentLeverage;
+  const reasonId = useId();
   const { isPending, confirm } = useAdjustLeverageMutation({
     symbol,
     assetIndex,
@@ -77,30 +83,47 @@ export function AdjustLeverageModal({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent layout="dialog" className="gap-stack">
+      <DialogContent layout="form" className="gap-(--panel-pad)" showCloseButton={false}>
         <DialogHeader>
-          <DialogTitle>Adjust Leverage</DialogTitle>
+          <DialogTitleRow>
+            <DialogTitle>Adjust Leverage</DialogTitle>
+            <DialogCloseButton />
+          </DialogTitleRow>
           <DialogDescription>
-            Control the leverage used for{" "}
-            <span className="text-foreground font-medium">{symbol}</span> positions. Maximum
-            leverage is {maxLeverage}x.
+            <span className="font-medium text-foreground">{symbol}</span>
+            {" · "}
+            {isCross ? "Cross" : "Isolated"}
+            {" · "}
+            {unchanged ? `currently ${currentLeverage}x` : `${currentLeverage}x → ${leverage}x`}
           </DialogDescription>
         </DialogHeader>
 
-        <AdjustLeveragePanel
-          leverage={leverage}
-          currentLeverage={currentLeverage}
-          maxLeverage={maxLeverage}
-          isCross={isCross}
-          isDecreasingLeverage={isDecreasingLeverage}
-          onSliderCommit={handleSliderCommit}
-          onInputChange={handleInputChange}
-        />
+        <DialogBody>
+          <AdjustLeveragePanel
+            leverage={leverage}
+            maxLeverage={maxLeverage}
+            isDecreasingLeverage={isDecreasingLeverage}
+            onSliderCommit={handleSliderCommit}
+            onInputChange={handleInputChange}
+          />
+          <ConnectWalletMount mountKey={CONNECT_WALLET_KEYS.tradeAdjustLeverage} />
+        </DialogBody>
 
-        <Button variant="cta" onClick={confirm} disabled={isPending} className="w-full">
-          {isPending ? `Setting ${leverage}×...` : `Set ${leverage}× leverage`}
-        </Button>
-        <ConnectWalletMount mountKey={CONNECT_WALLET_KEYS.tradeAdjustLeverage} />
+        <DialogFooter>
+          <span id={reasonId} className="sr-only">
+            Leverage is already {currentLeverage}x.
+          </span>
+          <Button
+            variant="cta"
+            size="md"
+            onClick={confirm}
+            disabled={isPending || unchanged}
+            aria-describedby={unchanged ? reasonId : undefined}
+            className="w-full"
+          >
+            {isPending ? `Setting ${leverage}×...` : `Set ${leverage}× leverage`}
+          </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

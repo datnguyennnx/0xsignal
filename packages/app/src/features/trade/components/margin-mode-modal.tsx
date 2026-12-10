@@ -1,10 +1,14 @@
 import { useState } from "react";
 import {
   Dialog,
+  DialogBody,
+  DialogCloseButton,
   DialogContent,
-  DialogTitle,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
+  DialogTitle,
+  DialogTitleRow,
 } from "@/components/ui/dialog";
 import { Surface } from "@/components/surface/surface";
 import { Button } from "@/components/ui/button";
@@ -50,13 +54,16 @@ export function MarginModeModal({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent layout="dialog" className="gap-stack">
+      <DialogContent layout="dialog" className="gap-(--panel-pad)" showCloseButton={false}>
         <DialogHeader>
-          <DialogTitle>Margin Mode</DialogTitle>
+          <DialogTitleRow>
+            <DialogTitle>Margin Mode</DialogTitle>
+            <DialogCloseButton />
+          </DialogTitleRow>
           <DialogDescription>Choose how margin is shared across your positions.</DialogDescription>
         </DialogHeader>
 
-        <div className="flex min-h-0 flex-col gap-section-tight overflow-y-auto">
+        <DialogBody>
           <MarginModeOptions mode={mode} onModeChange={setMode} />
 
           <Surface
@@ -67,12 +74,14 @@ export function MarginModeModal({
             <span className="type-data text-muted-foreground">Leverage for {symbol}</span>
             <span className="type-data tabular-nums text-foreground">{currentLeverage}x</span>
           </Surface>
-        </div>
+          <ConnectWalletMount mountKey={CONNECT_WALLET_KEYS.tradeMarginMode} />
+        </DialogBody>
 
-        <Button variant="cta" onClick={confirm} disabled={isPending} className="w-full">
-          {isPending ? `Setting ${mode}...` : mode === "isolated" ? "Set isolated" : "Set cross"}
-        </Button>
-        <ConnectWalletMount mountKey={CONNECT_WALLET_KEYS.tradeMarginMode} />
+        <DialogFooter>
+          <Button variant="cta" size="md" onClick={confirm} disabled={isPending} className="w-full">
+            {isPending ? `Setting ${mode}...` : mode === "isolated" ? "Set isolated" : "Set cross"}
+          </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

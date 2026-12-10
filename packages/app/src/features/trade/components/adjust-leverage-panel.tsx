@@ -4,64 +4,50 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
 import { Surface } from "@/components/surface/surface";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { AlertNote } from "@/components/ui/alert";
 import { cn } from "cn";
 import { AlertTriangleIcon } from "lucide-react";
 
 interface AdjustLeveragePanelProps {
   leverage: number;
-  currentLeverage: number;
   maxLeverage: number;
-  isCross: boolean;
   isDecreasingLeverage: boolean;
   onSliderCommit: (value: number | readonly number[]) => void;
   onInputChange: (e: ChangeEvent<HTMLInputElement>) => void;
 }
 
+const TICK_FRACTIONS = [0.25, 0.5, 0.75] as const;
+
+/** Linear marks only: every label maps to the same value-to-position rule as the slider. */
+function leverageTicks(maxLeverage: number): number[] {
+  const quarters = TICK_FRACTIONS.map((fraction) =>
+    Math.min(maxLeverage, Math.max(1, Math.round(maxLeverage * fraction))),
+  );
+  return [...new Set([1, ...quarters, maxLeverage])];
+}
+
 export function AdjustLeveragePanel({
   leverage,
-  currentLeverage,
   maxLeverage,
-  isCross,
   isDecreasingLeverage,
   onSliderCommit,
   onInputChange,
 }: AdjustLeveragePanelProps) {
-  const ticks = [
-    1,
-    Math.round(maxLeverage * 0.25),
-    Math.round(maxLeverage * 0.5),
-    Math.round(maxLeverage * 0.75),
-    Math.round(maxLeverage * 0.9),
-    maxLeverage,
-  ];
-
-  const seenTicks = new Map<number, number>();
-  const tickEntries = ticks.map((tick) => {
-    const occurrence = (seenTicks.get(tick) ?? 0) + 1;
-    seenTicks.set(tick, occurrence);
-    return { tick, key: `${tick}x#${occurrence}` };
-  });
   const leverageId = useId();
+  const ticks = leverageTicks(maxLeverage);
 
   return (
-    <div className="min-h-0 space-y-3 overflow-y-auto">
+    <div data-slot="leverage-panel" className="flex min-h-0 flex-col gap-stack">
       <Surface
-        surfaceRole="well"
+        data-slot="leverage-field"
+        surfaceRole="control"
+        shape="rect"
         radius="control"
-        className="flex items-center justify-between px-3 py-2"
+        className="flex flex-col gap-field px-(--control-px) py-(--field-gap)"
       >
-        <span className="type-data text-muted-foreground">Current</span>
-        <span className="type-data tabular-nums text-foreground">
-          {currentLeverage}x — {isCross ? "Cross" : "Isolated"}
-        </span>
-      </Surface>
-
-      <div className="space-y-2">
-        <Surface
-          surfaceRole="well"
-          radius="control"
-          className="flex items-center justify-between px-3 py-2"
+        <div
+          data-slot="leverage-label-row"
+          className="flex h-control items-center justify-between gap-inline"
         >
           <Label htmlFor={leverageId} className="type-data font-normal text-muted-foreground">
             Leverage
@@ -74,11 +60,11 @@ export function AdjustLeveragePanel({
               max={maxLeverage}
               value={leverage}
               onChange={onInputChange}
-              className="w-14 border-0 bg-transparent text-right tabular-nums text-foreground shadow-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+              className="w-14 px-0 text-right tabular-nums text-foreground [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
             />
             <span className="type-title font-semibold tabular-nums text-foreground">x</span>
           </div>
-        </Surface>
+        </div>
 
         <Slider
           value={[leverage]}
@@ -89,14 +75,17 @@ export function AdjustLeveragePanel({
           className="transition-opacity duration-(--dur-base)"
         />
 
-        <div className="relative h-4 type-data text-muted-foreground">
-          {tickEntries.map(({ tick, key }, i) => {
-            const isFirst = i === 0;
-            const isLast = i === tickEntries.length - 1;
+        <div
+          data-slot="leverage-ticks"
+          className="relative min-h-[1lh] type-label text-muted-foreground"
+        >
+          {ticks.map((tick, index) => {
+            const isFirst = index === 0;
+            const isLast = index === ticks.length - 1 && !isFirst;
             const pct = maxLeverage > 1 ? ((tick - 1) / (maxLeverage - 1)) * 100 : 0;
             return (
               <span
-                key={key}
+                key={tick}
                 className={cn(
                   "absolute tabular-nums",
                   isFirst && "left-0",
@@ -110,20 +99,23 @@ export function AdjustLeveragePanel({
             );
           })}
         </div>
-      </div>
 
-      <p className="type-body text-muted-foreground leading-relaxed">
-        Max position size decreases the higher your leverage.
-      </p>
+        <p data-slot="leverage-hint" className="type-label text-muted-foreground">
+          Max position size decreases the higher your leverage.
+        </p>
+      </Surface>
 
-      <Alert variant="destructive" className="px-3 py-2">
-        <AlertTriangleIcon />
-        <AlertDescription className="type-body leading-relaxed">
+      <AlertNote data-slot="leverage-risk">
+        <AlertTriangleIcon
+          aria-hidden="true"
+          className="size-(--icon-sm) shrink-0 translate-y-0.5"
+        />
+        <span>
           {isDecreasingLeverage
-            ? "Decreasing leverage requires additional margin. Ensure you have sufficient available balance."
-            : "Note that setting a higher leverage increases the risk of liquidation."}
-        </AlertDescription>
-      </Alert>
+            ? "Decreasing leverage needs more available margin."
+            : "Higher leverage increases the risk of liquidation."}
+        </span>
+      </AlertNote>
     </div>
   );
 }
