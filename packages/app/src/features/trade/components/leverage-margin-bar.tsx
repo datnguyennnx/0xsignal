@@ -6,6 +6,9 @@
 
 import { Button } from "@/components/ui/button";
 
+const BAR_BUTTON_CLASS =
+  "flex-1 truncate text-muted-foreground hover:bg-(--control-hover-bg) hover:text-foreground focus-visible:bg-(--selected-fill) focus-visible:text-(--selected-ink) active:bg-(--selected-fill) active:text-(--selected-ink) [--l-shade:transparent] [--surface-edge:0_0_transparent]";
+
 interface LeverageMarginBarProps {
   disabled?: boolean;
   effectiveMarginMode: "cross" | "isolated";
@@ -27,7 +30,7 @@ export function LeverageMarginBar({
         variant="secondary"
         onClick={onOpenMarginMode}
         disabled={disabled}
-        className="flex-1 truncate text-muted-foreground hover:text-foreground"
+        className={BAR_BUTTON_CLASS}
         type="button"
       >
         {effectiveMarginMode === "cross" ? "Cross" : "Isolated"}
@@ -36,7 +39,7 @@ export function LeverageMarginBar({
         variant="secondary"
         onClick={onOpenLeverage}
         disabled={disabled}
-        className="flex-1 tabular-nums text-muted-foreground hover:text-foreground"
+        className={`${BAR_BUTTON_CLASS} tabular-nums`}
         type="button"
       >
         {effectiveLeverage}x

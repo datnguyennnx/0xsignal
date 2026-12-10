@@ -36,7 +36,7 @@ export function MarketHeader({
   return (
     <GridRow
       columns={columns}
-      className="py-1 type-label font-medium text-muted-foreground uppercase tracking-wider"
+      className="py-1 type-label font-medium text-muted-foreground uppercase tracking-(--tracking-label)"
     >
       {columns.map((col) => (
         <HeaderCell key={col.id} col={col} sortBy={sortBy} sortDesc={sortDesc} onSort={onSort} />

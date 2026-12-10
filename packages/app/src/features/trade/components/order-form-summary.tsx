@@ -21,32 +21,30 @@ export function OrderFormSummary({
   onPlaceOrder,
 }: OrderFormSummaryProps) {
   return (
-    <>
-      <div className="flex flex-col gap-1">
-        <FieldRow
-          label="Order Value"
-          value={
-            orderValue > 0
-              ? sizeAsset === QUOTE_ASSET
-                ? formatCompactUsd(orderValue)
-                : `${formatAxis(orderValue)} ${sizeAsset}`
-              : "—"
-          }
-        />
-        <FieldRow
-          label="Margin Required"
-          value={marginRequired > 0 ? formatCompactUsd(marginRequired) : "—"}
-        />
-      </div>
+    <div className="flex flex-col gap-field">
+      <FieldRow
+        label="Order Value"
+        value={
+          orderValue > 0
+            ? sizeAsset === QUOTE_ASSET
+              ? formatCompactUsd(orderValue)
+              : `${formatAxis(orderValue)} ${sizeAsset}`
+            : "—"
+        }
+      />
+      <FieldRow
+        label="Margin Required"
+        value={marginRequired > 0 ? formatCompactUsd(marginRequired) : "—"}
+      />
 
       <Button
         variant="cta"
         onClick={onPlaceOrder}
         disabled={!canPlace || isPending}
-        className="mt-0 w-full font-semibold uppercase tracking-wider transition-[background-color,scale] duration-(--dur-fast) ease-premium active:scale-[0.98]"
+        className="w-full font-semibold uppercase tracking-(--tracking-label) transition-[background-color,scale] duration-(--dur-fast) ease-premium @max-[14rem]:px-1 @max-[14rem]:tracking-(--tracking-body)"
       >
         {isPending ? "Placing Order..." : "Place Order"}
       </Button>
-    </>
+    </div>
   );
 }

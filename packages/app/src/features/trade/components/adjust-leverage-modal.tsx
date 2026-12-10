@@ -7,7 +7,7 @@ import {
   DialogHeader,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { ConnectWalletDialog } from "@/components/connect-wallet-dialog";
+import { CONNECT_WALLET_KEYS, ConnectWalletMount } from "@/components/connect-wallet-loader";
 import { useAdjustLeverageMutation } from "../hooks/use-adjust-leverage-mutation";
 import { AdjustLeveragePanel } from "./adjust-leverage-panel";
 
@@ -35,16 +35,14 @@ export function AdjustLeverageModal({
   onConfirm,
 }: AdjustLeverageModalProps) {
   const [leverage, setLeverage] = useState(currentLeverage);
-  const { isPending, confirm, isConnectWalletOpen, closeConnectWallet } = useAdjustLeverageMutation(
-    {
-      symbol,
-      assetIndex,
-      isCross,
-      leverage,
-      onConfirm,
-      onOpenChange,
-    },
-  );
+  const { isPending, confirm } = useAdjustLeverageMutation({
+    symbol,
+    assetIndex,
+    isCross,
+    leverage,
+    onConfirm,
+    onOpenChange,
+  });
 
   // Adjust state during render: the component stays mounted while closed, so the draft
   // must be reset on the open transition, not only when the asset's leverage changes.
@@ -102,14 +100,7 @@ export function AdjustLeverageModal({
         <Button variant="cta" onClick={confirm} disabled={isPending} className="w-full">
           {isPending ? `Setting ${leverage}×...` : `Set ${leverage}× leverage`}
         </Button>
-        {isConnectWalletOpen && (
-          <ConnectWalletDialog
-            open={true}
-            onOpenChange={(nextOpen) => {
-              if (!nextOpen) closeConnectWallet();
-            }}
-          />
-        )}
+        <ConnectWalletMount mountKey={CONNECT_WALLET_KEYS.tradeAdjustLeverage} />
       </DialogContent>
     </Dialog>
   );

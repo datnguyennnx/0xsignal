@@ -138,7 +138,7 @@ export function OpenOrdersTable({
                 size="auto"
                 onClick={onCancelAll}
                 disabled={orderCount === 0 || isCancelPending}
-                className="type-label uppercase tracking-wider hover:bg-transparent hover:text-inherit disabled:cursor-not-allowed disabled:opacity-40 disabled:pointer-events-auto dark:hover:bg-transparent"
+                className="type-label uppercase tracking-(--tracking-label) hover:bg-transparent hover:text-inherit disabled:cursor-not-allowed disabled:opacity-40 disabled:pointer-events-auto dark:hover:bg-transparent"
               >
                 Cancel All
               </Button>

@@ -64,7 +64,7 @@ export function FundingHistoryTable({
         </TableBody>
       </Table>
       {state === "ready" && (
-        <div data-dense>
+        <div>
           <Pagination
             currentPage={paginated.currentPage}
             totalPages={paginated.totalPages}

@@ -1,5 +1,4 @@
 import { useCallback, useEffect, type RefObject, type UIEvent } from "react";
-import { Surface } from "@/components/surface/surface";
 import { MarketHeader } from "./trade-dropdown.columns";
 import { getColumns } from "../utils/trade-dropdown-columns";
 import { type CategoryTab } from "../utils/trade-dropdown";
@@ -25,8 +24,6 @@ function scheduleIdle(callback: () => void): () => void {
 }
 
 interface TradeDropdownPanelProps {
-  id: string;
-  position: { top: number; left: number };
   query: string;
   onQueryChange: (query: string) => void;
   category: CategoryTab;
@@ -86,8 +83,6 @@ function useTradeDropdownControls({
     });
   }, [rows, dataVersion]);
 
-  // Focus the dialog itself, never the search field: the input's focus ring must
-  // not paint on open, and Escape still arrives through the window listener.
   useEffect(() => {
     scrollRef.current?.closest<HTMLElement>('[role="dialog"]')?.focus();
   }, [scrollRef]);
@@ -124,8 +119,6 @@ function useTradeDropdownControls({
 }
 
 export function TradeDropdownPanel({
-  id,
-  position,
   query,
   onQueryChange,
   category,
@@ -161,22 +154,11 @@ export function TradeDropdownPanel({
   const { start, end, topSpacer, bottomSpacer } = range;
 
   return (
-    <Surface
-      id={id}
-      tier="floating"
-      radius="overlay"
-      material="glass"
-      thickness="regular"
-      role="dialog"
-      aria-label="Select market"
-      tabIndex={-1}
-      className="fixed z-50 flex max-h-[calc(100dvh-2rem)] flex-col overflow-hidden outline-none w-[calc(100vw-16px)] sm:w-[90vw] max-w-[62rem] text-popover-foreground"
-      style={{ top: position.top, left: position.left }}
-    >
+    <>
       <TradeSearch query={query} onQueryChange={handleQueryChange} onClear={handleClearQuery} />
       <TradeTabs category={category} onCategoryChange={handleCategoryChange} />
 
-      <div className="shrink-0">
+      <div className="table-head shrink-0">
         <MarketHeader columns={columns} sortBy={sortBy} sortDesc={sortDesc} onSort={onSort} />
       </div>
 
@@ -198,6 +180,6 @@ export function TradeDropdownPanel({
         scrollRef={scrollRef}
         rowHeight={rowHeight}
       />
-    </Surface>
+    </>
   );
 }

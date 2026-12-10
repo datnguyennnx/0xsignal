@@ -114,13 +114,7 @@ export function TwapContent({ readOnly = false }: { readOnly?: boolean } = {}) {
       <div className="shrink-0 pt-1.5">
         <TabsList variant="line" className="w-fit gap-1">
           {TWAP_SUB_TABS.map((sub) => (
-            <TabsTrigger
-              key={sub.value}
-              value={sub.value}
-              variant="text"
-              data-dense
-              className="type-control"
-            >
+            <TabsTrigger key={sub.value} value={sub.value} variant="text" className="type-control">
               {sub.label}
             </TabsTrigger>
           ))}

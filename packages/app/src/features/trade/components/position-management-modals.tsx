@@ -1,12 +1,10 @@
-import { useCallback, useMemo } from "react";
+import { useMemo } from "react";
 import type { OpenOrder } from "@0xsignal/shared";
 import { TpSlViewModal } from "./tp-sl-view-modal";
 import { CancelAllDialog } from "./cancel-all-dialog";
 import { CloseLimitModal } from "./close-limit-modal";
-import { ConnectWalletDialog } from "@/components/connect-wallet-dialog";
 import { toTpSlDisplay } from "../utils/tp-sl-view-utils";
 import { useHyperliquidMeta } from "../hooks/use-hyperliquid-meta";
-import { useAppStore } from "@/stores/use-app-store";
 
 export type TpSlOrder = OpenOrder;
 
@@ -45,12 +43,6 @@ export function PositionManagementModals({
   isPlacePending,
 }: PositionManagementModalsProps) {
   const { getPrecision } = useHyperliquidMeta();
-  const isConnectWalletOpen = useAppStore(
-    (s) => s.connectWalletOpen["trade-position-management"] ?? false,
-  );
-  const closeConnectWallet = useCallback(() => {
-    useAppStore.getState().closeConnectWallet("trade-position-management");
-  }, []);
 
   const tpSlModalProps = useMemo(() => {
     if (!tpSlOrder) return null;
@@ -95,15 +87,6 @@ export function PositionManagementModals({
         onConfirmLimitClose={onConfirmLimitClose}
         isPending={isPlacePending}
       />
-
-      {isConnectWalletOpen && (
-        <ConnectWalletDialog
-          open={true}
-          onOpenChange={(open) => {
-            if (!open) closeConnectWallet();
-          }}
-        />
-      )}
     </>
   );
 }

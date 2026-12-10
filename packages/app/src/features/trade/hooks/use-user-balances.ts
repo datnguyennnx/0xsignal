@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import type { ClearinghouseState, SpotClearinghouseState } from "@0xsignal/shared";
+import { isQuoteAsset } from "@/core/utils/instrument";
 import { toAsyncState, type AsyncState } from "@/lib/async-state";
 import { useClearinghouseState, useSpotClearinghouseState } from "./use-user-data";
 import {
@@ -104,7 +105,7 @@ function buildUserBalances(
   const marginSummary = chData?.marginSummary;
   const withdrawable = chData?.withdrawable;
 
-  const spotUsdc = spotData?.balances?.find((b) => b.coin === "USDC");
+  const spotUsdc = spotData?.balances?.find((b) => isQuoteAsset(b.coin));
   const spotUsdcTotal = spotUsdc ? Number(spotUsdc.total) : null;
   const spotUsdcHold = spotUsdc ? Number(spotUsdc.hold) : null;
 

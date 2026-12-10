@@ -1,11 +1,17 @@
 import { ScrollEdge } from "@/components/surface/scroll-edge";
+import { Surface } from "@/components/surface/surface";
 
 export function SigningDisabledNotice({ signingDisabled }: { signingDisabled: boolean }) {
   if (!signingDisabled) return null;
   return (
-    <p className="w-fit mb-2 shrink-0 rounded-control bg-muted/40 px-2 py-1 type-label text-muted-foreground">
+    <Surface
+      as="p"
+      surfaceRole="well"
+      radius="control"
+      className="w-fit mb-2 shrink-0 px-2 py-1 type-label text-muted-foreground"
+    >
       Viewing another account — connect a wallet to trade.
-    </p>
+    </Surface>
   );
 }
 

@@ -1,13 +1,15 @@
 /// <reference types="bun-types" />
-import { describe, expect, mock, test } from "bun:test";
+import { afterAll, describe, expect, mock, test } from "bun:test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import * as wagmiModule from "wagmi";
 import { renderMarkup } from "../../../../test/render";
+import { stubModule } from "../../../../test/isolate";
 import { MemoryRouter } from "react-router";
 
 import { Tabs } from "@/components/ui/tabs";
 import type { PositionRow } from "./positions-table";
 
-mock.module("wagmi", () => ({
+const wagmi = stubModule(wagmiModule, () => ({
   useConnection: () => ({ isConnected: false }),
   useConnect: () => ({ mutate: () => {}, isPending: false }),
   useConnectors: () => [],
@@ -17,6 +19,10 @@ mock.module("wagmi", () => ({
     mutateAsync: () => Promise.resolve("0x"),
   }),
 }));
+
+afterAll(() => {
+  wagmi.restore();
+});
 
 const { PositionManagementPanels } = await import("./position-management-panels");
 const { selectPositionManagementData, selectTabCounts } =

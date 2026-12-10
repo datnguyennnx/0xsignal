@@ -4,8 +4,8 @@ import { useCancelOrdersMutation } from "./use-cancel-orders-mutation";
 import { usePlaceOrder } from "./use-place-order";
 import { useHyperliquidMeta } from "./use-hyperliquid-meta";
 import { formatOrderSize } from "../utils/trade-math";
-import { UnauthenticatedError } from "@/lib/api-base";
-import { useAppStore } from "@/stores/use-app-store";
+import { handleUnauthenticated } from "./handle-unauthenticated";
+import { CONNECT_WALLET_KEYS } from "@/stores/use-app-store";
 import { toast } from "sonner";
 
 interface UsePositionActionsParams {
@@ -13,24 +13,14 @@ interface UsePositionActionsParams {
 }
 
 export function usePositionActions({ signingDisabled }: UsePositionActionsParams) {
-  const openConnectWallet = useCallback(() => {
-    useAppStore.getState().openConnectWallet("trade-position-management");
-  }, []);
-
   const { data: openOrders } = useOpenOrders(!signingDisabled);
   const cancelOrdersMutation = useCancelOrdersMutation();
   const { getPrecision } = useHyperliquidMeta();
 
-  const handlePlaceOrderError = useCallback(
-    (err: Error) => {
-      if (err instanceof UnauthenticatedError) {
-        openConnectWallet();
-        return;
-      }
-      toast.error(err.message);
-    },
-    [openConnectWallet],
-  );
+  const handlePlaceOrderError = useCallback((err: Error) => {
+    if (handleUnauthenticated(err, CONNECT_WALLET_KEYS.tradePositionManagement)) return;
+    toast.error(err.message);
+  }, []);
   const placeOrderMutation = usePlaceOrder(handlePlaceOrderError);
 
   const handleCancelOrder = useCallback(
@@ -40,14 +30,12 @@ export function usePositionActions({ signingDisabled }: UsePositionActionsParams
         { cancels: [{ symbol: coin, orderId: oid }] },
         {
           onError: (err) => {
-            if (err instanceof UnauthenticatedError) {
-              openConnectWallet();
-            }
+            handleUnauthenticated(err, CONNECT_WALLET_KEYS.tradePositionManagement);
           },
         },
       );
     },
-    [cancelOrdersMutation, openConnectWallet, signingDisabled],
+    [cancelOrdersMutation, signingDisabled],
   );
 
   const handleCancelAllConfirm = () => {
@@ -58,9 +46,7 @@ export function usePositionActions({ signingDisabled }: UsePositionActionsParams
       { cancels },
       {
         onError: (err) => {
-          if (err instanceof UnauthenticatedError) {
-            openConnectWallet();
-          }
+          handleUnauthenticated(err, CONNECT_WALLET_KEYS.tradePositionManagement);
         },
       },
     );

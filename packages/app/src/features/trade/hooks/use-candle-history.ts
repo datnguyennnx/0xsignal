@@ -4,7 +4,7 @@ import { toAsyncState } from "@/lib/async-state";
 import { api } from "@/services/api";
 import { getCandleSnapshot } from "@/services/hl-rest-client";
 import { queryKeys } from "@/lib/query-keys";
-import { normalizeSymbol } from "../lib/symbol";
+import { normalizeSymbol } from "@0xsignal/shared";
 import { resolveHlCoin } from "../lib/hl-market-stream";
 import { getIntervalMs, mapToHLInterval, type HLInterval } from "@/core/utils/hyperliquid";
 

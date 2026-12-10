@@ -1,32 +1,30 @@
-import type { RefObject } from "react";
+import type { ComponentProps } from "react";
 import { ChevronDown } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { splitDisplaySymbol } from "../utils/display-symbol";
 
-const LOGO_SLOT_CLASS = "size-icon shrink-0";
+const LOGO_SLOT_CLASS = "size-[calc(var(--text-title-lg)*1.2)] shrink-0";
 const LABEL_SLOT_CLASS = "flex items-baseline";
+const LABEL_TEXT_CLASS =
+  "text-(length:--text-title-lg) leading-(--line-height-title-lg) font-bold text-foreground tabular-nums";
 
-interface TradeDropdownTriggerProps {
-  triggerRef: RefObject<HTMLButtonElement | null>;
-  isOpen: boolean;
-  onToggle: () => void;
-  onPrefetch?: (() => void) | undefined;
+type TriggerButtonProps = Omit<ComponentProps<typeof Button>, "children" | "variant" | "size">;
+
+interface TradeDropdownTriggerProps extends TriggerButtonProps {
   displayLabel: string;
   displaySymbol?: string | undefined;
   logoUrl?: string | undefined;
-  contentId: string;
+  onPrefetch?: (() => void) | undefined;
 }
 
 export function TradeDropdownTrigger({
-  triggerRef,
-  isOpen,
-  onToggle,
-  onPrefetch,
   displayLabel,
   displaySymbol,
   logoUrl,
-  contentId,
+  onPrefetch,
+  className,
+  ...triggerProps
 }: TradeDropdownTriggerProps) {
   const symbolParts =
     displaySymbol !== undefined && displaySymbol !== "" ? splitDisplaySymbol(displaySymbol) : null;
@@ -34,15 +32,15 @@ export function TradeDropdownTrigger({
   return (
     <Button
       type="button"
-      ref={triggerRef}
       variant="ghost"
       size="md"
-      className="flex h-(--control-h-sm) min-w-24 items-center gap-1 px-(--control-px) cursor-pointer transition-colors hover:bg-muted/40"
-      onClick={onToggle}
+      {...triggerProps}
+      className={cn(
+        "flex h-(--control-h) min-w-24 items-center px-(--space-3) cursor-pointer transition-colors hover:bg-(--state-hover-fill)",
+        className,
+      )}
       onMouseEnter={onPrefetch}
       onFocus={onPrefetch}
-      aria-expanded={isOpen}
-      aria-controls={contentId}
       aria-label={`Select market, current ${displayLabel}`}
     >
       {logoUrl !== undefined && logoUrl !== "" ? (
@@ -58,18 +56,12 @@ export function TradeDropdownTrigger({
       )}
       <span className={LABEL_SLOT_CLASS}>
         {symbolParts === null ? (
-          <span className="type-title font-semibold text-foreground tabular-nums">
-            {displayLabel}
-          </span>
+          <span className={LABEL_TEXT_CLASS}>{displayLabel}</span>
         ) : (
           <>
-            <span className="type-title font-semibold text-foreground tabular-nums">
-              {symbolParts.base}
-            </span>
+            <span className={LABEL_TEXT_CLASS}>{symbolParts.base}</span>
             {symbolParts.quote !== "" && (
-              <span className="type-title font-semibold text-foreground tabular-nums">
-                -{symbolParts.quote}
-              </span>
+              <span className={LABEL_TEXT_CLASS}>-{symbolParts.quote}</span>
             )}
           </>
         )}
@@ -77,7 +69,9 @@ export function TradeDropdownTrigger({
       <ChevronDown
         className={cn(
           "size-icon text-muted-foreground transition-transform shrink-0",
-          isOpen && "rotate-180",
+          triggerProps["aria-expanded"] === true || triggerProps["aria-expanded"] === "true"
+            ? "rotate-180"
+            : undefined,
         )}
       />
     </Button>

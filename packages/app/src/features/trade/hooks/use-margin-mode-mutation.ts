@@ -1,11 +1,11 @@
-import { useCallback } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useConnection } from "wagmi";
 import { toast } from "sonner";
 import type { UpdateLeverageRequest } from "@/services/api";
 import { cancelAndInvalidateUserQueries, marginModeUserQueryKeys } from "./user-query-invalidation";
+import { handleUnauthenticated } from "./handle-unauthenticated";
 import { UnauthenticatedError } from "@/lib/api-base";
-import { useAppStore } from "@/stores/use-app-store";
+import { CONNECT_WALLET_KEYS } from "@/stores/use-app-store";
 
 interface UseMarginModeMutationParams {
   symbol: string;
@@ -26,13 +26,6 @@ export function useMarginModeMutation({
 }: UseMarginModeMutationParams) {
   const queryClient = useQueryClient();
   const { address, chainId } = useConnection();
-  const isConnectWalletOpen = useAppStore((s) => s.connectWalletOpen["trade-margin-mode"] ?? false);
-  const openConnectWallet = useCallback(() => {
-    useAppStore.getState().openConnectWallet("trade-margin-mode");
-  }, []);
-  const closeConnectWallet = useCallback(() => {
-    useAppStore.getState().closeConnectWallet("trade-margin-mode");
-  }, []);
 
   const mutation = useMutation({
     mutationFn: async (params: UpdateLeverageRequest) => {
@@ -56,10 +49,7 @@ export function useMarginModeMutation({
       onOpenChange(false);
     },
     onError: (err) => {
-      if (err instanceof UnauthenticatedError) {
-        openConnectWallet();
-        return;
-      }
+      if (handleUnauthenticated(err, CONNECT_WALLET_KEYS.tradeMarginMode)) return;
       console.error(`Failed to update margin mode for ${symbol}`, err);
       toast.error("Unable to update margin mode. Try again.");
     },
@@ -72,7 +62,5 @@ export function useMarginModeMutation({
   return {
     isPending: mutation.isPending,
     confirm,
-    isConnectWalletOpen,
-    closeConnectWallet,
   };
 }

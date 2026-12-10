@@ -31,10 +31,10 @@ export function MarginModeOptions({ mode, onModeChange }: MarginModeOptionsProps
           onModeChange("isolated");
         }}
         className={cn(
-          "w-full text-left px-4 py-3 rounded-panel border transition-[background-color,box-shadow,border-color,transform] duration-(--dur-fast) ease-standard active:brightness-95",
+          "w-full text-left px-4 py-3 rounded-control transition-[background-color,box-shadow,transform] duration-(--dur-fast) ease-standard active:brightness-95",
           mode === "isolated"
-            ? `${SELECTED_CARD_CLASS} shadow-[inset_0_0_0_1px_var(--border),inset_0_1px_0_var(--glass-rim-top),var(--shadow-e2)]`
-            : "border-(--option-card-border) bg-(--option-card-bg) hover:bg-(--control-hover-bg)",
+            ? SELECTED_CARD_CLASS
+            : "bg-(--option-card-bg) hover:bg-(--control-hover-bg)",
         )}
       >
         <div className="flex items-start justify-between gap-stack">
@@ -70,10 +70,10 @@ export function MarginModeOptions({ mode, onModeChange }: MarginModeOptionsProps
           onModeChange("cross");
         }}
         className={cn(
-          "w-full text-left px-4 py-3 rounded-panel border transition-[background-color,box-shadow,border-color,transform] duration-(--dur-fast) ease-standard active:brightness-95",
+          "w-full text-left px-4 py-3 rounded-control transition-[background-color,box-shadow,transform] duration-(--dur-fast) ease-standard active:brightness-95",
           mode === "cross"
-            ? `${SELECTED_CARD_CLASS} shadow-[inset_0_0_0_1px_var(--border),inset_0_1px_0_var(--glass-rim-top),var(--shadow-e2)]`
-            : "border-(--option-card-border) bg-(--option-card-bg) hover:bg-(--control-hover-bg)",
+            ? SELECTED_CARD_CLASS
+            : "bg-(--option-card-bg) hover:bg-(--control-hover-bg)",
         )}
       >
         <div className="flex items-start justify-between gap-stack">

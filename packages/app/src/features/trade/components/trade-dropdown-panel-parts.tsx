@@ -1,9 +1,11 @@
 import type { RefObject, UIEvent } from "react";
+import { useId } from "react";
 import { Search, X } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 import { ErrorState } from "@/components/error-state";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { ScrollEdge } from "@/components/surface/scroll-edge";
 import { MarketRow } from "./market-row";
 import { TAB_ORDER, TAB_TO_CATEGORY, type CategoryTab } from "../utils/trade-dropdown";
 import type { ColumnDef } from "../utils/trade-dropdown-columns";
@@ -21,21 +23,22 @@ export function TradeSearch({
   onQueryChange: (query: string) => void;
   onClear: () => void;
 }) {
+  const searchId = useId();
   return (
     <div className="p-3 shrink-0">
       <div className="relative">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-icon text-muted-foreground" />
-        <label htmlFor="trade-dropdown-search" className="sr-only">
+        <label htmlFor={searchId} className="sr-only">
           Search markets
         </label>
         <Input
-          id="trade-dropdown-search"
+          id={searchId}
           value={query}
           onChange={(e) => {
             onQueryChange(e.target.value);
           }}
           placeholder="Search market..."
-          className="pl-9 pr-8 bg-muted border-border rounded-control"
+          className="pl-9 pr-8"
         />
         {query && (
           <Button
@@ -65,7 +68,7 @@ export function TradeTabs({
     <div
       role="tablist"
       aria-label="Market categories"
-      className="flex shrink-0 items-center gap-1 rounded-control px-(--seg-inset) py-[calc(var(--seg-inset)_+_0.175rem)] -my-1 mx-1 overflow-x-auto scrollbar-hide"
+      className="flex shrink-0 items-center gap-1 rounded-control px-(--seg-inset) py-[calc(var(--seg-inset)_+_0.175rem)] -my-1 mx-1 overflow-x-auto scrollbar-none"
     >
       {TAB_ORDER.map((tab) => {
         const catKey = TAB_TO_CATEGORY[tab];
@@ -80,9 +83,9 @@ export function TradeTabs({
             onClick={() => {
               onCategoryChange(catKey);
             }}
-            className={`px-3 py-2 type-data font-medium whitespace-nowrap transition-colors cursor-pointer bg-transparent border-none focus-ring rounded-[calc(var(--radius-control)-var(--seg-inset))] ${
+            className={`px-3 py-2 type-data font-medium whitespace-nowrap transition-colors cursor-pointer bg-transparent border-none focus-ring rounded-control ${
               isActive
-                ? "bg-(--control-active-bg) text-foreground shadow-[inset_0_0_0_1px_var(--border)]"
+                ? "text-foreground shadow-(--selected-shadow)"
                 : "text-muted-foreground hover:bg-(--control-hover-bg) hover:text-foreground"
             }`}
           >
@@ -120,7 +123,6 @@ function TradeListStatus({
   return (
     <div className="flex flex-1 items-center justify-center min-h-[clamp(12rem,40dvh,18rem)]">
       <EmptyState
-        variant="panel"
         title={query ? "No results" : "No markets found"}
         description={
           query ? "Try a different search or filter." : "No markets are available in this category."
@@ -158,8 +160,8 @@ function TradeResultRow({
         onSelect(row);
       }}
       data-active={isActive ? "true" : "false"}
-      className={`w-full text-left transition-colors focus-ring-inset cursor-pointer select-none tap-highlight data-[active=false]:hover:bg-(--control-hover-bg) data-[active=false]:focus-visible:bg-(--control-hover-bg) ${
-        isActive ? "bg-(--control-active-bg)" : ""
+      className={`w-full text-left transition-colors focus-inset cursor-pointer select-none tap-highlight data-[active=false]:hover:bg-(--control-hover-bg) data-[active=false]:focus-visible:bg-(--control-hover-bg) ${
+        isActive ? "shadow-(--selected-shadow)" : ""
       }`}
       aria-current={isActive ? "true" : undefined}
     >
@@ -214,6 +216,7 @@ export function TradeListView({
       className="min-h-0 flex-auto overflow-y-auto overscroll-none flex flex-col"
       style={{ maxHeight: PANEL_LIST_ROW_COUNT * rowHeight }}
     >
+      <ScrollEdge />
       <TradeListStatus
         status={state.status}
         query={query}

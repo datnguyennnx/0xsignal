@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { useHyperliquidWs } from "./use-hyperliquid-ws";
-import { useMidPrice as useMidPriceValue } from "@/stores/use-market-data-store";
+import { useStoredMidPrice } from "@/stores/use-market-data-store";
 
 export function reportAllMidsError(error: Error): void {
   console.error("allMids WS error:", error);
@@ -18,9 +18,9 @@ function useAllMidsSubscription(enabled: boolean) {
  * @param coin - coin symbol as keyed in the `allMids` payload
  * @param enabled - whether the subscription is active (default true)
  */
-export function useMidPrice(coin: string, enabled = true): number | undefined {
+export function useLiveMidPrice(coin: string, enabled = true): number | undefined {
   const active = enabled && coin !== "";
-  const price = useMidPriceValue(active ? coin : "");
+  const price = useStoredMidPrice(active ? coin : "");
   const subscription = useAllMidsSubscription(active);
 
   useHyperliquidWs({

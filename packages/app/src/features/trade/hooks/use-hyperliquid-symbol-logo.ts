@@ -1,36 +1,23 @@
 import { useQuery } from "@tanstack/react-query";
+import { parseInstrument } from "@/core/utils/instrument";
 import { queryKeys } from "@/lib/query-keys";
-import { normalizeSymbol } from "../lib/symbol";
 
 const HYPERLIQUID_COIN_ICON_BASE = "https://app.hyperliquid.xyz/coins";
 
-function getSymbolLogoCandidates(symbol: string): string[] {
-  const normalized = normalizeSymbol(symbol).toUpperCase();
-  if (!normalized || normalized.startsWith("@")) return [];
+export function getSymbolLogoUrl(symbol: string): string | null {
+  const input = symbol.trim().toUpperCase();
+  if (input === "" || input.startsWith("@")) return null;
 
-  const candidates: string[] = [];
-  const addCandidate = (value: string) => {
-    const url = `${HYPERLIQUID_COIN_ICON_BASE}/${value}.svg`;
-    if (!candidates.includes(url)) candidates.push(url);
-  };
+  const instrument = parseInstrument(input);
+  if (instrument.symbol.startsWith("@")) return null;
 
-  if (normalized.includes(":")) {
-    const [dex, ...coinParts] = normalized.split(":");
-    if (dex && coinParts.length > 0) {
-      addCandidate(`${dex.toLowerCase()}:${coinParts.join(":")}`);
-      return candidates;
-    }
-  }
-
-  addCandidate(normalized);
-
-  const trimmed = normalized
-    .replace(/USDT?$/, "")
-    .replace(/USDC?$/, "")
-    .replace(/_PERP$/, "");
-  if (trimmed && trimmed !== normalized) addCandidate(trimmed);
-
-  return candidates;
+  const usesRawInput =
+    instrument.symbol === "" ||
+    (instrument.kind === "perp" &&
+      input.endsWith("USD") &&
+      input !== instrument.symbol.toUpperCase());
+  const coin = usesRawInput ? input : instrument.symbol;
+  return `${HYPERLIQUID_COIN_ICON_BASE}/${coin}.svg`;
 }
 
 const LOGO_PROBE_TIMEOUT_MS = 1500;
@@ -70,21 +57,9 @@ async function probeImageUrl(url: string): Promise<string | null> {
   }
 }
 
-async function resolveLogoUrl(symbol: string): Promise<string | null> {
-  const candidates = getSymbolLogoCandidates(symbol);
-  if (candidates.length === 0) return null;
-  // Probe in parallel and take the first hit; a sequential walk paid one timeout per miss.
-  try {
-    return await Promise.any(
-      candidates.map(async (url) => {
-        const found = await probeImageUrl(url);
-        if (found === null) throw new Error("logo missing");
-        return found;
-      }),
-    );
-  } catch {
-    return null;
-  }
+function resolveLogoUrl(symbol: string): Promise<string | null> {
+  const url = getSymbolLogoUrl(symbol);
+  return url === null ? Promise.resolve(null) : probeImageUrl(url);
 }
 
 export function hyperliquidSymbolLogoQueryOptions(symbol: string) {

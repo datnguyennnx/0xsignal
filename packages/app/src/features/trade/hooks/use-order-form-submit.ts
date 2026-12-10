@@ -4,8 +4,8 @@ import type { PlaceOrderRequest } from "@/services/api";
 import type { PlaceOrderEntry } from "@0xsignal/shared";
 import { usePlaceOrder } from "./use-place-order";
 import { formatOrderSize } from "../utils/trade-math";
-import { UnauthenticatedError } from "@/lib/api-base";
-import { useAppStore } from "@/stores/use-app-store";
+import { handleUnauthenticated } from "./handle-unauthenticated";
+import { CONNECT_WALLET_KEYS } from "@/stores/use-app-store";
 import { useIsSigningDisabled } from "@/hooks/use-effective-address";
 
 interface UseOrderFormSubmitParams {
@@ -38,26 +38,17 @@ export function useOrderFormSubmit({
   onPriceInvalid,
 }: UseOrderFormSubmitParams) {
   const signingDisabled = useIsSigningDisabled();
-  const openConnectWallet = useCallback(() => {
-    useAppStore.getState().openConnectWallet("trade-order-form");
-  }, []);
 
-  const handlePlaceOrderError = useCallback(
-    async (err: Error) => {
-      if (err instanceof UnauthenticatedError) {
-        openConnectWallet();
-        return;
-      }
-      const { BLOCKED_SIGNATURE_MESSAGE, findBlockedSignatureError } =
-        await import("@/services/exchange/typed-data-guard");
-      if (findBlockedSignatureError(err) !== null) {
-        toast.error(BLOCKED_SIGNATURE_MESSAGE);
-        return;
-      }
-      toast.error(err.message);
-    },
-    [openConnectWallet],
-  );
+  const handlePlaceOrderError = useCallback(async (err: Error) => {
+    if (handleUnauthenticated(err, CONNECT_WALLET_KEYS.tradeOrderForm)) return;
+    const { BLOCKED_SIGNATURE_MESSAGE, findBlockedSignatureError } =
+      await import("@/services/exchange/typed-data-guard");
+    if (findBlockedSignatureError(err) !== null) {
+      toast.error(BLOCKED_SIGNATURE_MESSAGE);
+      return;
+    }
+    toast.error(err.message);
+  }, []);
   const placeOrderMutation = usePlaceOrder((err) => {
     void handlePlaceOrderError(err);
   });

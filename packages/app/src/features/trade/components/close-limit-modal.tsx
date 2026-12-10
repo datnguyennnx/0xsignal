@@ -91,7 +91,7 @@ export function CloseLimitModal({
 
         <div className="space-y-3">
           <div className="space-y-3">
-            <Label className="type-label uppercase tracking-wider text-muted-foreground font-normal">
+            <Label className="type-label uppercase tracking-(--tracking-label) text-muted-foreground font-normal">
               Price (USDC)
             </Label>
             <div className="relative">
@@ -119,7 +119,7 @@ export function CloseLimitModal({
           </div>
 
           <div className="space-y-3">
-            <Label className="type-label uppercase tracking-wider text-muted-foreground font-normal">
+            <Label className="type-label uppercase tracking-(--tracking-label) text-muted-foreground font-normal">
               Size {position ? `(${position.coin})` : ""}
             </Label>
             <Input
@@ -137,7 +137,7 @@ export function CloseLimitModal({
             min={0}
             max={100}
             step={1}
-            className="**:data-[slot=slider-thumb]:hover:ring-4 **:data-[slot=slider-thumb]:hover:ring-ring **:data-[slot=slider-track]:hover:bg-muted/40 **:data-[slot=slider-range]:hover:brightness-110"
+            className="**:data-[slot=slider-track]:hover:bg-muted/40 **:data-[slot=slider-range]:hover:brightness-110"
           />
 
           <div className="space-y-2">

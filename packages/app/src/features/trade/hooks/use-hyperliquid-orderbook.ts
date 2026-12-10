@@ -7,7 +7,7 @@ import {
   Transport,
 } from "@0xsignal/sdk-hyperliquid";
 import { bookWriteMeta, useHyperliquidWs } from "./use-hyperliquid-ws";
-import { normalizeSymbol } from "../lib/symbol";
+import { normalizeSymbol } from "@0xsignal/shared";
 import { useMarketDataStore, useOrderbookData } from "@/stores/use-market-data-store";
 import { orderbookStoreKey } from "../lib/orderbook-book";
 import { queryKeys } from "@/lib/query-keys";

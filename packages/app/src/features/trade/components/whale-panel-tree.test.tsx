@@ -1,8 +1,10 @@
 /// <reference types="bun-types" />
-import { afterAll, afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { QueryClient, QueryClientProvider, type Query } from "@tanstack/react-query";
 import type { ReactElement } from "react";
+import * as wagmiModule from "wagmi";
 import { renderMarkup } from "../../../../test/render";
+import { stubModule } from "../../../../test/isolate";
 import { MemoryRouter } from "react-router";
 
 import { restoreDomGlobals } from "../../../../test/setup";
@@ -41,7 +43,7 @@ const wagmiStubs = () => ({
   }),
 });
 
-mock.module("wagmi", wagmiStubs);
+const wagmi = stubModule(wagmiModule, wagmiStubs);
 
 const authStoreModule = await import("@/stores/use-auth-store");
 const effectiveAddressModule = await import("@/hooks/use-effective-address");
@@ -56,27 +58,27 @@ const { TwapContent } = await import("./twap-content");
 
 // The whale route is simulated with the viewer signed in and connected, which is
 // the state where an unaddressed user hook would leak the viewer's own account.
-// The stubs are installed per test so `mock.restore()` in afterEach leaves the
-// modules the next file in this Bun process sees untouched.
-const installStubs = (): void => {
-  mock.module("wagmi", wagmiStubs);
+const spies: Array<{ mockRestore(): void }> = [];
 
+const installStubs = (): void => {
   const state = { ...authStoreModule.useAuthStore.getState(), isAuthenticated: true };
   function fakeUseAuthStore(): typeof state;
   function fakeUseAuthStore<T>(selector: (snapshot: typeof state) => T): T;
   function fakeUseAuthStore<T>(selector?: (snapshot: typeof state) => T): T | typeof state {
     return selector === undefined ? state : selector(state);
   }
-  spyOn(authStoreModule, "useAuthStore").mockImplementation(
-    Object.assign(fakeUseAuthStore, authStoreModule.useAuthStore, { getState: () => state }),
+  spies.push(
+    spyOn(authStoreModule, "useAuthStore").mockImplementation(
+      Object.assign(fakeUseAuthStore, authStoreModule.useAuthStore, { getState: () => state }),
+    ),
   );
 
-  spyOn(effectiveAddressModule, "useOwnAddress").mockReturnValue(OWN);
-  spyOn(effectiveAddressModule, "useWhaleAddress").mockReturnValue(WHALE);
-  spyOn(effectiveAddressModule, "useIsSigningDisabled").mockReturnValue(true);
+  spies.push(spyOn(effectiveAddressModule, "useOwnAddress").mockReturnValue(OWN));
+  spies.push(spyOn(effectiveAddressModule, "useWhaleAddress").mockReturnValue(WHALE));
+  spies.push(spyOn(effectiveAddressModule, "useIsSigningDisabled").mockReturnValue(true));
 
-  spyOn(exchangeModule, "submitPlaceOrder").mockImplementation(() => Promise.resolve());
-  spyOn(exchangeModule, "submitCancelOrders").mockResolvedValue("0x");
+  spies.push(spyOn(exchangeModule, "submitPlaceOrder").mockImplementation(() => Promise.resolve()));
+  spies.push(spyOn(exchangeModule, "submitCancelOrders").mockResolvedValue("0x"));
 };
 
 const renderTree = (element: ReactElement): { html: string; client: QueryClient } => {
@@ -140,10 +142,11 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  mock.restore();
+  for (const spy of spies.splice(0)) spy.mockRestore();
 });
 
 afterAll(() => {
+  wagmi.restore();
   restoreDomGlobals();
 });
 

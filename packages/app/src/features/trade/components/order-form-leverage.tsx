@@ -1,9 +1,7 @@
-import { useCallback } from "react";
+import { CONNECT_WALLET_KEYS, ConnectWalletMount } from "@/components/connect-wallet-loader";
 import { LeverageMarginBar } from "./leverage-margin-bar";
 import { AdjustLeverageModal } from "./adjust-leverage-modal";
 import { MarginModeModal } from "./margin-mode-modal";
-import { ConnectWalletDialog } from "@/components/connect-wallet-dialog";
-import { useAppStore } from "@/stores/use-app-store";
 
 interface OrderFormLeverageProps {
   signingDisabled?: boolean;
@@ -40,11 +38,6 @@ export function OrderFormLeverage({
   onConfirmLeverage,
   onConfirmMarginMode,
 }: OrderFormLeverageProps) {
-  const isConnectWalletOpen = useAppStore((s) => s.connectWalletOpen["trade-order-form"] ?? false);
-  const closeConnectWallet = useCallback(() => {
-    useAppStore.getState().closeConnectWallet("trade-order-form");
-  }, []);
-
   return (
     <>
       <LeverageMarginBar
@@ -80,14 +73,7 @@ export function OrderFormLeverage({
         symbol={symbol}
         onConfirm={onConfirmMarginMode}
       />
-      {isConnectWalletOpen && (
-        <ConnectWalletDialog
-          open={true}
-          onOpenChange={(open) => {
-            if (!open) closeConnectWallet();
-          }}
-        />
-      )}
+      <ConnectWalletMount mountKey={CONNECT_WALLET_KEYS.tradeOrderForm} />
     </>
   );
 }

@@ -1,10 +1,10 @@
-import { lazy, Suspense, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Surface } from "@/components/surface/surface";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList } from "@/components/ui/tabs";
+import { CONNECT_WALLET_KEYS, ConnectWalletMount } from "@/components/connect-wallet-loader";
 import { useOwnAddress } from "@/hooks/use-effective-address";
-import { useAppStore } from "@/stores/use-app-store";
-import { useAuthStore } from "@/stores/use-auth-store";
+import { loginPath, useAuthStore } from "@/stores/use-auth-store";
 import { PositionManagementPanels, PositionTabTriggers } from "./position-management-panels";
 import { PositionManagementModals } from "./position-management-modals";
 import { SigningDisabledNotice, PositionManagementScrollEdge } from "./position-management-chrome";
@@ -26,18 +26,15 @@ const TABS_CLASS = {
   flow: TABS_SURFACE,
 };
 
-const CONNECT_KEY = "trade-position-management";
-
-const ConnectWalletDialogLazy = lazy(() =>
-  import("@/components/connect-wallet-dialog").then((m) => ({ default: m.ConnectWalletDialog })),
-);
+const TABS_BODY_CLASS =
+  "@container relative isolate flex min-h-0 flex-1 flex-col overflow-y-auto rounded-panel [&_.scroll-edge]:z-(--z-table-head) [&_[data-slot=table-container]]:[container-type:normal] [&_[data-slot=table-container]]:flex-none [&_[data-slot=table-container]]:overflow-visible";
 
 /** No account on this route: one content-sized panel, no tab shell and no wallet queries. */
-function PositionManagementEmpty() {
-  const isConnectOpen = useAppStore((s) => s.connectWalletOpen[CONNECT_KEY] ?? false);
+function PositionManagementEmpty({ variant }: { variant: "fill" | "flow" }) {
+  const rootClass = variant === "fill" ? `h-full ${ROOT_CLASS.flow}` : ROOT_CLASS.flow;
 
   return (
-    <Surface tier="content" radius="panel" className={`${ROOT_CLASS.flow} min-h-(--empty-min-h)`}>
+    <Surface surfaceRole="card" radius="panel" className={`${rootClass} [&_thead]:hidden`}>
       <BalanceTable
         isChLoading={false}
         marginSummary={null}
@@ -48,16 +45,6 @@ function PositionManagementEmpty() {
         effectiveAccountTotal={0}
         effectiveAvailableBalance={0}
       />
-      {isConnectOpen && (
-        <Suspense fallback={null}>
-          <ConnectWalletDialogLazy
-            open={true}
-            onOpenChange={(open) => {
-              if (!open) useAppStore.getState().closeConnectWallet(CONNECT_KEY);
-            }}
-          />
-        </Suspense>
-      )}
     </Surface>
   );
 }
@@ -65,11 +52,7 @@ function PositionManagementEmpty() {
 /** A connected wallet without a session: the position reads are auth-gated, so ask for sign-in. */
 function PositionManagementSignIn({ variant }: { variant: "fill" | "flow" }) {
   return (
-    <Surface
-      tier="content"
-      radius="panel"
-      className={`${ROOT_CLASS[variant]} min-h-(--empty-min-h)`}
-    >
+    <Surface surfaceRole="card" radius="panel" className={ROOT_CLASS[variant]}>
       <div className="flex flex-1 flex-col items-center justify-center gap-1 p-panel text-center">
         <h3 className="type-control font-medium text-muted-foreground">
           Sign in to view your positions
@@ -78,7 +61,7 @@ function PositionManagementSignIn({ variant }: { variant: "fill" | "flow" }) {
           Sign in to see your balances, positions, and open orders.
         </p>
         <Button
-          render={<a href="/login" aria-label="Sign In" />}
+          render={<a href={loginPath()} aria-label="Sign In" />}
           nativeButton={false}
           variant="outline"
           className="mt-2"
@@ -118,6 +101,12 @@ function PositionManagementConnected({
   } = usePositionActions({ signingDisabled });
 
   const [activeTab, setActiveTab] = useState("balances");
+  const tabBodyRef = useRef<HTMLDivElement | null>(null);
+
+  const handleTabChange = useCallback((value: string) => {
+    tabBodyRef.current?.scrollTo({ top: 0 });
+    setActiveTab(value);
+  }, []);
 
   const {
     closeLimitPosition,
@@ -131,35 +120,36 @@ function PositionManagementConnected({
   } = usePositionModalsState({ submitCloseLimit, cancelAllConfirmed });
 
   return (
-    <Surface tier="content" radius="panel" className={ROOT_CLASS[variant]}>
+    <Surface surfaceRole="card" radius="panel" className={ROOT_CLASS[variant]}>
       <SigningDisabledNotice signingDisabled={signingDisabled} />
-      <Tabs value={activeTab} onValueChange={setActiveTab} className={TABS_CLASS[variant]}>
+      <Tabs value={activeTab} onValueChange={handleTabChange} className={TABS_CLASS[variant]}>
         <TabsList variant="line" className="shrink-0 flex gap-1">
           <PositionTabTriggers counts={tabCounts} />
         </TabsList>
 
-        {/* one scroll edge per view — Apple HIG scroll views */}
-        <PositionManagementScrollEdge variant={variant} />
+        <div ref={tabBodyRef} className={variant === "fill" ? TABS_BODY_CLASS : "contents"}>
+          <PositionManagementScrollEdge variant={variant} />
 
-        <PositionManagementPanels
-          signingDisabled={signingDisabled}
-          positions={positions}
-          isChLoading={isChLoading}
-          isChError={isChError}
-          onRetry={() => {
-            void retryPositions();
-          }}
-          readOnly={readOnly}
-          readOnlyAddress={readOnlyAddress}
-          onCloseMarket={handleCloseMarket}
-          onCloseLimit={setCloseLimitPosition}
-          onCancelOrder={handleCancelOrder}
-          onViewTpSl={setTpSlModalOrder}
-          onCancelAll={() => {
-            setCancelAllDialogOpen(true);
-          }}
-          isCancelPending={isCancelPending}
-        />
+          <PositionManagementPanels
+            signingDisabled={signingDisabled}
+            positions={positions}
+            isChLoading={isChLoading}
+            isChError={isChError}
+            onRetry={() => {
+              void retryPositions();
+            }}
+            readOnly={readOnly}
+            readOnlyAddress={readOnlyAddress}
+            onCloseMarket={handleCloseMarket}
+            onCloseLimit={setCloseLimitPosition}
+            onCancelOrder={handleCancelOrder}
+            onViewTpSl={setTpSlModalOrder}
+            onCancelAll={() => {
+              setCancelAllDialogOpen(true);
+            }}
+            isCancelPending={isCancelPending}
+          />
+        </div>
       </Tabs>
 
       <PositionManagementModals
@@ -193,13 +183,19 @@ export function PositionManagement({
   const ownAddress = useOwnAddress();
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
 
-  if (readOnlyAddress === undefined && ownAddress === undefined) {
-    return <PositionManagementEmpty />;
-  }
+  const panel =
+    readOnlyAddress === undefined && ownAddress === undefined ? (
+      <PositionManagementEmpty variant={variant} />
+    ) : readOnlyAddress === undefined && !isAuthenticated ? (
+      <PositionManagementSignIn variant={variant} />
+    ) : (
+      <PositionManagementConnected readOnlyAddress={readOnlyAddress} variant={variant} />
+    );
 
-  if (readOnlyAddress === undefined && !isAuthenticated) {
-    return <PositionManagementSignIn variant={variant} />;
-  }
-
-  return <PositionManagementConnected readOnlyAddress={readOnlyAddress} variant={variant} />;
+  return (
+    <>
+      {panel}
+      <ConnectWalletMount mountKey={CONNECT_WALLET_KEYS.tradePositionManagement} />
+    </>
+  );
 }

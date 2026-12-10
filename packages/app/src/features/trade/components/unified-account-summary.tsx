@@ -1,9 +1,7 @@
 import { formatCompactUsd, formatSignedPercent, formatSize } from "@/core/utils/formatters";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Button } from "@/components/ui/button";
 import { Region } from "@/components/region";
 import { cn } from "cn";
-import { useAppStore } from "@/stores/use-app-store";
 import { useUserBalances } from "../hooks/use-user-balances";
 import { FieldRow } from "./shared-table-components";
 
@@ -59,16 +57,6 @@ export function UnifiedAccountSummary() {
       empty={{
         title: "No account connected",
         description: "Connect a wallet to see your unified account.",
-        action: (
-          <Button
-            variant="outline"
-            onClick={() => {
-              useAppStore.getState().openConnectWallet("unified-account-summary");
-            }}
-          >
-            Connect Wallet
-          </Button>
-        ),
       }}
     >
       {(data) => {
@@ -86,7 +74,7 @@ export function UnifiedAccountSummary() {
         return (
           <div className={STACK}>
             <div className={ROW}>
-              <span className="type-label font-medium uppercase tracking-wider text-muted-foreground">
+              <span className="type-label font-medium uppercase tracking-(--tracking-label) text-muted-foreground">
                 Unified Account
               </span>
             </div>

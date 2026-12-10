@@ -2,13 +2,11 @@ import {
   useState,
   useMemo,
   useEffect,
-  useRef,
   useCallback,
   useDeferredValue,
-  useEffectEvent,
   startTransition,
 } from "react";
-import { createPortal } from "react-dom";
+import { Popover as PopoverPrimitive } from "@base-ui/react/popover";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { useTradeList } from "@/features/trade/hooks/use-trade-list";
@@ -16,9 +14,9 @@ import { useHyperliquidWs } from "@/features/trade/hooks/use-hyperliquid-ws";
 import { useVisibleAssetCtx } from "@/features/trade/hooks/use-visible-asset-ctx";
 import { useVisibleCoinWindow } from "@/features/trade/hooks/use-visible-coin-window";
 import { reportAllMidsError } from "@/features/trade/hooks/use-all-mids";
-import { computeOverlayPosition } from "@/features/trade/lib/overlay-position";
 import { buildMarketRows, selectMarketRows } from "@/features/trade/lib/market-row-data";
-import { withViewTransition } from "@/lib/view-transition";
+import { Surface } from "@/components/surface/surface";
+import { overlayHost, overlayZ } from "@/components/ui/overlay-layer";
 import { type CategoryTab, type TradeDropdownProps } from "../utils/trade-dropdown";
 import { TradeDropdownTrigger } from "./trade-dropdown-trigger";
 import { TradeDropdownPanel } from "./trade-dropdown-panel";
@@ -32,7 +30,6 @@ const TradeDropdownFn = ({
   currentDisplayName,
   onPrefetchMarkets,
 }: TradeDropdownProps) => {
-  const dropdownContentId = "trade-market-dropdown-content";
   const navigate = useNavigate();
   const [isOpen, setIsOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -40,8 +37,6 @@ const TradeDropdownFn = ({
   const [category, setCategory] = useState<CategoryTab>("all");
   const [sortBy, setSortBy] = useState<"name" | "change">("name");
   const [sortDesc, setSortDesc] = useState(false);
-  const [position, setPosition] = useState({ top: 0, left: 0 });
-  const triggerRef = useRef<HTMLButtonElement>(null);
   const { data, state, refetch, error, dataUpdatedAt } = useTradeList(isOpen);
 
   useHyperliquidWs({
@@ -78,33 +73,25 @@ const TradeDropdownFn = ({
 
   useVisibleAssetCtx(visibleCoins);
 
-  const handleClose = useCallback(() => {
-    resetScroll();
-    setIsOpen(false);
-    setQuery("");
-    triggerRef.current?.focus();
-  }, [resetScroll]);
-
-  const handleOpen = useCallback(() => {
-    withViewTransition(() => {
-      if (triggerRef.current) {
-        setPosition(
-          computeOverlayPosition(triggerRef.current.getBoundingClientRect(), {
-            width: window.innerWidth,
-            height: window.innerHeight,
-          }),
-        );
+  const handleOpenChange = useCallback(
+    (next: boolean) => {
+      if (next) {
+        setIsOpen(true);
+        return;
       }
-      setIsOpen(true);
-    });
-  }, []);
+      resetScroll();
+      setIsOpen(false);
+      setQuery("");
+    },
+    [resetScroll],
+  );
 
   const handleSelect = useCallback(
     (asset: { rawCoin: string }) => {
       void navigate(`/trade/${asset.rawCoin}`);
-      handleClose();
+      handleOpenChange(false);
     },
-    [navigate, handleClose],
+    [navigate, handleOpenChange],
   );
 
   const handleCategoryChange = useCallback((next: CategoryTab) => {
@@ -127,53 +114,41 @@ const TradeDropdownFn = ({
     [sortBy],
   );
 
-  const dismissOnOutsideInteraction = useEffectEvent(() => {
-    handleClose();
-  });
-
-  useEffect(() => {
-    if (!isOpen) return () => {};
-
-    const handleClickOutside = (e: MouseEvent) => {
-      if (!(e.target instanceof Element) || !e.target.closest("[data-trade-dropdown]")) {
-        dismissOnOutsideInteraction();
-      }
-    };
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") dismissOnOutsideInteraction();
-    };
-
-    document.addEventListener("mousedown", handleClickOutside);
-    window.addEventListener("keydown", handleKeyDown);
-
-    return () => {
-      document.removeEventListener("mousedown", handleClickOutside);
-      window.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [isOpen]);
-
   return (
-    <div className="relative" data-trade-dropdown>
-      <TradeDropdownTrigger
-        triggerRef={triggerRef}
-        isOpen={isOpen}
-        onToggle={isOpen ? handleClose : handleOpen}
-        onPrefetch={onPrefetchMarkets}
-        displayLabel={displayLabel}
-        displaySymbol={displaySymbol}
-        logoUrl={logoUrl}
-        contentId={dropdownContentId}
+    <PopoverPrimitive.Root open={isOpen} onOpenChange={handleOpenChange}>
+      <PopoverPrimitive.Trigger
+        render={
+          <TradeDropdownTrigger
+            displayLabel={displayLabel}
+            displaySymbol={displaySymbol}
+            logoUrl={logoUrl}
+            onPrefetch={onPrefetchMarkets}
+          />
+        }
       />
 
-      {isOpen &&
-        createPortal(
-          // Portalled to the body: an ancestor with `container-type` would become the
-          // containing block for `position: fixed` and displace the viewport coordinates.
-          <div data-trade-dropdown>
+      <PopoverPrimitive.Portal container={overlayHost()}>
+        <PopoverPrimitive.Positioner
+          align="start"
+          side="bottom"
+          sideOffset={8}
+          collisionPadding={8}
+          style={{ zIndex: overlayZ("popover") }}
+        >
+          <PopoverPrimitive.Popup
+            data-slot="popover-content"
+            initialFocus={false}
+            render={
+              <Surface
+                surfaceRole="overlay"
+                aria-label="Select market"
+                tabIndex={-1}
+                radius="overlay"
+              />
+            }
+            className="flex max-h-[calc(100dvh-2rem)] w-[calc(100vw-16px)] max-w-(--measure-page) flex-col overflow-hidden sm:w-[90vw] text-popover-foreground [--r-outer:var(--radius-overlay)] [--inset:var(--space-3)] [--r-inner:max(calc(var(--r-outer)_-_var(--inset)),var(--r-rect))]"
+          >
             <TradeDropdownPanel
-              id={dropdownContentId}
-              position={position}
               query={query}
               onQueryChange={setQuery}
               category={category}
@@ -195,10 +170,10 @@ const TradeDropdownFn = ({
               rowHeight={rowHeight}
               range={range}
             />
-          </div>,
-          document.body,
-        )}
-    </div>
+          </PopoverPrimitive.Popup>
+        </PopoverPrimitive.Positioner>
+      </PopoverPrimitive.Portal>
+    </PopoverPrimitive.Root>
   );
 };
 

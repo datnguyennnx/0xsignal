@@ -6,8 +6,9 @@ import {
   DialogDescription,
   DialogHeader,
 } from "@/components/ui/dialog";
+import { Surface } from "@/components/surface/surface";
 import { Button } from "@/components/ui/button";
-import { ConnectWalletDialog } from "@/components/connect-wallet-dialog";
+import { CONNECT_WALLET_KEYS, ConnectWalletMount } from "@/components/connect-wallet-loader";
 import { useMarginModeMutation } from "../hooks/use-margin-mode-mutation";
 import { MarginModeOptions } from "./margin-mode-options";
 
@@ -31,7 +32,7 @@ export function MarginModeModal({
   onConfirm,
 }: MarginModeModalProps) {
   const [mode, setMode] = useState<"cross" | "isolated">(currentMode);
-  const { isPending, confirm, isConnectWalletOpen, closeConnectWallet } = useMarginModeMutation({
+  const { isPending, confirm } = useMarginModeMutation({
     symbol,
     assetIndex,
     leverage: currentLeverage,
@@ -58,23 +59,20 @@ export function MarginModeModal({
         <div className="flex min-h-0 flex-col gap-section-tight overflow-y-auto">
           <MarginModeOptions mode={mode} onModeChange={setMode} />
 
-          <div className="flex items-center justify-between px-3 py-2 tier-well rounded-control border border-border/25">
+          <Surface
+            surfaceRole="well"
+            radius="control"
+            className="flex items-center justify-between px-3 py-2"
+          >
             <span className="type-data text-muted-foreground">Leverage for {symbol}</span>
             <span className="type-data tabular-nums text-foreground">{currentLeverage}x</span>
-          </div>
+          </Surface>
         </div>
 
         <Button variant="cta" onClick={confirm} disabled={isPending} className="w-full">
           {isPending ? `Setting ${mode}...` : mode === "isolated" ? "Set isolated" : "Set cross"}
         </Button>
-        {isConnectWalletOpen && (
-          <ConnectWalletDialog
-            open={true}
-            onOpenChange={(nextOpen) => {
-              if (!nextOpen) closeConnectWallet();
-            }}
-          />
-        )}
+        <ConnectWalletMount mountKey={CONNECT_WALLET_KEYS.tradeMarginMode} />
       </DialogContent>
     </Dialog>
   );

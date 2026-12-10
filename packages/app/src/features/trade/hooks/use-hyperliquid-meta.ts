@@ -4,9 +4,10 @@ import { getMarkets } from "@/services/api/market";
 import { queryKeys } from "@/lib/query-keys";
 import type { AggregatedMarket } from "@0xsignal/shared";
 import { toAsyncState } from "@/lib/async-state";
-import { parseSymbol } from "../lib/symbol";
+import { parseSymbol } from "@0xsignal/shared";
 import { buildAssetIndexMap, resolveAssetIndex } from "../lib/asset-index";
-import { calculatePxDecimals, MAX_DECIMALS_PERP, MAX_SIG_FIGS } from "../utils/trade-formatters";
+import { MAX_SIG_FIGS } from "@/core/utils/formatters";
+import { calculatePxDecimals, MAX_DECIMALS_PERP } from "../utils/trade-formatters";
 
 export interface AssetPrecision {
   pxDecimals: number;

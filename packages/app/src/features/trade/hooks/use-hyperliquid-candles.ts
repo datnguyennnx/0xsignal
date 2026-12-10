@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, useCallback, useMemo } from "react";
-import type { ChartDataPoint } from "@0xsignal/shared";
+import { normalizeSymbol, type ChartDataPoint } from "@0xsignal/shared";
 import { useHyperliquidWs } from "./use-hyperliquid-ws";
 import { useCandleHistory, fetchByRange } from "./use-candle-history";
-import { normalizeSymbol } from "../lib/symbol";
+import { encodeCandleKey } from "@/core/utils/instrument";
 import { mapToHLInterval, getIntervalMs, type HLInterval } from "@/core/utils/hyperliquid";
+import { CANDLE_LOAD_MORE_COOLDOWN_MS, CANDLE_SPINNER_MIN_MS } from "@/lib/timing";
 import { useMarketDataStore, useCandleData } from "@/stores/use-market-data-store";
 
 interface UseHyperliquidCandlesOptions {
@@ -13,8 +14,6 @@ interface UseHyperliquidCandlesOptions {
   enabled?: boolean;
 }
 
-const LOAD_MORE_COOLDOWN = 1000;
-const LOAD_MORE_SPINNER_MIN_MS = 280;
 const HAS_MORE_KEY_LIMIT = 8;
 
 const isChartDataPointArray = (value: unknown): value is ChartDataPoint[] => Array.isArray(value);
@@ -69,7 +68,7 @@ export function useHyperliquidCandles({
   limit = 200,
   enabled = true,
 }: UseHyperliquidCandlesOptions) {
-  const candleKey = `${normalizeSymbol(symbol)}:${interval}`;
+  const candleKey = encodeCandleKey(normalizeSymbol(symbol), interval);
 
   const [isConnected, setIsConnected] = useState(false);
   const [wsError, setWsError] = useState<Error | null>(null);
@@ -259,7 +258,7 @@ export function useHyperliquidCandles({
     }
 
     const elapsed = Date.now() - fetchIndicatorStartedAtRef.current;
-    const remaining = LOAD_MORE_SPINNER_MIN_MS - elapsed;
+    const remaining = CANDLE_SPINNER_MIN_MS - elapsed;
     if (remaining <= 0) {
       setIsFetching(false);
       return;
@@ -277,7 +276,7 @@ export function useHyperliquidCandles({
   const loadMore = useCallback(
     async (count: number = 200) => {
       if (isFetchingRef.current || !hasMoreRef.current) return;
-      if (Date.now() - lastLoadMoreTimeRef.current < LOAD_MORE_COOLDOWN) return;
+      if (Date.now() - lastLoadMoreTimeRef.current < CANDLE_LOAD_MORE_COOLDOWN_MS) return;
 
       const targetSymbol = symbolRef.current;
       const targetInterval = intervalRef.current;

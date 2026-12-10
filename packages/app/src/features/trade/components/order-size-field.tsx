@@ -1,4 +1,6 @@
 import type { ChangeEvent } from "react";
+import { useId } from "react";
+import { clamp } from "@/core/utils/clamp";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
@@ -50,6 +52,7 @@ export function OrderSizeField({
   const maxNotional = effectiveBalance * effectiveLeverage * MARGIN_BUFFER;
   const sliderPercent = deriveSliderPercent(size, maxNotional);
   const assetQtyDisplay = formatAssetQty(size, usablePrice, szDecimals, normalizedSymbol);
+  const sizeId = useId();
 
   const applyPercent = (pct: number) => {
     if (effectiveBalance <= 0 || effectiveLeverage <= 0) {
@@ -66,7 +69,7 @@ export function OrderSizeField({
 
   const handlePctInputChange = (e: ChangeEvent<HTMLInputElement>) => {
     const raw = e.target.value;
-    const pct = Math.min(100, Math.max(0, Number(raw) || 0));
+    const pct = clamp(Number(raw) || 0, 0, 100);
     applyPercent(pct);
   };
 
@@ -77,10 +80,10 @@ export function OrderSizeField({
   return (
     <>
       <div className="flex flex-col">
-        <div className="flex items-center justify-between mb-1">
+        <div className="flex flex-wrap items-center justify-between gap-inline mb-label">
           <Label
-            htmlFor="order-form-size"
-            className="type-label uppercase tracking-wider text-muted-foreground font-normal"
+            htmlFor={sizeId}
+            className="type-label uppercase tracking-(--tracking-label) text-muted-foreground font-normal"
           >
             Size ({safeSizeAsset})
           </Label>
@@ -103,7 +106,7 @@ export function OrderSizeField({
           )}
         </div>
         <Input
-          id="order-form-size"
+          id={sizeId}
           type="number"
           value={size}
           onChange={handleSizeChange}
@@ -117,7 +120,7 @@ export function OrderSizeField({
         )}
       </div>
 
-      <div className="flex items-center gap-field">
+      <div className="flex items-center gap-(--control-gap) @max-[15rem]:flex-col @max-[15rem]:items-stretch">
         <Slider
           value={[sliderPercent]}
           onValueChange={handleSliderCommit}
@@ -126,18 +129,20 @@ export function OrderSizeField({
           step={1}
           aria-label="Order size"
           title="Order size"
-          className="flex-1 **:data-[slot=slider-thumb]:hover:ring-4 **:data-[slot=slider-thumb]:hover:ring-ring **:data-[slot=slider-track]:hover:bg-muted/40 **:data-[slot=slider-range]:hover:brightness-110"
+          className="min-w-0 flex-1 **:data-[slot=slider-track]:hover:bg-(--control-hover-bg)"
         />
-        <Input
-          type="number"
-          min={0}
-          max={100}
-          value={sliderPercent}
-          onChange={handlePctInputChange}
-          aria-label="Size percentage"
-          className="w-[clamp(3.25rem,4vw,5rem)] text-center tabular-nums shrink-0"
-        />
-        <span className="type-label text-muted-foreground">%</span>
+        <div className="flex shrink-0 items-center gap-(--control-gap) @max-[15rem]:justify-end">
+          <Input
+            type="number"
+            min={0}
+            max={100}
+            value={sliderPercent}
+            onChange={handlePctInputChange}
+            aria-label="Size percentage"
+            className="w-[clamp(3.25rem,4vw,5rem)] text-center tabular-nums"
+          />
+          <span className="type-label text-muted-foreground shrink-0">%</span>
+        </div>
       </div>
     </>
   );

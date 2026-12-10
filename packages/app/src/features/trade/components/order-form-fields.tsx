@@ -1,7 +1,9 @@
 import type { ReactNode } from "react";
+import { useId } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Toggle } from "@/components/ui/toggle";
+import { Surface } from "@/components/surface/surface";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { QUOTE_ASSET } from "@/core/utils/hyperliquid";
@@ -41,7 +43,7 @@ interface OrderFormFieldsProps {
   onTpPercentChange: (value: string) => void;
   onSlPriceChange: (value: string) => void;
   onSlPercentChange: (value: string) => void;
-  footer: ReactNode;
+  accountSummary?: ReactNode;
 }
 
 interface TpSlPriceRowProps {
@@ -58,27 +60,27 @@ const TPSL_LABELS = {
     percentPlaceholder: "Gain",
     priceLabel: "Take profit price",
     percentLabel: "Take profit gain percent",
-    percentSuffix: "gain",
   },
   sl: {
     pricePlaceholder: "SL Price",
     percentPlaceholder: "Loss",
     priceLabel: "Stop loss price",
     percentLabel: "Stop loss percent",
-    percentSuffix: "loss",
   },
 } as const;
 
 function TpSlPriceRow({ kind, price, percent, onPriceChange, onPercentChange }: TpSlPriceRowProps) {
   const labels = TPSL_LABELS[kind];
+  const priceId = useId();
+  const percentId = useId();
   return (
-    <div className="row-actions">
-      <div className="flex-1">
-        <label htmlFor={`order-form-${kind}-price`} className="sr-only">
+    <div className="flex flex-wrap items-center gap-inline">
+      <div className="min-w-0 grow basis-20">
+        <label htmlFor={priceId} className="sr-only">
           {labels.priceLabel}
         </label>
         <Input
-          id={`order-form-${kind}-price`}
+          id={priceId}
           type="number"
           value={price}
           onChange={(e) => {
@@ -88,21 +90,21 @@ function TpSlPriceRow({ kind, price, percent, onPriceChange, onPercentChange }: 
           className="tabular-nums"
         />
       </div>
-      <div className="flex items-center gap-1">
-        <label htmlFor={`order-form-${kind}-${labels.percentSuffix}`} className="sr-only">
+      <div className="flex items-center gap-inline @max-[14rem]:w-full @max-[14rem]:justify-end">
+        <label htmlFor={percentId} className="sr-only">
           {labels.percentLabel}
         </label>
         <Input
-          id={`order-form-${kind}-${labels.percentSuffix}`}
+          id={percentId}
           type="number"
           value={percent}
           onChange={(e) => {
             onPercentChange(e.target.value);
           }}
           placeholder={labels.percentPlaceholder}
-          className="w-20 text-center tabular-nums"
+          className="w-[clamp(3.25rem,4vw,5rem)] text-center tabular-nums"
         />
-        <span className="type-label text-muted-foreground w-4">%</span>
+        <span className="type-label text-muted-foreground shrink-0">%</span>
       </div>
     </div>
   );
@@ -140,10 +142,15 @@ export function OrderFormFields({
   onTpPercentChange,
   onSlPriceChange,
   onSlPercentChange,
-  footer,
+  accountSummary,
 }: OrderFormFieldsProps) {
+  const priceId = useId();
   return (
-    <fieldset disabled={disabled} aria-disabled={disabled} className="contents">
+    <fieldset
+      disabled={disabled}
+      aria-disabled={disabled}
+      className="flex min-w-0 shrink-0 flex-col gap-stack"
+    >
       <Tabs
         value={orderType}
         onValueChange={(value: unknown) => {
@@ -151,13 +158,13 @@ export function OrderFormFields({
         }}
         className="shrink-0"
       >
-        <TabsList variant="line" className="w-full gap-1">
+        <TabsList variant="line" className="w-full gap-inline p-0">
           {(["market", "limit"] as const).map((type) => (
             <TabsTrigger
               key={type}
               value={type}
               variant="text"
-              className="flex-1 uppercase tracking-wider"
+              className="flex-1 truncate uppercase tracking-(--tracking-label)"
             >
               {type === "market" ? "Market" : "Limit"}
             </TabsTrigger>
@@ -165,119 +172,115 @@ export function OrderFormFields({
         </TabsList>
       </Tabs>
 
-      <div className="flex-1 min-h-0 flex flex-col overflow-y-auto panel-contain gap-3 pb-4">
-        <div className="relative flex rounded-control tier-well gap-1 mt-2">
-          <Toggle
-            pressed={side === "buy"}
-            onPressedChange={() => {
-              onSideChange("buy");
-            }}
-            material="none"
-            data-semantic-fill="gain"
-            className="relative z-10 flex-1 cursor-pointer font-semibold uppercase tracking-wider transition-[background-color,box-shadow,border-color,transform] duration-(--dur-fast) ease-standard hover:bg-transparent aria-pressed:bg-gain aria-pressed:shadow-[inset_0_1px_0_var(--semantic-fill-rim)] aria-pressed:hover:bg-gain active:brightness-90"
-          >
-            <span className={side === "buy" ? "text-gain-foreground" : "text-muted-foreground"}>
-              Buy / Long
-            </span>
-          </Toggle>
-          <Toggle
-            pressed={side === "sell"}
-            onPressedChange={() => {
-              onSideChange("sell");
-            }}
-            material="none"
-            data-semantic-fill="loss"
-            className="relative z-10 flex-1 cursor-pointer font-semibold uppercase tracking-wider transition-[background-color,box-shadow,border-color,transform] duration-(--dur-fast) ease-standard hover:bg-transparent aria-pressed:bg-loss aria-pressed:shadow-[inset_0_1px_0_var(--semantic-fill-rim)] aria-pressed:hover:bg-loss active:brightness-90"
-          >
-            <span className={side === "sell" ? "text-loss-foreground" : "text-muted-foreground"}>
-              Sell / Short
-            </span>
-          </Toggle>
-        </div>
+      <Surface surfaceRole="well" radius="control" className="relative flex gap-(--control-gap)">
+        <Toggle
+          pressed={side === "buy"}
+          onPressedChange={() => {
+            onSideChange("buy");
+          }}
+          surfaceRole="none"
+          className="relative z-10 flex-1 cursor-pointer bg-(--option-card-bg) font-semibold uppercase tracking-(--tracking-label) transition-[background-color,box-shadow,transform] duration-(--dur-fast) ease-standard hover:bg-(--control-hover-bg) aria-pressed:shadow-(--selected-shadow) active:brightness-90 [--focus-color:var(--gain)] @max-[14rem]:px-1"
+        >
+          <span className={side === "buy" ? "text-gain" : "text-muted-foreground"}>
+            Buy
+            <span className="hidden @min-[14rem]:inline"> / Long</span>
+          </span>
+        </Toggle>
+        <Toggle
+          pressed={side === "sell"}
+          onPressedChange={() => {
+            onSideChange("sell");
+          }}
+          surfaceRole="none"
+          className="relative z-10 flex-1 cursor-pointer bg-(--option-card-bg) font-semibold uppercase tracking-(--tracking-label) transition-[background-color,box-shadow,transform] duration-(--dur-fast) ease-standard hover:bg-(--control-hover-bg) aria-pressed:shadow-(--selected-shadow) active:brightness-90 [--focus-color:var(--destructive)] @max-[14rem]:px-1"
+        >
+          <span className={side === "sell" ? "text-destructive" : "text-muted-foreground"}>
+            Sell
+            <span className="hidden @min-[14rem]:inline"> / Short</span>
+          </span>
+        </Toggle>
+      </Surface>
 
-        {orderType === "limit" && (
-          <div className="flex flex-col">
-            <Label
-              htmlFor="order-form-price"
-              className="mb-1 type-label uppercase tracking-wider text-muted-foreground font-normal"
-            >
-              Price
-            </Label>
-            <Input
-              id="order-form-price"
-              type="number"
-              value={price}
-              onChange={(e) => {
-                onPriceChange(e.target.value);
-              }}
-              placeholder="0.00"
-              className="tabular-nums"
-              aria-invalid={priceInvalid}
+      {orderType === "limit" && (
+        <div className="flex flex-col">
+          <Label
+            htmlFor={priceId}
+            className="mb-label type-label uppercase tracking-(--tracking-label) text-muted-foreground font-normal"
+          >
+            Price
+          </Label>
+          <Input
+            id={priceId}
+            type="number"
+            value={price}
+            onChange={(e) => {
+              onPriceChange(e.target.value);
+            }}
+            placeholder="0.00"
+            className="tabular-nums"
+            aria-invalid={priceInvalid}
+          />
+        </div>
+      )}
+
+      <div className="flex flex-col gap-field">
+        <OrderSizeField
+          size={size}
+          onSizeChange={onSizeChange}
+          effectiveBalance={effectiveBalance}
+          effectiveLeverage={effectiveLeverage}
+          usablePrice={usablePrice}
+          szDecimals={szDecimals}
+          normalizedSymbol={normalizedSymbol}
+          safeSizeAsset={safeSizeAsset}
+          sizeAssetOptions={sizeAssetOptions}
+          onSizeAssetChange={onSizeAssetChange}
+        />
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-inline">
+        <span className="type-label text-muted-foreground">Available to Trade</span>
+        <span className="min-w-0 text-right type-label tabular-nums text-foreground">
+          {safeSizeAsset === QUOTE_ASSET
+            ? formatCompactUsd(effectiveBalance)
+            : `${formatAxis(effectiveBalance)} ${safeSizeAsset}`}
+        </span>
+      </div>
+
+      <div className="flex flex-col gap-field">
+        <Checkbox checked={reduceOnly} onCheckedChange={onReduceOnlyChange}>
+          <span className="type-label uppercase tracking-(--tracking-label) text-muted-foreground">
+            Reduce Only
+          </span>
+        </Checkbox>
+
+        <Checkbox checked={tpSlEnabled} onCheckedChange={onTpSlEnabledChange}>
+          <span className="type-label uppercase tracking-(--tracking-label) text-muted-foreground">
+            Take Profit / Stop Loss
+          </span>
+        </Checkbox>
+
+        {showTpSl && (
+          <div className="flex flex-col gap-field pl-4">
+            <TpSlPriceRow
+              kind="tp"
+              price={tpPrice}
+              percent={tpPercent}
+              onPriceChange={onTpPriceChange}
+              onPercentChange={onTpPercentChange}
+            />
+            <TpSlPriceRow
+              kind="sl"
+              price={slPrice}
+              percent={slPercent}
+              onPriceChange={onSlPriceChange}
+              onPercentChange={onSlPercentChange}
             />
           </div>
         )}
-
-        <div className="flex flex-col gap-field">
-          <OrderSizeField
-            size={size}
-            onSizeChange={onSizeChange}
-            effectiveBalance={effectiveBalance}
-            effectiveLeverage={effectiveLeverage}
-            usablePrice={usablePrice}
-            szDecimals={szDecimals}
-            normalizedSymbol={normalizedSymbol}
-            safeSizeAsset={safeSizeAsset}
-            sizeAssetOptions={sizeAssetOptions}
-            onSizeAssetChange={onSizeAssetChange}
-          />
-        </div>
-
-        <div className="flex items-center justify-between py-1">
-          <span className="type-label text-muted-foreground">Available to Trade</span>
-          <span className="type-label tabular-nums text-foreground">
-            {safeSizeAsset === QUOTE_ASSET
-              ? formatCompactUsd(effectiveBalance)
-              : `${formatAxis(effectiveBalance)} ${safeSizeAsset}`}
-          </span>
-        </div>
-
-        <div className="flex flex-col gap-field mt-4">
-          <Checkbox checked={reduceOnly} onCheckedChange={onReduceOnlyChange}>
-            <span className="type-label uppercase tracking-wider text-muted-foreground">
-              Reduce Only
-            </span>
-          </Checkbox>
-
-          <div className="flex flex-col gap-field">
-            <Checkbox checked={tpSlEnabled} onCheckedChange={onTpSlEnabledChange}>
-              <span className="type-label uppercase tracking-wider text-muted-foreground">
-                Take Profit / Stop Loss
-              </span>
-            </Checkbox>
-
-            {showTpSl && (
-              <div className="flex flex-col gap-field pl-4">
-                <TpSlPriceRow
-                  kind="tp"
-                  price={tpPrice}
-                  percent={tpPercent}
-                  onPriceChange={onTpPriceChange}
-                  onPercentChange={onTpPercentChange}
-                />
-                <TpSlPriceRow
-                  kind="sl"
-                  price={slPrice}
-                  percent={slPercent}
-                  onPriceChange={onSlPriceChange}
-                  onPercentChange={onSlPercentChange}
-                />
-              </div>
-            )}
-          </div>
-        </div>
       </div>
 
-      <div className="shrink-0 pt-3">{footer}</div>
+      {accountSummary !== undefined && <div className="min-w-0 shrink-0">{accountSummary}</div>}
     </fieldset>
   );
 }

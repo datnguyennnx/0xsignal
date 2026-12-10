@@ -1,7 +1,9 @@
 import type { ChangeEvent } from "react";
+import { useId } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
+import { Surface } from "@/components/surface/surface";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { cn } from "cn";
 import { AlertTriangleIcon } from "lucide-react";
@@ -34,34 +36,39 @@ export function AdjustLeveragePanel({
     maxLeverage,
   ];
 
-  // Ticks can repeat for low leverage caps; disambiguate with occurrence counts.
   const seenTicks = new Map<number, number>();
   const tickEntries = ticks.map((tick) => {
     const occurrence = (seenTicks.get(tick) ?? 0) + 1;
     seenTicks.set(tick, occurrence);
     return { tick, key: `${tick}x#${occurrence}` };
   });
+  const leverageId = useId();
 
   return (
     <div className="min-h-0 space-y-3 overflow-y-auto">
-      <div className="flex items-center justify-between rounded-control tier-well border border-border/25 px-3 py-2">
+      <Surface
+        surfaceRole="well"
+        radius="control"
+        className="flex items-center justify-between px-3 py-2"
+      >
         <span className="type-data text-muted-foreground">Current</span>
         <span className="type-data tabular-nums text-foreground">
           {currentLeverage}x — {isCross ? "Cross" : "Isolated"}
         </span>
-      </div>
+      </Surface>
 
       <div className="space-y-2">
-        <div className="flex items-center justify-between rounded-control tier-well border border-border/25 px-3 py-2">
-          <Label
-            htmlFor="adjust-leverage-input"
-            className="type-data font-normal text-muted-foreground"
-          >
+        <Surface
+          surfaceRole="well"
+          radius="control"
+          className="flex items-center justify-between px-3 py-2"
+        >
+          <Label htmlFor={leverageId} className="type-data font-normal text-muted-foreground">
             Leverage
           </Label>
           <div className="flex items-baseline">
             <Input
-              id="adjust-leverage-input"
+              id={leverageId}
               type="number"
               min={1}
               max={maxLeverage}
@@ -71,7 +78,7 @@ export function AdjustLeveragePanel({
             />
             <span className="type-title font-semibold tabular-nums text-foreground">x</span>
           </div>
-        </div>
+        </Surface>
 
         <Slider
           value={[leverage]}

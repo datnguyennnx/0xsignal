@@ -1,22 +1,20 @@
 import { useEffect, useRef, useState } from "react";
-import type {
-  MarketStreamClient,
-  MarketStreamMeta,
-  MarketSubscription,
-} from "../lib/market-stream-client";
+import type { MarketStreamClient, MarketStreamMeta } from "../lib/market-stream-client";
+import { isRecord } from "@/core/utils/identity";
 import {
   cancelMidsFlush,
   useMarketDataStore,
   type OrderbookSnapshotMeta,
 } from "@/stores/use-market-data-store";
 import { orderbookStoreKey } from "../lib/orderbook-book";
-import { normalizeSymbol } from "../lib/symbol";
+import { normalizeSymbol } from "@0xsignal/shared";
 import { isL2BookSnapshotPayload } from "../utils/market-stream-decoder";
 import { isTradeBatch, toTradeTicks } from "../lib/trade-tick";
+import type { WsMarketSubscription } from "@0xsignal/shared";
 import type { WsTrade } from "@0xsignal/sdk-hyperliquid/subscription";
 
 export interface UseHyperliquidWsOptions {
-  subscription: MarketSubscription | null;
+  subscription: WsMarketSubscription | null;
   /**
    * Optional message handler. If provided, the hook will NOT auto-route
    * messages to the store — the caller is responsible for handling them.
@@ -31,9 +29,6 @@ export interface UseHyperliquidWsOptions {
 interface WsSubscription {
   unsubscribe(): void;
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 /**
  * One parse per frame object, shared by every `allMids` registration. The stream
@@ -88,6 +83,20 @@ const tradeCoin = (
   return null;
 };
 
+type UnsupportedStoreChannel = "candle";
+
+/**
+ * Channels the store does not route, each with the reason it is dropped. A
+ * caller that needs one must pass `onMessage`, so the gap is visible here
+ * instead of being a silent no-op.
+ */
+const UNSUPPORTED_STORE_CHANNELS: Readonly<Record<UnsupportedStoreChannel, string>> = {
+  candle: "Candles are owned by the chart feed; callers must pass onMessage to consume them.",
+};
+
+const isUnsupportedStoreChannel = (ch: string): ch is UnsupportedStoreChannel =>
+  Object.hasOwn(UNSUPPORTED_STORE_CHANNELS, ch);
+
 /**
  * Shared auto-routing logic: routes market stream messages to the Zustand store.
  */
@@ -98,6 +107,7 @@ export function routeMarketMessageToStore(
   symbol?: string,
   requestedNSigFigs?: number | null,
 ): void {
+  if (isUnsupportedStoreChannel(ch)) return;
   if (ch === "l2Book") {
     const key = orderbookStoreKey(
       symbol !== undefined && symbol !== "" ? symbol : (meta?.coin ?? "unknown"),
@@ -120,14 +130,13 @@ export function routeMarketMessageToStore(
       useMarketDataStore.getState().pushTrades(coin, toTradeTicks(data));
     }
   }
-  // candle: caller must provide onMessage for now
 }
 
 type MarketStreamCallbacks = Parameters<MarketStreamClient["subscribe"]>[1];
 
 function openSubscription(
   client: MarketStreamClient,
-  subscription: MarketSubscription,
+  subscription: WsMarketSubscription,
   callbacks: MarketStreamCallbacks,
 ): Promise<WsSubscription> {
   const { channel, symbol, nSigFigs, interval } = subscription;

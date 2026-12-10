@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/services/api";
 import { queryKeys } from "@/lib/query-keys";
-import { parseSymbol } from "../lib/symbol";
+import { parseSymbol } from "@0xsignal/shared";
 
 export function tradeAnnotationQueryOptions(coin: string) {
   return {

@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { QUOTE_ASSET } from "@/core/utils/instrument";
 import { useClearinghouseState, useSpotClearinghouseState } from "../hooks/use-user-data";
 import { useHyperliquidMeta } from "../hooks/use-hyperliquid-meta";
 import { useTpSlOrchestration } from "../hooks/use-tp-sl-orchestration";
@@ -50,7 +51,7 @@ export function useOrderFormState({ symbol, markPrice }: UseOrderFormStateOption
   const [price, setPrice] = useState("");
   const [priceInvalid, setPriceInvalid] = useState(false);
 
-  const [sizeAsset, setSizeAsset] = useState("USDC");
+  const [sizeAsset, setSizeAsset] = useState<string>(QUOTE_ASSET);
 
   const { usablePrice, orderValue, marginRequired, isLong } = deriveOrderAmounts({
     markPrice,

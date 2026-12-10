@@ -6,6 +6,7 @@ import {
   DialogDescription,
   DialogHeader,
 } from "@/components/ui/dialog";
+import { Surface } from "@/components/surface/surface";
 import { formatCompactUsd } from "@/core/utils/formatters";
 import { type TpSlOrderDisplay } from "../utils/tp-sl-view-utils";
 
@@ -36,7 +37,7 @@ function DetailRow({ label, value, color }: { label: string; value: string; colo
 
 function OrderDetailBox({ order }: { order: TpSlOrderDisplay }) {
   return (
-    <div className="border border-border/40 rounded-control p-2 space-y-1">
+    <div className="rounded-(--r-inner) bg-(--option-card-bg) p-2 space-y-1">
       <DetailRow label="Order Type" value={order.type} />
       <DetailRow label="Side" value={getSideLabel(order.side)} color={getSideColor(order.side)} />
       <DetailRow label="Amount" value={formatCompactUsd(Number(order.sz))} />
@@ -59,7 +60,7 @@ export function TpSlViewModal({
 }: TpSlViewModalProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent layout="dialog" className="sm:max-w-2xl gap-stack">
+      <DialogContent layout="dialog" className="gap-stack">
         <DialogHeader>
           <DialogTitle>Take Profit / Stop Loss</DialogTitle>
           <DialogDescription className="type-label leading-relaxed">
@@ -95,11 +96,11 @@ export function TpSlViewModal({
               </div>
             </div>
           ) : (
-            <div className="rounded-control border border-border/25 bg-muted/40 px-2 py-1">
+            <Surface surfaceRole="well" radius="control" className="px-2 py-1">
               <p className="type-label text-muted-foreground text-center">
                 No TP/SL orders attached
               </p>
-            </div>
+            </Surface>
           )}
         </div>
       </DialogContent>

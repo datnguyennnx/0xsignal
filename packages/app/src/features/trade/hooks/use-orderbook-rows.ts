@@ -4,7 +4,8 @@ import { observeResize } from "@/lib/resize-observer";
 import {
   clampRowHeight,
   MAX_ROW_HEIGHT_REM,
-  MIN_ROW_HEIGHT_REM,
+  readDensityK,
+  rowHeightPx as denseRowHeightPx,
   rowsPerHalfFor,
   VISIBLE_ROWS,
 } from "../utils/orderbook-utils";
@@ -16,7 +17,7 @@ export function useOrderbookRows(): {
 } {
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const [rowsPerHalf, setRowsPerHalf] = useState<number>(() => VISIBLE_ROWS);
-  const [rowHeightPx, setRowHeightPx] = useState<number>(() => remToPx(MIN_ROW_HEIGHT_REM));
+  const [rowHeightPx, setRowHeightPx] = useState<number>(() => denseRowHeightPx(readDensityK()));
 
   useLayoutEffect(() => {
     const element = bodyRef.current;
@@ -30,7 +31,7 @@ export function useOrderbookRows(): {
       if (lastHeightPx <= 0) return;
       // The body sits below the column header and holds the spread strip plus
       // both halves, so the only chrome to subtract is the spread at its floor.
-      const minRowPx = remToPx(MIN_ROW_HEIGHT_REM);
+      const minRowPx = denseRowHeightPx(readDensityK());
       const maxRowPx = remToPx(MAX_ROW_HEIGHT_REM);
       const nextRows = rowsPerHalfFor(lastHeightPx, minRowPx);
       const nextRowHeightPx = clampRowHeight(lastHeightPx - minRowPx, nextRows, minRowPx, maxRowPx);

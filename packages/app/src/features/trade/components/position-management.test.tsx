@@ -1,11 +1,20 @@
 /// <reference types="bun-types" />
 import "../../../../test/setup";
-import { afterAll, afterEach, describe, expect, mock, test } from "bun:test";
+import { afterAll, afterEach, describe, expect, test } from "bun:test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createElement } from "react";
 import { MemoryRouter } from "react-router";
 
+import * as effectiveAddressModule from "@/hooks/use-effective-address";
+
 import { stubFetch } from "../../../test/fixtures";
+import { stubModule } from "../../../../test/isolate";
+
+import * as panelsModule from "./position-management-panels";
+import * as modalsModule from "./position-management-modals";
+import * as dataModule from "../hooks/use-position-management-data";
+import * as actionsModule from "../hooks/use-position-actions";
+import * as modalsStateModule from "../hooks/use-position-modals-state";
 
 const OWN = "0x0000000000000000000000000000000000000001";
 const realFetch = globalThis.fetch;
@@ -13,22 +22,22 @@ const noop = (): void => undefined;
 
 let ownAddress: string | undefined;
 
-mock.module("@/hooks/use-effective-address", () => ({
+const effectiveAddress = stubModule(effectiveAddressModule, () => ({
   useOwnAddress: () => ownAddress,
   useWhaleAddress: () => undefined,
   useIsSigningDisabled: () => false,
 }));
 
-mock.module("./position-management-panels", () => ({
+const panels = stubModule(panelsModule, () => ({
   PositionManagementPanels: () => createElement("div", { "data-testid": "position-panels" }),
   PositionTabTriggers: () => createElement("span", null, "tabs"),
 }));
 
-mock.module("./position-management-modals", () => ({
+const modals = stubModule(modalsModule, () => ({
   PositionManagementModals: () => null,
 }));
 
-mock.module("../hooks/use-position-management-data", () => ({
+const data = stubModule(dataModule, () => ({
   usePositionManagementData: () => ({
     readOnly: false,
     signingDisabled: false,
@@ -40,7 +49,7 @@ mock.module("../hooks/use-position-management-data", () => ({
   }),
 }));
 
-mock.module("../hooks/use-position-actions", () => ({
+const actions = stubModule(actionsModule, () => ({
   usePositionActions: () => ({
     handleCancelOrder: noop,
     handleCancelAllConfirm: () => false,
@@ -51,7 +60,7 @@ mock.module("../hooks/use-position-actions", () => ({
   }),
 }));
 
-mock.module("../hooks/use-position-modals-state", () => ({
+const modalsState = stubModule(modalsStateModule, () => ({
   usePositionModalsState: () => ({
     closeLimitPosition: null,
     setCloseLimitPosition: noop,
@@ -86,7 +95,12 @@ afterEach(() => {
   cleanup();
 });
 afterAll(() => {
-  mock.restore();
+  effectiveAddress.restore();
+  panels.restore();
+  modals.restore();
+  data.restore();
+  actions.restore();
+  modalsState.restore();
 });
 
 describe("PositionManagement with an anonymous wallet", () => {
