@@ -140,7 +140,7 @@ export const DEFAULT_APPEARANCE: AppearancePrefs & MaterialPresetPrefs = {
   radius: "default",
   marketColors: "default",
   lightMotion: "subtle",
-  materialPreset: "frosted",
+  materialPreset: "liquid",
   sunAzimuth: SUN.bearing,
   sunElevation: SUN.elevation,
   parallax: { ...SUN_GAINS },
@@ -148,7 +148,7 @@ export const DEFAULT_APPEARANCE: AppearancePrefs & MaterialPresetPrefs = {
   noise: 1,
 };
 
-export const DEFAULT_MATERIAL: ResolvedMaterial = { ...MATERIAL_PRESETS.frosted };
+export const DEFAULT_MATERIAL: ResolvedMaterial = { ...MATERIAL_PRESETS.liquid };
 
 interface NumericSpec {
   min: number;
@@ -278,7 +278,7 @@ export function migrateAppearance(value: unknown): ResolvedAppearance {
     : undefined;
   const glass = typeof raw.glass === "string" ? GLASS_TO_MATERIAL[raw.glass] : undefined;
   const hasSliders = MATERIAL_KEYS.some((key) => key in raw);
-  const materialPreset: MaterialPreset = stored ?? glass ?? (hasSliders ? "custom" : "frosted");
+  const materialPreset: MaterialPreset = stored ?? glass ?? (hasSliders ? "custom" : "liquid");
   const named = stored ?? glass;
   const base =
     named === undefined || named === "custom" ? DEFAULT_MATERIAL : MATERIAL_PRESETS[named];

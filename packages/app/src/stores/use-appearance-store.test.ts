@@ -68,15 +68,23 @@ beforeEach(() => {
 });
 
 describe("appearance store v4", () => {
-  test("defaults mirror the frosted preset and the current light rig", () => {
+  test("defaults mirror the liquid preset and the current light rig", () => {
     const state = readStore();
     const materialState = material();
-    const frosted = presetTable().frosted;
+    const liquid = presetTable().liquid;
 
-    expect(materialState.materialPreset).toBe("frosted");
+    expect(materialState.materialPreset).toBe("liquid");
     for (const key of materialKeys()) {
-      expect(materialState[key as keyof MaterialStore]).toBe(frosted[key]);
+      expect(materialState[key as keyof MaterialStore]).toBe(liquid[key]);
     }
+    expect(root("--material-alpha")).toBe(String(liquid.materialAlpha));
+    expect(root("--material-blur")).toBe(`${liquid.materialBlur}px`);
+    expect(root("--material-saturate")).toBe(String(liquid.materialSaturation));
+    expect(root("--material-tint-alpha")).toBe(String(liquid.materialTint));
+    expect(root("--material-specular")).toBe(String(liquid.materialSpecular));
+    expect(root("--material-refraction")).toBe(String(liquid.materialRefraction));
+    expect(root("--material-sheen")).toBe(String(liquid.materialSheen));
+    expect(root("--scrim-strength")).toBe(String(liquid.scrim));
     expect(state.wallpaper).toEqual({ preset: "sage" });
     expect(state.lightMotion).toBe("subtle");
     expect(state.sunAzimuth).toBe(348);
@@ -160,7 +168,7 @@ describe("appearance store v4", () => {
     expect(readStore().sunAzimuth).toBe(DEFAULT_APPEARANCE.sunAzimuth);
     expect(readStore().density).toBe(DEFAULT_APPEARANCE.density);
     expect(readStore().wallpaper).toEqual({ preset: "sage" });
-    expect(material().materialPreset).toBe("frosted");
+    expect(material().materialPreset).toBe("liquid");
   });
 
   test("wallpaper keeps only the bundled presets", () => {
@@ -193,8 +201,8 @@ describe("appearance store v4", () => {
 
     expect(saved.version).toBe(APPEARANCE_STORAGE_VERSION);
     expect(saved.state.sunAzimuth).toBe(20);
-    expect(saved.state.materialPreset).toBe("frosted");
-    expect(saved.state.materialBlur).toBe(24);
+    expect(saved.state.materialPreset).toBe("liquid");
+    expect(saved.state.materialBlur).toBe(presetTable().liquid.materialBlur);
     expect(saved.state.ambient).toBeUndefined();
     expect(saved.state.glass).toBeUndefined();
   });
@@ -233,7 +241,7 @@ describe("appearance store v4", () => {
     expect(readStore().ambientIntensity).toBe(0.4);
   });
 
-  test("rehydrates a v3 balanced blob as the frosted default", async () => {
+  test("rehydrates a v3 balanced blob as frosted", async () => {
     localStorage.setItem(
       APPEARANCE_STORAGE_KEY,
       JSON.stringify({
@@ -250,6 +258,23 @@ describe("appearance store v4", () => {
     expect(readStore().sunAzimuth).toBe(12);
   });
 
+  test("rehydrates a stored frosted blob as frosted", async () => {
+    localStorage.setItem(
+      APPEARANCE_STORAGE_KEY,
+      JSON.stringify({
+        version: APPEARANCE_STORAGE_VERSION,
+        state: { materialPreset: "frosted", materialBlur: 24, materialSpecular: 1 },
+      }),
+    );
+
+    await useAppearanceStore.persist.rehydrate();
+
+    expect(material().materialPreset).toBe("frosted");
+    for (const key of materialKeys()) {
+      expect(material()[key as keyof MaterialStore]).toBe(presetTable().frosted[key]);
+    }
+  });
+
   test("an explicitly chosen wallpaper survives a version bump", async () => {
     localStorage.setItem(
       APPEARANCE_STORAGE_KEY,
@@ -263,7 +288,7 @@ describe("appearance store v4", () => {
 
     expect(readStore().wallpaper).toEqual({ preset: "none" });
     expect(readStore().density).toBe("compact");
-    expect(material().materialPreset).toBe("frosted");
+    expect(material().materialPreset).toBe("liquid");
   });
 
   test("a theme flip repaints the mode wallpaper from the theme owner", () => {

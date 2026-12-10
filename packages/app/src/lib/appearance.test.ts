@@ -145,13 +145,19 @@ describe("material presets", () => {
     expect(new Set(signatures).size).toBe(PRESET_NAMES.length);
   });
 
-  test("frosted is the default and blurs 24px", () => {
-    expect(readPrefs(DEFAULT_APPEARANCE).materialPreset).toBe("frosted");
-    expect(materialDefault("materialBlur")).toBe(24);
-    expect(presetTable().frosted.materialBlur).toBe(24);
+  test("liquid is the default and a stored frosted still resolves", () => {
+    expect(readPrefs(DEFAULT_APPEARANCE).materialPreset).toBe("liquid");
+    expect(materialDefault("materialBlur")).toBe(18);
+    expect(presetTable().liquid.materialBlur).toBe(18);
 
     for (const key of materialKeys()) {
-      expect(materialDefault(key)).toBe(presetTable().frosted[key]);
+      expect(materialDefault(key)).toBe(presetTable().liquid[key]);
+    }
+
+    const stored = readResolved({ materialPreset: "frosted" });
+    expect(stored.materialPreset).toBe("frosted");
+    for (const key of materialKeys()) {
+      expect(stored[key]).toBe(presetTable().frosted[key]);
     }
   });
 
@@ -159,8 +165,8 @@ describe("material presets", () => {
     for (const name of [...PRESET_NAMES, "custom"]) {
       expect(readPrefs({ materialPreset: name }).materialPreset).toBe(name);
     }
-    expect(readPrefs({ materialPreset: "neon" }).materialPreset).toBe("frosted");
-    expect(readPrefs({ materialPreset: 7 }).materialPreset).toBe("frosted");
+    expect(readPrefs({ materialPreset: "neon" }).materialPreset).toBe("liquid");
+    expect(readPrefs({ materialPreset: 7 }).materialPreset).toBe("liquid");
   });
 
   test("clamps the material sliders to their specs with default fallbacks", () => {
@@ -355,14 +361,14 @@ describe("v4 migration", () => {
       wallpaper: { preset: "custom", url: "/w.webp" },
     });
 
-    expect(corrupt.materialPreset).toBe("frosted");
+    expect(corrupt.materialPreset).toBe("liquid");
     expect(corrupt.materialAlpha).toBe(DEFAULT_MATERIAL.materialAlpha);
     expect(corrupt.materialBlur).toBe(DEFAULT_MATERIAL.materialBlur);
     expect(corrupt.ambientIntensity).toBe(DEFAULT_APPEARANCE.ambientIntensity);
     expect(corrupt.wallpaper).toEqual({ preset: "sage" });
 
     const missing = readResolved(undefined);
-    expect(missing.materialPreset).toBe("frosted");
+    expect(missing.materialPreset).toBe("liquid");
     for (const key of materialKeys()) {
       expect(missing[key]).toBe(materialDefault(key));
     }
@@ -415,8 +421,8 @@ describe("selectPersistedAppearance", () => {
     expect(Object.keys(persisted).sort()).toEqual(
       [...Object.keys(DEFAULT_APPEARANCE), ...materialKeys()].sort(),
     );
-    expect(persisted.materialPreset).toBe("frosted");
-    expect(persisted.materialBlur).toBe(24);
+    expect(persisted.materialPreset).toBe("liquid");
+    expect(persisted.materialBlur).toBe(18);
     for (const key of materialKeys()) {
       expect(persisted[key]).toBe(materialDefault(key));
     }
