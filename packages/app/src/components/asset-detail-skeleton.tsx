@@ -1,11 +1,19 @@
 import { Skeleton } from "@/components/ui/skeleton";
-import { cellWidth, GRID_GUTTER_FRACTION } from "@/features/asset-detail/utils/collision";
+import { cellWidth, GRID_GUTTER_FRACTION } from "@/core/grid/collision";
+import { GRID_GUTTER_CSS, INITIAL_LAYOUT } from "@/core/grid/constants";
+
+function initialSpan(id: string, dimension: "w" | "h"): number {
+  return INITIAL_LAYOUT.find((panel) => panel.i === id)?.[dimension] ?? 0;
+}
 
 /** Panel width as the percentage the live dashboard places it at (see ResizableWrapper). */
 const panelWidth = (columns: number): string =>
   `${((columns * cellWidth() + (columns - 1) * GRID_GUTTER_FRACTION) * 100).toFixed(2)}%`;
-const WIDE_COLUMNS = `${panelWidth(16)} ${panelWidth(5)} ${panelWidth(5)}`;
+const WIDE_COLUMNS = ["chart", "orderbook", "orderform"]
+  .map((id) => panelWidth(initialSpan(id, "w")))
+  .join(" ");
 const WIDE_COLUMN_GAP = `${(GRID_GUTTER_FRACTION * 100).toFixed(2)}%`;
+const CHART_STACK_ROWS = `${initialSpan("chart", "h")}fr ${initialSpan("positions", "h")}fr`;
 
 export function AssetDetailSkeleton() {
   return (
@@ -21,7 +29,10 @@ export function AssetDetailSkeleton() {
           className="hidden @[80rem]:grid flex-1 min-h-0 grid-rows-[minmax(0,1fr)]"
           style={{ gridTemplateColumns: WIDE_COLUMNS, columnGap: WIDE_COLUMN_GAP }}
         >
-          <div className="min-h-0 grid grid-rows-[11fr_5fr] gap-2">
+          <div
+            className="min-h-0 grid"
+            style={{ gridTemplateRows: CHART_STACK_ROWS, rowGap: GRID_GUTTER_CSS }}
+          >
             <Skeleton className="min-h-0 rounded-panel" />
             <Skeleton className="min-h-0 rounded-panel" />
           </div>

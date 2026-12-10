@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { PageHeader } from "@/components/page-header";
 
 type PageShellVariant = "flow" | "fill";
 
@@ -12,14 +13,16 @@ const FRAME: Record<PageShellVariant, string> = {
 interface PageShellProps {
   readonly title: string;
   readonly variant: PageShellVariant;
-  readonly children: ReactNode;
+  readonly subtitle?: ReactNode;
+  readonly metric?: ReactNode;
+  readonly children?: ReactNode;
 }
 
 /** The one page frame shared by the portfolio, whales, and whale-detail routes. */
-export function PageShell({ title, variant, children }: PageShellProps) {
+export function PageShell({ title, variant, subtitle, metric, children }: PageShellProps) {
   return (
     <div className={FRAME[variant]}>
-      <h1 className="sr-only">{title}</h1>
+      <PageHeader title={title} subtitle={subtitle} metric={metric} />
       {children}
     </div>
   );

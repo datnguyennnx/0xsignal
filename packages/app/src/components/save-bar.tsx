@@ -18,8 +18,8 @@ export function SaveBar({ open, onSave, onReset, isSaving }: SaveBarProps) {
     >
       <div className="mx-auto w-full max-w-xl px-4 pb-4">
         <Surface
-          tier="floating"
-          radius="control"
+          surfaceRole="overlay"
+          radius="overlay"
           className="flex items-center justify-between gap-stack px-4 py-3"
         >
           <output aria-live="polite" className="type-body text-muted-foreground">

@@ -1,6 +1,8 @@
 import { cn } from "cn";
 
-import { STATE_ART_URL } from "@/lib/state-art-url";
+import stateArtUrl from "@/assets/state.webp";
+
+const STATE_ART_URL: string = stateArtUrl;
 
 type StateArtSize = "sm" | "md" | "lg";
 
