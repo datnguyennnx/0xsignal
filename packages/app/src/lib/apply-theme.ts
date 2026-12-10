@@ -1,24 +1,46 @@
-type ViewTransitionLike = { finished: Promise<unknown> };
+import { isViewTransition, VIEW_TRANSITION_ATTR } from "./view-transition";
 
-const VIEW_TRANSITION_ATTR = "data-view-transition";
+export type ThemeMode = "dark" | "light";
 
-type ResolvedTheme = "dark" | "light";
+export type ThemePreference = ThemeMode | "system";
 
-function writeRootTheme(theme: ResolvedTheme): void {
+export const THEME_STORAGE_KEY = "vite-ui-theme";
+
+export function isThemePreference(value: unknown): value is ThemePreference {
+  return value === "dark" || value === "light" || value === "system";
+}
+
+export function readThemePreference(): ThemePreference {
+  try {
+    const stored = localStorage.getItem(THEME_STORAGE_KEY);
+    return isThemePreference(stored) ? stored : "system";
+  } catch {
+    return "system";
+  }
+}
+
+export function writeThemePreference(theme: ThemePreference): void {
+  localStorage.setItem(THEME_STORAGE_KEY, theme);
+}
+
+export function getSystemTheme(): ThemeMode {
+  if (typeof window === "undefined") return "dark";
+  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
+
+export function resolveThemeMode(state: {
+  theme: ThemePreference;
+  systemTheme: ThemeMode;
+}): ThemeMode {
+  return state.theme === "system" ? state.systemTheme : state.theme;
+}
+
+function writeRootTheme(theme: ThemeMode): void {
   const root = document.documentElement;
   root.classList.remove("light", "dark");
   root.classList.add(theme);
   root.dataset.theme = theme;
   root.style.colorScheme = theme;
-}
-
-function isViewTransition(value: unknown): value is ViewTransitionLike {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "finished" in value &&
-    value.finished instanceof Promise
-  );
 }
 
 function prefersReducedMotion(): boolean {
@@ -34,8 +56,8 @@ function prefersReducedMotion(): boolean {
  * drives the toggle, so the snapshots and the icon agree on one theme.
  *
  * The transition start stays local rather than reusing `withViewTransition`:
- * the store is eager, and pulling the lazy overlay helper into the entry chunk
- * adds a hop to a route's chunk chain.
+ * the store is eager and clears its own attribute after the commit, while the
+ * overlay helper owns the lazy route path. Only the guard is shared.
  *
  * `writeRootTheme` runs synchronously inside the transition callback, so the
  * new snapshot is painted from the new palette even though React commits the
@@ -43,7 +65,7 @@ function prefersReducedMotion(): boolean {
  * old one.
  */
 export function applyTheme(
-  theme: ResolvedTheme,
+  theme: ThemeMode,
   commit: () => void,
   options?: { animate?: boolean },
 ): void {
@@ -72,4 +94,13 @@ export function applyTheme(
     .finally(() => {
       root.removeAttribute(VIEW_TRANSITION_ATTR);
     });
+}
+
+export function applyThemePreference(
+  theme: ThemePreference,
+  systemTheme: ThemeMode,
+  commit: () => void,
+  options?: { animate?: boolean },
+): void {
+  applyTheme(resolveThemeMode({ theme, systemTheme }), commit, options);
 }

@@ -1,10 +1,10 @@
 /** Local subset of the View Transitions API; avoids depending on the TS lib. */
-type ViewTransitionLike = { finished: Promise<unknown> };
+export type ViewTransitionLike = { finished: Promise<unknown> };
 
 /** Root flag CSS reads to suppress a component's own enter animation. */
-const VIEW_TRANSITION_ATTR = "data-view-transition";
+export const VIEW_TRANSITION_ATTR = "data-view-transition";
 
-function isViewTransition(value: unknown): value is ViewTransitionLike {
+export function isViewTransition(value: unknown): value is ViewTransitionLike {
   return (
     typeof value === "object" &&
     value !== null &&
