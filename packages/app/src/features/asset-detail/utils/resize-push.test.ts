@@ -1,8 +1,8 @@
 /// <reference types="bun-types" />
 import { describe, expect, test } from "bun:test";
 
-import { pushBelow } from "./resize-push";
-import type { LayoutItem } from "./types";
+import { pushBelow } from "@/core/grid/resize-push";
+import type { LayoutItem } from "@/core/grid/types";
 
 function item(i: string, x: number, y: number, w: number, h: number): LayoutItem {
   return { i, x, y, w, h };

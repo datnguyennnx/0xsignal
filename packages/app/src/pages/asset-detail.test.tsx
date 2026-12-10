@@ -1,10 +1,13 @@
 /// <reference types="bun-types" />
 import "../../test/setup";
-import { afterAll, afterEach, describe, expect, mock, test } from "bun:test";
+import { afterAll, afterEach, describe, expect, test } from "bun:test";
 import { createElement } from "react";
 import { MemoryRouter, Route, Routes } from "react-router";
 
+import { defaultInstrumentPath } from "@/lib/route-registry";
 import type { MarketPrice } from "@/services/api";
+
+import { stubModule } from "../../test/isolate";
 
 import { resolveAssetView } from "./asset-detail-view";
 
@@ -34,11 +37,11 @@ const retryPrice = (): Promise<void> => {
 
 // The real namespaces are snapshotted before their mocks register: bun keeps one
 // module registry per run, so a partial mock would erase exports other files use.
-const realAssetPrice = { ...(await import("@/features/asset-detail/hooks/use-asset-price")) };
-const realAnnotations = { ...(await import("@/features/trade/hooks/use-trade-annotation")) };
-const realLogo = { ...(await import("@/features/trade/hooks/use-hyperliquid-symbol-logo")) };
-const realTradeList = { ...(await import("@/features/trade/hooks/use-trade-list")) };
-const realStore = { ...(await import("@/stores/use-market-data-store")) };
+const realAssetPrice = await import("@/features/asset-detail/hooks/use-asset-price");
+const realAnnotations = await import("@/features/trade/hooks/use-trade-annotation");
+const realLogo = await import("@/features/trade/hooks/use-hyperliquid-symbol-logo");
+const realTradeList = await import("@/features/trade/hooks/use-trade-list");
+const realStore = await import("@/stores/use-market-data-store");
 const realStoreApi = realStore.useMarketDataStore;
 type MarketDataState = ReturnType<typeof realStoreApi.getState>;
 
@@ -84,36 +87,35 @@ const TradingGridStub = ({ symbol }: { readonly symbol: string }) =>
 const TradeDropdownStub = ({ currentSymbol }: { readonly currentSymbol: string }) =>
   createElement("span", { id: "trade-dropdown" }, currentSymbol);
 
-mock.module("@/features/asset-detail/components/asset-trading-grid", () => ({
-  AssetTradingGrid: TradingGridStub,
-}));
+const tradingGrid = stubModule(
+  await import("@/features/asset-detail/components/asset-trading-grid"),
+  () => ({ AssetTradingGrid: TradingGridStub }),
+);
 
-mock.module("@/features/trade/components/trade-dropdown", () => ({
-  TradeDropdown: TradeDropdownStub,
-}));
+const tradeDropdown = stubModule(
+  await import("@/features/trade/components/trade-dropdown"),
+  () => ({
+    TradeDropdown: TradeDropdownStub,
+  }),
+);
 
-mock.module("@/features/asset-detail/hooks/use-asset-price", () => ({
-  ...realAssetPrice,
+const assetPrice = stubModule(realAssetPrice, () => ({
   useAssetPrice: answerPriceQuery,
 }));
 
-mock.module("@/features/trade/hooks/use-trade-annotation", () => ({
-  ...realAnnotations,
+const tradeAnnotation = stubModule(realAnnotations, () => ({
   useTradeAnnotation: () => ({ data: undefined }),
 }));
 
-mock.module("@/features/trade/hooks/use-hyperliquid-symbol-logo", () => ({
-  ...realLogo,
+const symbolLogo = stubModule(realLogo, () => ({
   useHyperliquidSymbolLogo: () => ({ data: undefined }),
 }));
 
-mock.module("@/features/trade/hooks/use-trade-list", () => ({
-  ...realTradeList,
+const tradeList = stubModule(realTradeList, () => ({
   useTradeList: () => ({ data: undefined }),
 }));
 
-mock.module("@/stores/use-market-data-store", () => ({
-  ...realStore,
+const marketDataStore = stubModule(realStore, () => ({
   useMarketDataStore: mockedStoreApi,
 }));
 
@@ -124,7 +126,7 @@ function renderAssetRoute() {
   return renderDom(
     createElement(
       MemoryRouter,
-      { initialEntries: ["/trade/BTC"] },
+      { initialEntries: [defaultInstrumentPath()] },
       createElement(
         Routes,
         null,
@@ -135,7 +137,13 @@ function renderAssetRoute() {
 }
 
 afterAll(() => {
-  mock.restore();
+  tradingGrid.restore();
+  tradeDropdown.restore();
+  assetPrice.restore();
+  tradeAnnotation.restore();
+  symbolLogo.restore();
+  tradeList.restore();
+  marketDataStore.restore();
 });
 
 // A pending ticker yields `undefined` data; that must not become the skeleton or

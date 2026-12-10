@@ -1,5 +1,5 @@
 import { remToPx, subscribeRootFontSize } from "@/core/utils/rem";
-import { getGridGutter, getGridRowHeight } from "./constants";
+import { getGridGutter, getGridRowHeight } from "@/core/grid/constants";
 
 /** Parse a plain CSS length ("40px" / "2.5rem") to pixels; 0 for anything else. */
 function parseLengthPx(value: string): number {
@@ -27,7 +27,7 @@ subscribeRootFontSize(() => {
 const pitchByContainer = new WeakMap<HTMLElement, { epoch: number; value: number }>();
 
 /**
- * Resolve the DISPLAYED vertical row pitch (row height + 0.5rem gap) in pixels
+ * Resolve the DISPLAYED vertical row pitch (row height + one gutter) in pixels
  * for a gesture. When the declared token is a plain length this is exact; when
  * it is a clamp()/calc() the constant the stylesheet was built from is used,
  * so a gesture never needs a probe element to read the pitch back.

@@ -1,9 +1,10 @@
 import { memo, useRef, useState, useCallback, useEffect, useMemo, type CSSProperties } from "react";
 import { GripHorizontal } from "lucide-react";
-import type { LayoutItem, ResizeHandleAxis } from "../utils/types";
-import { GRID_ROW_PITCH_CSS } from "../utils/constants";
-import { cellWidth, GRID_GUTTER_FRACTION } from "../utils/collision";
+import type { LayoutItem, ResizeHandleAxis } from "@/core/grid/types";
+import { GRID_GUTTER_CSS, GRID_ROW_PITCH_CSS } from "@/core/grid/constants";
+import { cellWidth, GRID_GUTTER_FRACTION } from "@/core/grid/collision";
 import { useResizeGesture, type ResizeFrame } from "../hooks/use-resize-gesture";
+import { keyResizeFrame } from "../lib/resize-geometry";
 import { CornerHandles } from "./corner-handles";
 
 interface ResizableWrapperProps {
@@ -18,9 +19,7 @@ interface ResizableWrapperProps {
   minX?: number;
   minY?: number;
   onResizeCommit: (id: string, x: number, y: number, w: number, h: number) => void;
-  /** Called when the drag handle is pressed */
   onRepositionStart?: (id: string, e: React.PointerEvent<HTMLElement>) => void;
-  /** Whether this panel is currently being dragged */
   isDragged?: boolean;
   className?: string;
 }
@@ -40,58 +39,9 @@ function dragMarker(axis: ResizeHandleAxis, active: ResizeHandleAxis | null): ""
   return active === axis ? "" : undefined;
 }
 
-function clampSize(value: number, min: number, max: number): number {
-  return Math.max(min, Math.min(value, Math.max(min, max)));
-}
-
-const KEY_STEP = 1;
-
-/** Keyboard equivalent of a drag: an arrow moves the handle's edge by one grid cell. */
-function keyResizeFrame(
-  axis: ResizeHandleAxis,
-  item: LayoutItem,
-  key: string,
-  minW: number,
-  minH: number,
-  maxW: number,
-  maxH: number,
-  minX: number,
-  minY: number,
-): ResizeFrame | null {
-  const grow = key === "ArrowRight" || key === "ArrowDown";
-  const shrink = key === "ArrowLeft" || key === "ArrowUp";
-  if (!grow && !shrink) return null;
-
-  let { x, y, w, h } = item;
-
-  if (axis.includes("e")) {
-    w = clampSize(w + (grow ? KEY_STEP : -KEY_STEP), minW, maxW);
-  } else if (axis.includes("w")) {
-    const right = x + w;
-    w = clampSize(w + (grow ? -KEY_STEP : KEY_STEP), minW, Math.min(maxW, right - minX));
-    x = right - w;
-  }
-
-  if (axis.includes("s")) {
-    h = clampSize(h + (grow ? KEY_STEP : -KEY_STEP), minH, maxH);
-  } else if (axis.includes("n")) {
-    const bottom = y + h;
-    h = clampSize(h + (grow ? -KEY_STEP : KEY_STEP), minH, Math.min(maxH, bottom - minY));
-    y = bottom - h;
-  }
-
-  return { x, y, w, h };
-}
-
-/** Centred short grip; colour-only fade so reduced motion needs no special case. */
 const EDGE_PILL =
-  "pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-foreground/0 transition-colors duration-(--dur-fast) group-hover:bg-foreground/25 group-data-[resizing]:bg-foreground/40";
+  "pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-transparent transition-colors duration-(--dur-fast) group-hover:bg-(--control-hover-bg) group-data-[resizing]:bg-(--option-card-active-bg)";
 
-/**
- * Horizontal geometry is container-relative (fractions → %); vertical uses the
- * shared fluid row pitch. Percentage `left` (not a px transform) resolves against
- * the grid container, so a panel lands on its final X on the very first paint.
- */
 function frameCss({ x, y, w, h }: ResizeFrame): FrameCss {
   const cw = cellWidth();
   const cellStep = cw + GRID_GUTTER_FRACTION;
@@ -99,14 +49,10 @@ function frameCss({ x, y, w, h }: ResizeFrame): FrameCss {
     left: `${x * cellStep * 100}%`,
     top: `calc(${y} * ${GRID_ROW_PITCH_CSS})`,
     width: `${(w * cw + (w - 1) * GRID_GUTTER_FRACTION) * 100}%`,
-    height: `calc(${h} * var(--grid-row-height) + ${h - 1} * 0.5rem)`,
+    height: `calc(${h} * var(--grid-row-height) + ${h - 1} * ${GRID_GUTTER_CSS})`,
   };
 }
 
-/**
- * The single geometry writer. The gesture paints through this function and React
- * renders through it too, so the live ghost and the committed frame cannot drift.
- */
 function writeFrame(el: HTMLElement, frame: ResizeFrame): void {
   const css = frameCss(frame);
   el.style.left = css.left;
@@ -160,11 +106,11 @@ export const ResizableWrapper = memo(function ResizableWrapper({
     onResizeCommit,
   });
 
-  // Geometry snaps; only chrome fades, and only while idle.
   const style = useMemo<CSSProperties>(
     () => ({
       ...frameCss({ x: item.x, y: item.y, w: item.w, h: item.h }),
-      transition: isResizing || isDragged ? "none" : "box-shadow 120ms ease",
+      transition:
+        isResizing || isDragged ? "none" : "box-shadow var(--dur-fast) var(--ease-in-out)",
     }),
     [item.x, item.y, item.w, item.h, isResizing, isDragged],
   );
@@ -186,7 +132,7 @@ export const ResizableWrapper = memo(function ResizableWrapper({
 
   const handleKeyResize = useCallback(
     (axis: ResizeHandleAxis) => (e: React.KeyboardEvent<HTMLDivElement>) => {
-      const next = keyResizeFrame(axis, item, e.key, minW, minH, maxW, maxH, minX, minY);
+      const next = keyResizeFrame(axis, item, e.key, { minW, minH, maxW, maxH, minX, minY });
       if (next === null) return;
       e.preventDefault();
       applyFrame(next);
@@ -211,21 +157,9 @@ export const ResizableWrapper = memo(function ResizableWrapper({
       }}
       onMouseLeave={handlePanelMouseLeave}
     >
-      <div className="h-full w-full overflow-x-hidden overflow-y-auto rounded-panel">
+      <div className="grid h-full min-h-0 w-full min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] overflow-x-hidden overflow-y-auto rounded-panel *:min-h-0 *:min-w-0">
         {children}
       </div>
-
-      {/* Inset ring rides the tier rim's arc, above it, so hover/drag adds no second edge. */}
-      <div
-        aria-hidden="true"
-        className={`pointer-events-none absolute inset-0 z-10 rounded-panel ring-1 ring-inset transition-shadow duration-(--dur-fast) ${
-          isResizing || isDragged
-            ? "ring-foreground/40"
-            : isHovered
-              ? "ring-foreground/25"
-              : "ring-transparent"
-        }`}
-      />
 
       <button
         type="button"
@@ -238,7 +172,6 @@ export const ResizableWrapper = memo(function ResizableWrapper({
         <GripHorizontal className="size-icon text-muted-foreground" />
       </button>
 
-      {/* Edge grips: 10px strips whose pseudo-element doubles the inward grab depth */}
       <div
         role="separator"
         aria-orientation="horizontal"

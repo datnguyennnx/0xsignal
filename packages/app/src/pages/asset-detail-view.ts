@@ -1,5 +1,6 @@
 import type { AssetViewModel } from "@/features/asset-detail/components/asset-content";
-import { normalizeSymbol } from "@/features/trade/lib/symbol";
+import { normalizeSymbol } from "@0xsignal/shared";
+import { isSpot } from "@/core/utils/instrument";
 
 /** Zeroed ticker: the header fills these from the markets list and the WS mid. */
 function placeholderPrice(symbol: string): AssetViewModel["price"] {
@@ -26,7 +27,7 @@ export function resolveAssetView(
   ticker?: AssetViewModel["price"],
 ): AssetViewModel | null {
   if (rawCoin === "") return null;
-  return { symbol: rawCoin, price: ticker ?? placeholderPrice(rawCoin) };
+  return { symbol: rawCoin, isSpot: isSpot(rawCoin), price: ticker ?? placeholderPrice(rawCoin) };
 }
 
 /** The canonical URL to replace a non-canonical route coin with, or `null` when it already is. */

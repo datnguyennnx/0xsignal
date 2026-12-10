@@ -2,7 +2,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { computeResizeFrame } from "./resize-math";
-import type { ResizeFrame, ResizeLimits } from "./types";
+import type { ResizeFrame, ResizeLimits } from "@/core/grid/types";
 
 const DEFAULT_LIMITS: ResizeLimits = {
   minW: 1,

@@ -3,17 +3,15 @@ import {
   Suspense,
   useCallback,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
   type RefObject,
 } from "react";
 
-import { getRootFontSizePx } from "@/core/utils/rem";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { Region } from "@/components/region";
 import { Surface } from "@/components/surface/surface";
-import { type AsyncState } from "@/lib/async-state";
+import { Segmented, type SegmentedOption } from "@/components/ui/segmented";
 import { WalletProvider } from "@/components/wallet-provider";
 import { OrderbookWidget } from "@/features/trade/components/orderbook-widget";
 import { PositionManagement } from "@/features/trade/components/position-management";
@@ -21,47 +19,49 @@ import { OrderForm } from "@/features/trade/components/order-form";
 import { useHyperliquidMeta } from "@/features/trade/hooks/use-hyperliquid-meta";
 import { preloadChartChunk } from "@/features/chart/lib/preload-chart";
 import { AlertSheet } from "@/features/alerts/components/alert-sheet";
-import { useAlerts } from "@/features/alerts/hooks/use-alerts";
 import { DashboardGrid } from "./dashboard-grid";
+import { tradingLayoutAt, type TradingLayout } from "./module-grid";
+import { useAlertLevels } from "../hooks/use-alert-levels";
 
 const TradingChart = lazy(() => preloadChartChunk().then((m) => ({ default: m.TradingChart })));
 
-const WIDE_BREAKPOINT_REM = 80;
-const PRICE_SUBJECT_PREFIX = "price:";
+type PanelVariant = "fill" | "flow";
+type CompactView = "chart" | "book" | "trades";
 
-type ContainerMode = "wide" | "narrow";
+const COMPACT_VIEW_OPTIONS: readonly SegmentedOption<CompactView>[] = [
+  { value: "chart", label: "Chart" },
+  { value: "book", label: "Book" },
+  { value: "trades", label: "Trades" },
+];
 
 /** Viewport seed so the first commit paints a layout; the container refines it before paint. */
-function seedMode(): ContainerMode {
-  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return "narrow";
-  return window.matchMedia(`(min-width: ${WIDE_BREAKPOINT_REM}rem)`).matches ? "wide" : "narrow";
+function seedLayout(): TradingLayout {
+  if (typeof window === "undefined") return "compact";
+  return tradingLayoutAt(window.innerWidth, window.innerWidth);
 }
 
 /**
- * Measures the container itself, since the two layouts must never be mounted together. The
- * seeded mode keeps the first commit out of `null`, so no frame paints an empty grid.
+ * Measures the container itself, since the layouts must never be mounted together. The
+ * seeded layout keeps the first commit out of `null`, so no frame paints an empty grid.
  */
-function useContainerMode(ref: RefObject<HTMLDivElement | null>): ContainerMode {
-  const [mode, setMode] = useState<ContainerMode>(seedMode);
+function useTradingLayout(ref: RefObject<HTMLDivElement | null>): TradingLayout {
+  const [layout, setLayout] = useState<TradingLayout>(seedLayout);
 
   useLayoutEffect(() => {
     const element = ref.current;
-    const breakpointPx = WIDE_BREAKPOINT_REM * getRootFontSizePx();
-    const update = (width: number): void => {
-      setMode(width >= breakpointPx ? "wide" : "narrow");
-    };
     const observer = new ResizeObserver((entries) => {
-      for (const entry of entries) {
-        update(entry.contentRect.width);
+      const entry = entries.at(-1);
+      if (entry !== undefined) {
+        setLayout(tradingLayoutAt(entry.contentRect.width, window.innerWidth));
       }
     });
 
     if (element === null) {
-      setMode("narrow");
+      setLayout(tradingLayoutAt(0, window.innerWidth));
     } else {
       // Read while the tree is still unrendered: `inline-size` containment means the
       // container's own width never depends on its children, so this is the settled width.
-      update(element.getBoundingClientRect().width);
+      setLayout(tradingLayoutAt(element.getBoundingClientRect().width, window.innerWidth));
       observer.observe(element);
     }
 
@@ -70,7 +70,7 @@ function useContainerMode(ref: RefObject<HTMLDivElement | null>): ContainerMode 
     };
   }, [ref]);
 
-  return mode;
+  return layout;
 }
 
 interface AssetTradingGridProps {
@@ -88,30 +88,15 @@ export function AssetTradingGrid({
 }: AssetTradingGridProps) {
   const chartSymbol = symbol.toUpperCase();
   const containerRef = useRef<HTMLDivElement>(null);
-  const mode = useContainerMode(containerRef);
+  const layout = useTradingLayout(containerRef);
   const { getAssetIndex, state: metaState, refetch: refetchMeta } = useHyperliquidMeta();
   const assetIndex = getAssetIndex(symbol);
+  const [compactView, setCompactView] = useState<CompactView>("chart");
 
   // The chart is the primary alert entry point: a click carries its price here.
   const [alertPrice, setAlertPrice] = useState<number | null>(null);
   const [isAlertOpen, setIsAlertOpen] = useState(false);
-  const { data: alerts } = useAlerts();
-  const { alertCount, alertLevels } = useMemo(() => {
-    const levels = (alerts ?? []).flatMap((alert) => {
-      if (alert.kind !== "price" || !alert.enabled) return [];
-      const alertSymbol = alert.condition.subject.slice(PRICE_SUBJECT_PREFIX.length);
-      if (alertSymbol.toUpperCase() !== chartSymbol) return [];
-
-      return [
-        {
-          price: alert.condition.value,
-          severity: alert.severity,
-          label: alert.summary,
-        },
-      ];
-    });
-    return { alertCount: levels.length, alertLevels: levels };
-  }, [alerts, chartSymbol]);
+  const { alertLevels, alertCount, ruleCount } = useAlertLevels(chartSymbol);
 
   const openAlertSheet = useCallback((price: number | null) => {
     setAlertPrice(price);
@@ -124,8 +109,7 @@ export function AssetTradingGrid({
     <Suspense
       fallback={
         <Surface
-          tier="content"
-          material="plate"
+          surfaceRole="card"
           radius="panel"
           aria-hidden="true"
           className="h-full min-h-0 w-full"
@@ -147,31 +131,24 @@ export function AssetTradingGrid({
     </Suspense>
   );
 
-  const orderbookPanel = (
+  const orderbookPanel = (showViewSwitch: boolean, view?: "book" | "trades") => (
     <ErrorBoundary resetKey={symbol}>
-      <OrderbookWidget key={symbol} symbol={symbol} />
+      <OrderbookWidget key={symbol} symbol={symbol} showViewSwitch={showViewSwitch} view={view} />
     </ErrorBoundary>
   );
 
-  // The form's geometry is known, so pending metadata renders no placeholder at all.
-  const orderformState: AsyncState<number> =
-    metaState.status === "loading" || metaState.status === "idle"
-      ? { status: "loading" }
-      : metaState.status === "error"
-        ? metaState
-        : { status: "empty", reason: "no-results" };
-
-  const orderformPanel =
+  const orderformPanel = (variant: PanelVariant) =>
     assetIndex === null ? (
       <ErrorBoundary resetKey={symbol}>
-        <Surface
-          tier="content"
-          material="plate"
-          radius="panel"
-          className="h-full min-h-0 flex flex-col p-panel"
-        >
+        <Surface surfaceRole="card" radius="panel" className="h-full min-h-0 flex flex-col p-panel">
           <Region
-            state={orderformState}
+            state={
+              metaState.status === "error"
+                ? metaState
+                : metaState.status === "loading" || metaState.status === "idle"
+                  ? { status: "loading" }
+                  : { status: "empty", reason: "no-results" }
+            }
             label={`Order form for ${symbol}`}
             error={{
               title: `Trading isn't available for ${symbol}`,
@@ -192,48 +169,86 @@ export function AssetTradingGrid({
     ) : (
       <ErrorBoundary resetKey={symbol}>
         <WalletProvider>
-          <OrderForm key={symbol} symbol={symbol} assetIndex={assetIndex} markPrice={markPrice} />
+          <OrderForm
+            key={symbol}
+            symbol={symbol}
+            assetIndex={assetIndex}
+            markPrice={markPrice}
+            variant={variant}
+          />
         </WalletProvider>
       </ErrorBoundary>
     );
 
-  const positionsPanel = (
+  const positionsPanel = (variant: PanelVariant) => (
     <ErrorBoundary resetKey={symbol}>
       <WalletProvider>
-        <PositionManagement />
+        <PositionManagement variant={variant} />
       </WalletProvider>
     </ErrorBoundary>
   );
 
   return (
     <div ref={containerRef} className="container-query flex-1 min-h-0 flex flex-col">
-      {mode === "wide" ? (
+      {layout === "wide" ? (
         /* ===== WIDE (container ≥ 80rem): layout-driven canvas =====
            Panels are absolutely placed inside a canvas whose height follows the row count,
            so the default row band fills the region and a bigger user layout grows the
            canvas (the page scrolls) instead of clipping a panel. Each panel still scrolls
            internally when its own content exceeds it. */
         <DashboardGrid>
-          <div id="chart">{chartPanel}</div>
-          <div id="orderbook">{orderbookPanel}</div>
-          <div id="orderform">{orderformPanel}</div>
-          <div id="positions">{positionsPanel}</div>
+          <div id="chart" className="h-full min-h-0 w-full min-w-0">
+            {chartPanel}
+          </div>
+          <div id="orderbook" className="h-full min-h-0 w-full min-w-0">
+            {orderbookPanel(true)}
+          </div>
+          <div id="orderform" className="h-full min-h-0 w-full min-w-0">
+            {orderformPanel("fill")}
+          </div>
+          <div id="positions" className="h-full min-h-0 w-full min-w-0">
+            {positionsPanel("fill")}
+          </div>
         </DashboardGrid>
-      ) : (
-        /* ===== NARROW (container < 80rem): 2×2 Grid =====
-           Definite 1fr/1fr tracks — the split the pre-hydration skeleton reserves — so
-           late data cannot resize the rows. */
-        <div className="grid flex-1 min-h-0 grid-cols-[7fr_3fr] grid-rows-[minmax(0,1fr)_minmax(0,1fr)] gap-2">
-          <div className="min-w-0">{chartPanel}</div>
+      ) : layout === "split" ? (
+        /* ===== SPLIT (1024px ≤ viewport < 80rem): 2×2 Grid =====
+           The 12/4 row band mirrors the engine split, and every cell can shrink so
+           the page keeps the only scrollbar. */
+        <div className="grid flex-1 min-h-0 grid-cols-[7fr_3fr] grid-rows-[minmax(0,3fr)_minmax(0,1fr)] gap-2">
+          <div className="flex min-h-0 min-w-0 flex-col">{chartPanel}</div>
 
-          <div className="flex min-w-0 flex-col">{orderbookPanel}</div>
+          <div className="flex min-h-0 min-w-0 flex-col">{orderbookPanel(true)}</div>
 
           {/* The cell is the region scroller; each child owns its own internals. */}
           <div className="flex min-h-0 min-w-0 flex-col overflow-y-auto panel-contain-layout">
-            {positionsPanel}
+            {positionsPanel("fill")}
           </div>
 
-          <div className="flex min-h-0 min-w-0 flex-col panel-contain-layout">{orderformPanel}</div>
+          <div className="flex min-h-0 min-w-0 flex-col panel-contain-layout">
+            {orderformPanel("fill")}
+          </div>
+        </div>
+      ) : (
+        /* ===== COMPACT (viewport < 1024px): one column, one scroller =====
+           Chart, book and trades share one stage so switching never reflows the page;
+           the order form and the positions panel flow with the page below it. */
+        <div className="flex min-h-0 flex-1 flex-col gap-2">
+          <Segmented
+            options={COMPACT_VIEW_OPTIONS}
+            value={compactView}
+            onValueChange={setCompactView}
+            aria-label="Trade view"
+            sizing="fill"
+            className="shrink-0"
+          />
+
+          <div className="flex h-[clamp(18rem,52dvh,30rem)] min-w-0 shrink-0 flex-col">
+            {compactView === "chart" ? chartPanel : orderbookPanel(false, compactView)}
+          </div>
+
+          <div className="flex min-w-0 flex-col">{orderformPanel("flow")}</div>
+
+          <div className="flex min-w-0 flex-col">{positionsPanel("flow")}</div>
         </div>
       )}
       {isAlertOpen && (
@@ -248,7 +263,7 @@ export function AssetTradingGrid({
           defaultSymbol={chartSymbol}
           defaultPrice={alertPrice ?? undefined}
           variant="quick"
-          ruleCount={alerts?.length ?? 0}
+          ruleCount={ruleCount}
         />
       )}
     </div>

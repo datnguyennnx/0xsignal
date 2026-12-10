@@ -1,9 +1,9 @@
 /// <reference types="bun-types" />
 import { describe, expect, test } from "bun:test";
 
-import { clampToMin, getResizeBounds } from "./collision";
-import { GRID_COLS, DEFAULT_ROW_COUNT, RESIZE_ROW_CEILING } from "./constants";
-import type { LayoutItem } from "./types";
+import { clampToMin, getResizeBounds } from "@/core/grid/collision";
+import { GRID_COLS, DEFAULT_ROW_COUNT, RESIZE_ROW_CEILING } from "@/core/grid/constants";
+import type { LayoutItem } from "@/core/grid/types";
 
 function item(i: string, x: number, y: number, w: number, h: number): LayoutItem {
   return { i, x, y, w, h };

@@ -4,12 +4,16 @@ import { Button } from "@/components/ui/button";
 import type { MarketPrice } from "@/services/api";
 import { DEFAULT_INTERVAL } from "@/features/chart/utils/constants";
 import { TradeDropdown } from "@/features/trade/components/trade-dropdown";
-import { useMidPrice } from "@/features/trade/hooks/use-all-mids";
+import { useLiveMidPrice } from "@/features/trade/hooks/use-all-mids";
 import { useHyperliquidSymbolLogo } from "@/features/trade/hooks/use-hyperliquid-symbol-logo";
 import { useTradeAnnotation } from "@/features/trade/hooks/use-trade-annotation";
 import { useTradeList, type TradeListData } from "@/features/trade/hooks/use-trade-list";
-import { useAssetCtx } from "@/stores/use-market-data-store";
-import { deriveMarketHeaderValues } from "./market-header-values";
+import { useLiveAssetCtx } from "@/features/trade/hooks/use-live-asset-ctx";
+import {
+  deriveMarketHeaderValues,
+  formatHeaderPrice,
+  resolveLivePrice,
+} from "./market-header-values";
 import { AssetTradingGrid } from "./asset-trading-grid";
 import { MarketTerminalHeader } from "./market-terminal-header";
 import { MetricItem } from "./metric-item";
@@ -20,6 +24,7 @@ const isNonEmpty = (value: string | null | undefined): value is string =>
 
 export interface AssetViewModel {
   readonly symbol: string;
+  readonly isSpot: boolean;
   readonly price: MarketPrice;
 }
 
@@ -47,7 +52,8 @@ const FundingCountdown = memo(function FundingCountdown({
 }: {
   readonly nextFundingMs: number | null;
 }) {
-  return useFundingCountdown(nextFundingMs);
+  const countdown = useFundingCountdown(nextFundingMs);
+  return <span data-live-tick>{countdown}</span>;
 });
 
 /**
@@ -62,23 +68,17 @@ const LiveMarketHeader = memo(function LiveMarketHeader({
 }: LiveMarketHeaderProps) {
   // Scalar selectors: an unrelated coin's tick never re-renders this header.
   const upperSymbol = symbol.toUpperCase();
-  const mid = useMidPrice(symbol);
-  const upperMid = useMidPrice(upperSymbol, isSpot && upperSymbol !== symbol);
+  const mid = useLiveMidPrice(symbol);
+  const upperMid = useLiveMidPrice(upperSymbol, isSpot && upperSymbol !== symbol);
   const wsMid = mid ?? upperMid;
 
-  const quote = price.quote ?? null;
-  const ctx = useAssetCtx(isSpot ? "" : symbol);
+  const ctx = useLiveAssetCtx(isSpot ? "" : symbol);
   const nextFundingMs = useNextFundingTime(isSpot ? "" : symbol);
-  const livePrice = useMemo(() => {
-    if (wsMid !== undefined && wsMid > 0) return wsMid;
-    // Aggregated markets list — spot prices from spotMetaAndAssetCtxs
-    //    This is the authoritative source for spot mark prices when WebSocket
-    //    hasn't delivered data yet (cold load) or allMids doesn't include spot pairs.
-    if (isNonEmpty(tradeAsset?.markPx)) return Number(tradeAsset.markPx);
-    // REST API ticker (last resort). `null` is absence; `0` is a real zero quote.
-    if (quote === null) return null;
-    return quote.markPx !== null && quote.markPx !== 0 ? quote.markPx : quote.price;
-  }, [wsMid, quote, tradeAsset]);
+  const tradeMarkPx = tradeAsset?.markPx;
+  const livePrice = useMemo(
+    () => resolveLivePrice({ wsMid, tradeMarkPx, quote: price.quote }),
+    [wsMid, tradeMarkPx, price.quote],
+  );
 
   const derived = deriveMarketHeaderValues({
     isSpot,
@@ -87,22 +87,6 @@ const LiveMarketHeader = memo(function LiveMarketHeader({
     tradeAsset,
     ctx: isSpot ? undefined : ctx,
   });
-
-  // No quote is not a zero price: absence keeps the neutral "--", while a real
-  // zero quote flows through and renders "$0.00". The same metrics and the same
-  // flex-wrap slots render here so the row keeps its height until the first tick.
-  if (derived.markPrice === null) {
-    return (
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-        <MetricItem label={isSpot ? "Price" : "Mark"} value="--" />
-        {!isSpot && <MetricItem label="Oracle" value="--" />}
-        <MetricItem label="24h Change" value="--" />
-        <MetricItem label="24h Volume" value="--" />
-        {!isSpot && <MetricItem label="Open Interest" value="--" />}
-        {!isSpot && <MetricItem label="Funding / Countdown" value="--" />}
-      </div>
-    );
-  }
 
   return (
     <MarketTerminalHeader
@@ -114,7 +98,7 @@ const LiveMarketHeader = memo(function LiveMarketHeader({
       openInterest={derived.openInterest}
       fundingRate={derived.fundingRate}
       fundingCountdown={<FundingCountdown nextFundingMs={nextFundingMs} />}
-      marketType={derived.marketType}
+      marketType={isSpot ? "spot" : derived.marketType}
       marketCap={derived.marketCap}
       contractAddress={derived.contractAddress}
     />
@@ -132,7 +116,7 @@ function PriceHeaderError({
 }) {
   return (
     <div role="alert" className="flex flex-wrap items-center gap-x-4 gap-y-2">
-      <MetricItem label={isSpot ? "Price" : "Mark"} value="--" />
+      <MetricItem label={isSpot ? "Price" : "Mark"} value={formatHeaderPrice(null)} />
       <span className="type-label text-muted-foreground">Couldn&apos;t load the price.</span>
       {onRetry !== undefined && (
         <Button variant="outline" onClick={onRetry}>
@@ -150,7 +134,7 @@ export const AssetContent = memo(function AssetContent({
   onRetryPrice,
 }: AssetContentProps) {
   const price = asset.price;
-  const isSpot = symbol.includes("/");
+  const spotMarket = asset.isSpot;
 
   // The chart is keyed by symbol, so the interval lives here: a symbol switch
   // remounts the chart but keeps the interval the reader chose.
@@ -198,7 +182,7 @@ export const AssetContent = memo(function AssetContent({
   const [marketsIntent, setMarketsIntent] = useState(false);
   // Not useAssetContext: it reads the whole allMids map, which would re-render this
   // subtree (and everything below it) on every WebSocket message.
-  const { data: annotation } = useTradeAnnotation(isSpot ? "" : symbol);
+  const { data: annotation } = useTradeAnnotation(spotMarket ? "" : symbol);
   const { data: logoUrl } = useHyperliquidSymbolLogo(symbol);
   const { data: tradeList } = useTradeList(marketsIntent);
   const annotationName = annotation?.displayName;
@@ -212,7 +196,7 @@ export const AssetContent = memo(function AssetContent({
   const displaySymbol = tradeAsset?.displaySymbol;
 
   return (
-    <div ref={regionRef} className="container-fluid flex flex-col min-h-(--trading-region-height)">
+    <div ref={regionRef} className="container-fluid flex min-h-0 flex-1 flex-col">
       <header ref={headerRef} className="container-query shrink-0">
         <div className="flex flex-wrap items-center w-full min-w-0 gap-x-2">
           <TradeDropdown
@@ -225,11 +209,11 @@ export const AssetContent = memo(function AssetContent({
             }}
           />
           {priceError ? (
-            <PriceHeaderError isSpot={isSpot} onRetry={onRetryPrice} />
+            <PriceHeaderError isSpot={spotMarket} onRetry={onRetryPrice} />
           ) : (
             <LiveMarketHeader
               symbol={symbol}
-              isSpot={isSpot}
+              isSpot={spotMarket}
               price={price}
               tradeAsset={tradeAsset}
             />
@@ -246,13 +230,7 @@ export const AssetContent = memo(function AssetContent({
         symbol={symbol}
         interval={interval}
         onIntervalChange={handleIntervalChange}
-        markPrice={
-          price.quote == null
-            ? 0
-            : price.quote.markPx !== null && price.quote.markPx !== 0
-              ? price.quote.markPx
-              : price.quote.price
-        }
+        markPrice={resolveLivePrice({ quote: price.quote }) ?? 0}
       />
     </div>
   );

@@ -79,8 +79,7 @@ export function AssetDetail() {
   if (asset === null) return null;
 
   return (
-    <>
-      <h1 className="sr-only">{asset.symbol.toUpperCase()}</h1>
+    <div className="container-fluid flex min-h-0 flex-1 flex-col gap-section">
       <ErrorBoundary resetKey={pathname}>
         <AssetContent
           asset={asset}
@@ -89,6 +88,6 @@ export function AssetDetail() {
           onRetryPrice={handleRetry}
         />
       </ErrorBoundary>
-    </>
+    </div>
   );
 }

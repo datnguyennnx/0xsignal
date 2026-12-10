@@ -6,11 +6,11 @@ import {
   useLayoutEffect,
   type PointerEvent as ReactPointerEvent,
 } from "react";
-import type { LayoutItem, ResizeFrame, ResizeHandleAxis, ResizeLimits } from "../utils/types";
+import type { LayoutItem, ResizeFrame, ResizeHandleAxis, ResizeLimits } from "@/core/grid/types";
 import { computeResizeFrame } from "../utils/resize-math";
-import { cellWidth, snapToGridUnits } from "../utils/collision";
+import { cellWidth, snapToGridUnits } from "@/core/grid/collision";
 import { readRowPitchPx } from "../utils/row-pitch";
-import { RESIZE_ROW_CEILING } from "../utils/constants";
+import { RESIZE_ROW_CEILING } from "@/core/grid/constants";
 import { effectiveDelta, findScrollParent, resolveAutoScrollVelocity } from "./resize-auto-scroll";
 
 export type { ResizeFrame };

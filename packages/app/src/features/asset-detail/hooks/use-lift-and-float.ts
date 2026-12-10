@@ -1,7 +1,7 @@
 import { useRef, useState, useEffect, useCallback } from "react";
-import type { LayoutItem } from "../utils/types";
-import { GRID_COLS } from "../utils/constants";
-import { cellWidth, GRID_GUTTER_FRACTION, snapToGridUnits } from "../utils/collision";
+import type { LayoutItem } from "@/core/grid/types";
+import { GRID_COLS } from "@/core/grid/constants";
+import { cellWidth, GRID_GUTTER_FRACTION, snapToGridUnits } from "@/core/grid/collision";
 import { readRowPitchPx } from "../utils/row-pitch";
 
 interface UseLiftAndFloatOptions {

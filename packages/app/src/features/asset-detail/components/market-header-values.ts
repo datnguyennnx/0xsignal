@@ -2,14 +2,13 @@ import type { AggregatedMarket } from "@0xsignal/shared";
 import type { MarketPrice } from "@/services/api";
 import type { AssetCtxSnapshot } from "@/features/trade/lib/asset-ctx";
 import {
+  NULL_PLACEHOLDER,
   formatCompactUsd,
   formatFundingPercent,
   formatPrice,
   formatSignedPercent,
 } from "@/core/utils/formatters";
 import { contractAddressText } from "../utils/contract-address";
-
-const DASH = "--";
 
 const isNonEmpty = (value: string | null | undefined): value is string =>
   typeof value === "string" && value !== "";
@@ -33,19 +32,32 @@ const formatSignedUsdFull = (value: number): string =>
   `${value >= 0 ? "+" : "-"}${fullUsdFormatter.format(Math.abs(value))}`;
 
 export const formatHeaderPrice = (value: number | null): string =>
-  value === null ? DASH : formatPrice(value);
+  value === null ? NULL_PLACEHOLDER : formatPrice(value);
 
 export const formatHeaderCompactUsd = (value: number | null): string =>
-  value === null ? DASH : formatCompactUsd(value);
+  value === null ? NULL_PLACEHOLDER : formatCompactUsd(value);
 
 export const formatHeaderSignedUsd = (value: number | null): string =>
-  value === null ? DASH : formatSignedUsdFull(value);
+  value === null ? NULL_PLACEHOLDER : formatSignedUsdFull(value);
 
 export const formatHeaderSignedPercent = (value: number | null): string =>
-  value === null ? DASH : formatSignedPercent(value);
+  value === null ? NULL_PLACEHOLDER : formatSignedPercent(value);
 
 export const formatHeaderFunding = (value: number | null): string =>
-  value === null ? DASH : formatFundingPercent(value);
+  value === null ? NULL_PLACEHOLDER : formatFundingPercent(value);
+
+export interface LivePriceSources {
+  readonly wsMid?: number | undefined;
+  readonly tradeMarkPx?: string | undefined;
+  readonly quote: MarketPrice["quote"];
+}
+
+export function resolveLivePrice({ wsMid, tradeMarkPx, quote }: LivePriceSources): number | null {
+  if (wsMid !== undefined && wsMid > 0) return wsMid;
+  if (isNonEmpty(tradeMarkPx)) return Number(tradeMarkPx);
+  if (quote === null || quote === undefined) return null;
+  return quote.markPx !== null && quote.markPx !== 0 ? quote.markPx : quote.price;
+}
 
 interface MarketHeaderValues {
   readonly markPrice: number | null;

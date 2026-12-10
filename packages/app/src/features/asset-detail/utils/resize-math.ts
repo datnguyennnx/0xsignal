@@ -1,8 +1,5 @@
-import type { ResizeFrame, ResizeHandleAxis, ResizeLimits } from "./types";
-
-function clampSpan(value: number, min: number, max: number): number {
-  return Math.max(min, Math.min(value, Math.max(min, max)));
-}
+import { clampSpan } from "../lib/resize-geometry";
+import type { ResizeFrame, ResizeHandleAxis, ResizeLimits } from "@/core/grid/types";
 
 export function computeResizeFrame(
   axis: ResizeHandleAxis,

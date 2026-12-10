@@ -13,12 +13,21 @@ import { ErrorBoundary } from "@/components/error-boundary";
 import { useLayoutStore } from "@/stores/use-layout-store";
 import { ResizableWrapper } from "./resizable-wrapper";
 import { useLiftAndFloat } from "../hooks/use-lift-and-float";
-import { cellWidth, GRID_GUTTER_FRACTION, getResizeBounds, minCells } from "../utils/collision";
-import { DEFAULT_ROW_COUNT, GRID_ROW_HEIGHT_FIT_CSS, gridRowsHeightCss } from "../utils/constants";
-import type { DashboardGridProps } from "../utils/types";
+import { cellWidth, GRID_GUTTER_FRACTION, getResizeBounds, minCells } from "@/core/grid/collision";
+import {
+  DEFAULT_ROW_COUNT,
+  GRID_GUTTER_CSS,
+  GRID_ROW_HEIGHT_FIT_CSS,
+  gridRowsHeightCss,
+} from "@/core/grid/constants";
 
 /** `--grid-row-height` is intentionally not part of CSSProperties; widen the type once. */
 type GridCanvasStyle = CSSProperties & { "--grid-row-height": string };
+
+interface DashboardGridProps {
+  children: React.ReactNode;
+  className?: string;
+}
 
 export function DashboardGrid({ children, className = "" }: DashboardGridProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -149,9 +158,9 @@ export function DashboardGrid({ children, className = "" }: DashboardGridProps) 
           )}
           style={{
             left: `${previewState.gridX * cellStep * 100}%`,
-            top: `calc(${previewState.gridY} * var(--grid-row-height) + ${previewState.gridY} * 0.5rem)`,
+            top: `calc(${previewState.gridY} * var(--grid-row-height) + ${previewState.gridY} * ${GRID_GUTTER_CSS})`,
             width: `${(draggedLayoutItem.w * cw + (draggedLayoutItem.w - 1) * GRID_GUTTER_FRACTION) * 100}%`,
-            height: `calc(${draggedLayoutItem.h} * var(--grid-row-height) + ${draggedLayoutItem.h - 1} * 0.5rem)`,
+            height: `calc(${draggedLayoutItem.h} * var(--grid-row-height) + ${draggedLayoutItem.h - 1} * ${GRID_GUTTER_CSS})`,
           }}
         />
       )}

@@ -1,6 +1,6 @@
 import { type PointerEvent } from "react";
 import { cn } from "cn";
-import type { ResizeHandleAxis } from "../utils/types";
+import type { ResizeHandleAxis } from "@/core/grid/types";
 import { CORNER_HIT_BOX_PX } from "../hooks/use-resize-gesture";
 
 /** SVG path for L-shaped corner bracket, oriented to the given corner */
