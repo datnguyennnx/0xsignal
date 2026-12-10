@@ -24,20 +24,9 @@ import {
   PANEL_KINDS,
   PANEL_PARAM,
 } from "@/lib/side-panel-params";
+import { panels, type PanelSlot } from "@/lib/shell-slots";
 
 type PanelRegistryEntry = SidePanelRegistry[string];
-
-const CalendarDayPanelLazy = lazy(() =>
-  import("@/features/calendar/components/calendar-day-panel").then((m) => ({
-    default: m.CalendarDayPanel,
-  })),
-);
-
-const CoinContextPanelLazy = lazy(() =>
-  import("@/features/whales/components/coin-context-panel").then((m) => ({
-    default: m.CoinContextPanel,
-  })),
-);
 
 type PanelLoader = LazyExoticComponent<ComponentType<PanelComponentProps>>;
 
@@ -53,23 +42,23 @@ function LazyPanel({ load: Panel, ...props }: { load: PanelLoader } & PanelCompo
   );
 }
 
-function CalendarDayPanel(props: PanelComponentProps) {
-  return <LazyPanel load={CalendarDayPanelLazy} {...props} />;
+function panelEntry(panel: PanelSlot): PanelRegistryEntry {
+  const Panel = lazy(panel.load);
+  return {
+    title: panel.title,
+    component: function RegisteredPanel(props: PanelComponentProps) {
+      return <LazyPanel load={Panel} {...props} />;
+    },
+  };
 }
 
-function CoinContextPanel(props: PanelComponentProps) {
-  return <LazyPanel load={CoinContextPanelLazy} {...props} />;
+const PANEL_REGISTRY: SidePanelRegistry = Object.fromEntries(
+  panels().map((panel) => [panel.kind, panelEntry(panel)]),
+);
+
+function isAvailablePanelKind(kind: string): boolean {
+  return isKnownPanelKind(kind) || panels().some((panel) => panel.kind === kind);
 }
-
-const PANEL_COMPONENTS: Record<keyof typeof PANEL_KINDS, PanelRegistryEntry> = {
-  calendarDay: { component: CalendarDayPanel, title: "Day detail" },
-  coinContext: { component: CoinContextPanel, title: "Coin market" },
-};
-
-const PANEL_REGISTRY: SidePanelRegistry = {
-  [PANEL_KINDS.calendarDay.kind]: PANEL_COMPONENTS.calendarDay,
-  [PANEL_KINDS.coinContext.kind]: PANEL_COMPONENTS.coinContext,
-};
 
 export interface CalendarDayPanelControls {
   selectedDate: Date | null;
@@ -145,7 +134,7 @@ export function AppSidePanelProvider({ children }: { children: ReactNode }) {
     const params = new URLSearchParams();
     if (panelKind !== null) params.set(PANEL_PARAM, panelKind);
     if (panelId !== null) params.set(PANEL_ID_PARAM, panelId);
-    return derivePanelDescriptor(params, isKnownPanelKind);
+    return derivePanelDescriptor(params, isAvailablePanelKind);
   }, [panelKind, panelId]);
 
   const actions = useMemo<PanelActions>(() => ({ openPanel, closePanel }), [openPanel, closePanel]);

@@ -1,35 +1,30 @@
-import { lazy, Suspense, useCallback } from "react";
 import { useNavigate, useParams } from "react-router";
-import { Settings } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuTrigger,
   DropdownMenuItem,
 } from "@/components/ui/dropdown-menu";
-import { ResetLayoutButton } from "@/components/reset-layout-button";
-import { AlertBell } from "@/features/alerts/components/notification-center";
+import {
+  ConnectWalletMount,
+  CONNECT_WALLET_KEYS,
+  openConnectWallet,
+  warmConnectDialog,
+} from "@/components/connect-wallet-loader";
+import { HeaderUtilityActions } from "@/components/header-utility-actions";
 import { useWalletAvailable, useWalletConnection } from "@/components/wallet-provider";
-import { useAppStore } from "@/stores/use-app-store";
+import { truncateAddress } from "@/core/utils/address";
 import { selectAccountView } from "@/hooks/account-view";
+import { accountBanner, headerActions } from "@/lib/shell-slots";
 
-// The dialog pulls the wallet-connect options + wagmi connector SDKs; it only
-// mounts after a click, so keep that graph out of the entry chunk.
-const loadConnectDialog = () => import("@/components/connect-wallet-dialog");
+const ACTION_CLASS =
+  "h-(--header-control-h) min-w-(--header-cta-w) rounded-(--header-r-inner) px-3 text-[0.75rem]!";
 
-const ConnectWalletDialogLazy = lazy(() =>
-  loadConnectDialog().then((m) => ({
-    default: m.ConnectWalletDialog,
-  })),
-);
-
-/** Kick off the chunk on intent so the dialog opens without a suspension flash. */
-function warmConnectDialog(): void {
-  void loadConnectDialog();
-}
-
-const shortAddress = (value: string): string => `${value.slice(0, 6)}…${value.slice(-4)}`;
+const openNavConnectWallet = (): void => {
+  openConnectWallet(CONNECT_WALLET_KEYS.nav);
+};
 
 interface AccountMenuItem {
   label: string;
@@ -39,10 +34,10 @@ interface AccountMenuItem {
 function AccountMenu({ label, items }: { label: string; items: AccountMenuItem[] }) {
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger render={<Button variant="outline" data-dense className="type-label" />}>
+      <DropdownMenuTrigger render={<Button variant="outline" className={ACTION_CLASS} />}>
         {label}
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" sideOffset={10}>
+      <DropdownMenuContent align="end">
         {items.map((item) => (
           <DropdownMenuItem
             key={item.label}
@@ -57,29 +52,39 @@ function AccountMenu({ label, items }: { label: string; items: AccountMenuItem[]
   );
 }
 
-function WalletNav({
-  available,
-  onConnect,
-  onWarm,
-}: {
-  available: boolean;
+interface ConnectWalletActionProps {
   onConnect: () => void;
   onWarm: () => void;
-}) {
+}
+
+export function ConnectWalletAction({ onConnect, onWarm }: ConnectWalletActionProps) {
+  return (
+    <Button variant="accent" className={ACTION_CLASS} onPointerDown={onWarm} onClick={onConnect}>
+      Connect Wallet
+    </Button>
+  );
+}
+
+export function NavConnectWalletAction() {
+  return <ConnectWalletAction onConnect={openNavConnectWallet} onWarm={warmConnectDialog} />;
+}
+
+function WalletNav({ onConnect, onWarm }: ConnectWalletActionProps) {
   const { address, isConnected, disconnect } = useWalletConnection();
   const { address: routeAddress } = useParams<{ address: string }>();
   const navigate = useNavigate();
   const view = selectAccountView({ routeAddress, connectionAddress: address });
+  const banner = accountBanner();
 
-  if (view.whaleAddress !== undefined) {
+  if (banner !== undefined && view.viewedAddress !== undefined) {
     return (
       <AccountMenu
-        label={shortAddress(view.whaleAddress)}
+        label={banner.label(view.viewedAddress)}
         items={[
           {
-            label: "Exit read-only",
+            label: banner.actionLabel,
             onSelect: () => {
-              void navigate("/portfolio");
+              void navigate(banner.actionPath);
             },
           },
         ]}
@@ -90,7 +95,7 @@ function WalletNav({
   if (isConnected && address !== undefined) {
     return (
       <AccountMenu
-        label={shortAddress(address)}
+        label={truncateAddress(address)}
         items={[
           {
             label: "Disconnect",
@@ -103,64 +108,28 @@ function WalletNav({
     );
   }
 
-  if (!available) return null;
-
-  return (
-    <Button
-      variant="accent"
-      data-dense
-      className="type-label font-medium"
-      onPointerDown={onWarm}
-      onClick={onConnect}
-    >
-      Connect Wallet
-    </Button>
-  );
+  return <ConnectWalletAction onConnect={onConnect} onWarm={onWarm} />;
 }
 
 export function UserNav() {
   const available = useWalletAvailable();
-  const isConnectWalletOpen = useAppStore((s) => s.connectWalletOpen["user-nav"] ?? false);
-  const openConnectWallet = useCallback(() => {
-    useAppStore.getState().openConnectWallet("user-nav");
-  }, []);
-  const closeConnectWallet = useCallback(() => {
-    useAppStore.getState().closeConnectWallet("user-nav");
-  }, []);
-  const navigate = useNavigate();
+  const actions = headerActions();
 
   return (
-    <div className="row-actions">
-      <WalletNav available={available} onConnect={openConnectWallet} onWarm={warmConnectDialog} />
+    <TooltipProvider>
+      {actions.map((action) => (
+        <action.render key={action.id} />
+      ))}
 
-      <ResetLayoutButton />
+      <HeaderUtilityActions />
 
-      <AlertBell />
-
-      <Button
-        variant="outline"
-        size="icon"
-        data-dense
-        onClick={() => {
-          void navigate("/settings?tab=appearance");
-        }}
-      >
-        <Settings className="size-icon" />
-        <span className="sr-only">Settings</span>
-      </Button>
-
-      {available && isConnectWalletOpen && (
-        <Suspense fallback={null}>
-          <ConnectWalletDialogLazy
-            open={true}
-            onOpenChange={(open) => {
-              if (!open) {
-                closeConnectWallet();
-              }
-            }}
-          />
-        </Suspense>
+      {available && (
+        <div data-header-cta className="flex items-center justify-end max-sm:hidden">
+          <WalletNav onConnect={openNavConnectWallet} onWarm={warmConnectDialog} />
+        </div>
       )}
-    </div>
+
+      {available && <ConnectWalletMount mountKey={CONNECT_WALLET_KEYS.nav} />}
+    </TooltipProvider>
   );
 }

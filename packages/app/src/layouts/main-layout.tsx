@@ -1,145 +1,149 @@
-import { useEffect, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Link, useLocation } from "react-router";
-import { Menu } from "lucide-react";
 import { AppSidePanelProvider } from "@/components/app-side-panel";
+import { HeaderNavSheet } from "@/components/header-nav-sheet";
+import { NavActivePill } from "@/components/nav-active-pill";
 import { SidePanelRegion } from "@/components/side-panel";
-import { UserNav } from "@/components/user-nav";
 import { AmbientCanvas } from "@/components/surface/ambient-canvas";
 import { Surface } from "@/components/surface/surface";
-import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { NAV_ROUTES, type NavRoute } from "@/lib/routes";
+import { UserNav } from "@/components/user-nav";
+import { isNavActive, resolveRouteTitle } from "@/lib/nav-active";
 import { usePreloadOnIntent } from "@/lib/preload-routes";
-import { ensureMarketStreamClient } from "@/lib/market-stream-init";
+import { NAV_ROUTES } from "@/lib/routes";
 
-interface NavItemLinkProps {
-  item: NavRoute;
-  active: boolean;
-  variant: "desktop" | "menu";
-  onIntent: (event: { currentTarget: HTMLElement }) => void;
-}
+const SECTION_CLASS = "flex h-(--module-h) items-center rounded-(--module-r) p-(--module-inset)";
 
-function NavItemLink({ item, active, variant, onIntent }: NavItemLinkProps) {
-  const stateClass = active
-    ? "font-bold text-foreground"
-    : "font-semibold text-muted-foreground hover:text-foreground";
+const HEADER_ACTIONS_CLASS = `row-actions ${SECTION_CLASS} justify-self-end [--row-actions-gap:var(--header-actions-gap)] [--action-h:var(--header-control-h)] [--icon-btn:var(--header-control-h)] [--icon:1rem]`;
 
-  if (variant === "menu") {
-    return (
-      <DropdownMenuItem
-        render={<Link to={item.path} />}
-        data-preload-path={item.path}
-        onMouseEnter={onIntent}
-        onFocus={onIntent}
-        onPointerDown={onIntent}
-        aria-current={active ? "page" : undefined}
-        className={`focus-ring type-data motion-control ${stateClass}`}
-      >
-        {item.navLabel}
-      </DropdownMenuItem>
-    );
-  }
+const NAV_LINK_CLASS =
+  "focus-ring type-label motion-control press relative inline-flex h-(--header-control-h) shrink-0 items-center rounded-(--r-inner) px-(--control-px) font-semibold text-muted-foreground hover:bg-(--control-hover-bg) hover:text-foreground data-active:text-(--selected-ink)";
+
+function MobileHeaderNav() {
+  const { pathname } = useLocation();
+  const title = resolveRouteTitle(pathname);
 
   return (
-    <Link
-      to={item.path}
-      data-preload-path={item.path}
-      onMouseEnter={onIntent}
-      onFocus={onIntent}
-      onPointerDown={onIntent}
-      aria-current={active ? "page" : undefined}
-      className={`focus-ring type-title motion-control whitespace-nowrap ${stateClass}`}
+    <div data-header-mobile className="flex min-w-0 items-center gap-(--header-nav-gap) sm:hidden">
+      <p data-header-title className="type-label font-semibold text-foreground">
+        {title}
+      </p>
+      <HeaderNavSheet />
+    </div>
+  );
+}
+
+function HeaderNav() {
+  const { pathname } = useLocation();
+  const onIntent = usePreloadOnIntent();
+  const [track, setTrack] = useState<HTMLElement | null>(null);
+
+  return (
+    <nav
+      aria-label="Primary"
+      ref={setTrack}
+      className="relative hidden items-center gap-(--header-nav-gap) @min-[64rem]:flex"
     >
-      {item.navLabel}
-    </Link>
+      <NavActivePill track={track} />
+      {NAV_ROUTES.map((item) => {
+        const active = isNavActive(pathname, item.path);
+        return (
+          <Link
+            key={item.path}
+            to={item.path}
+            data-preload-path={item.path}
+            onMouseEnter={onIntent}
+            onFocus={onIntent}
+            onPointerDown={onIntent}
+            aria-current={active ? "page" : undefined}
+            data-active={active || undefined}
+            className={NAV_LINK_CLASS}
+          >
+            {item.navLabel}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}
+
+export function AppHeader() {
+  return (
+    <header className="@container grid h-full w-full min-w-0 grid-cols-[1fr_auto_1fr] items-center gap-(--module-gap)">
+      <Surface
+        surfaceRole="card"
+        radius="control"
+        shape="capsule"
+        data-header-section="brand"
+        className={`${SECTION_CLASS} justify-self-start`}
+      >
+        <Link
+          to="/"
+          className="focus-ring motion-fade flex h-(--header-control-h) shrink-0 items-center rounded-(--r-inner) px-(--control-px)"
+        >
+          <p className="type-title font-semibold tracking-(--tracking-title)">0xsignal</p>
+        </Link>
+      </Surface>
+
+      <Surface
+        surfaceRole="card"
+        radius="control"
+        shape="capsule"
+        data-header-section="nav"
+        className={`${SECTION_CLASS} hidden max-sm:flex justify-self-center @min-[64rem]:flex`}
+      >
+        <MobileHeaderNav />
+        <HeaderNav />
+      </Surface>
+
+      <Surface
+        surfaceRole="card"
+        radius="control"
+        shape="capsule"
+        data-header-section="actions"
+        data-header-actions
+        className={HEADER_ACTIONS_CLASS}
+      >
+        <UserNav />
+      </Surface>
+    </header>
   );
 }
 
 export function MainLayout({ children }: { children: ReactNode }) {
-  const { pathname } = useLocation();
-  const onIntent = usePreloadOnIntent();
-
-  // Every route reads mids, but only the trade page used to boot the socket.
-  // No cleanup: the singleton outlives this layout.
-  useEffect(() => {
-    ensureMarketStreamClient();
-  }, []);
-
   return (
     <AppSidePanelProvider>
-      <div className="flex min-h-dvh w-full">
+      <div className="flex h-dvh w-full overflow-hidden">
         <AmbientCanvas />
+        <a
+          href="#main-content"
+          className="sr-only focus-visible:not-sr-only focus-visible:absolute focus-visible:top-4 focus-visible:left-4 focus-visible:z-(--z-panel)"
+        >
+          <Surface
+            surfaceRole="control"
+            radius="control"
+            className="px-(--control-px) py-1 type-control font-medium"
+          >
+            Skip to content
+          </Surface>
+        </a>
+
         <div
           data-shell-content
-          className="flex h-dvh flex-1 min-w-0 flex-col p-(--app-page-pad) gap-(--app-page-gap)"
+          className="flex min-h-0 min-w-0 flex-1 flex-col gap-(--app-page-gap) overflow-hidden p-(--app-page-pad)"
         >
-          <a
-            href="#main-content"
-            className="sr-only focus-visible:not-sr-only focus-visible:absolute focus-visible:top-4 focus-visible:left-4 focus-visible:z-(--z-panel)"
-          >
-            <Surface
-              tier="control"
-              radius="control"
-              className="px-(--control-px) py-1 type-control font-medium"
+          <div className="flex h-(--app-header-height) w-full min-w-0 shrink-0">
+            <AppHeader />
+          </div>
+
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+            <main
+              id="main-content"
+              tabIndex={-1}
+              className="scrollbar-gutter-stable flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto"
             >
-              Skip to content
-            </Surface>
-          </a>
-
-          <header className="container-fluid sticky top-0 z-(--z-header) shrink-0 flex items-center justify-between gap-inline min-w-0 h-(--app-header-height)">
-            <Link to="/" className="flex items-center gap-1 hover:opacity-80 motion-fade">
-              <p className="type-title font-semibold tracking-tight">0xsignal</p>
-            </Link>
-
-            <nav className="hidden md:flex items-center gap-stack">
-              {NAV_ROUTES.map((item) => (
-                <NavItemLink
-                  key={item.path}
-                  item={item}
-                  active={pathname.startsWith(item.path)}
-                  variant="desktop"
-                  onIntent={onIntent}
-                />
-              ))}
-            </nav>
-
-            <div className="row-actions shrink-0">
-              <DropdownMenu>
-                <DropdownMenuTrigger
-                  render={<Button variant="outline" size="icon" data-dense className="md:hidden" />}
-                >
-                  <Menu className="size-icon" />
-                  <span className="sr-only">Open navigation</span>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" sideOffset={10}>
-                  {NAV_ROUTES.map((item) => (
-                    <NavItemLink
-                      key={item.path}
-                      item={item}
-                      active={pathname.startsWith(item.path)}
-                      variant="menu"
-                      onIntent={onIntent}
-                    />
-                  ))}
-                </DropdownMenuContent>
-              </DropdownMenu>
-
-              <UserNav />
-            </div>
-          </header>
-
-          <main
-            id="main-content"
-            tabIndex={-1}
-            className="scrollbar-gutter-stable flex-1 flex flex-col min-h-0 min-w-0 overflow-y-auto"
-          >
-            {children}
-          </main>
+              {children}
+            </main>
+          </div>
         </div>
 
         <SidePanelRegion />
