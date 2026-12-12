@@ -138,12 +138,12 @@ const stateClasses = readFileSync(join(SRC, "lib/state-classes.ts"), "utf8");
 const recipeConsumers = sources.filter((file) => file.text.includes("@/lib/state-classes"));
 
 describe("state layers", () => {
-  test("owns one moss glow ink for focus", () => {
+  test("owns one blue glow ink for focus", () => {
     const declared = [...semanticSource.matchAll(/--focus-color\s*:\s*([^;]+);/g)];
     expect(declared).toHaveLength(1);
-    expect(declared[0]?.[1]?.trim()).toBe("var(--moss)");
+    expect(declared[0]?.[1]?.trim()).toBe("var(--accent-ink)");
     for (const mode of ["light", "dark"] as const) {
-      expect(color("--focus-color", mode)).toEqual(color("--moss", mode));
+      expect(color("--focus-color", mode)).toEqual(color("--accent-ink", mode));
     }
   });
 
@@ -154,13 +154,14 @@ describe("state layers", () => {
     expect(shared.get("--ring")).toBe("var(--focus-color)");
   });
 
-  test("owns one selected fill per mode and aliases every selected surface to it", () => {
+  test("owns one selected fill and aliases every selected surface to it", () => {
     const declared = [...semanticSource.matchAll(/--selected-fill\s*:\s*([^;]+);/g)];
-    expect(declared).toHaveLength(2);
+    expect(declared).toHaveLength(1);
 
     for (const mode of ["light", "dark"] as const) {
-      expect(byMode[mode]("--selected-fill")).toContain("var(--moss)");
-      expect(color("--selected-fill", mode).c).toBeGreaterThan(0.02);
+      expect(byMode[mode]("--selected-fill")).toContain("var(--text-primary)");
+      expect(byMode[mode]("--selected-fill")).toContain("12%");
+      expect(color("--selected-fill", mode).c).toBeLessThanOrEqual(0.02);
     }
     for (const alias of [
       "--state-selected-fill",
@@ -171,9 +172,9 @@ describe("state layers", () => {
     }
   });
 
-  test("keeps rest and hover neutral instead of tinting them moss", () => {
+  test("keeps rest and hover neutral instead of tinting them", () => {
     const hover = shared.get("--state-hover-tint") ?? "";
-    expect(hover).not.toContain("var(--moss)");
+    expect(hover).toContain("var(--text-primary)");
     for (const mode of ["light", "dark"] as const) {
       expect(color("--state-hover-tint", mode).c).toBeLessThanOrEqual(0.02);
       expect(color("--state-hover-ink", mode)).toEqual(color("--text-primary", mode));
@@ -183,7 +184,7 @@ describe("state layers", () => {
   });
 
   test("lets no component re-declare the selected paint", () => {
-    expect(offenders(/aria-pressed:(?:bg-|shadow-\[)/)).toEqual([]);
+    expect(offenders(/aria-pressed:(?:bg-(?!\(--selected-fill\))|shadow-\[)/)).toEqual([]);
     expect(offenders(/aria-pressed:bg-(?:gain|loss)\b/)).toEqual([]);
     expect(offenders(/aria-pressed:bg-\(--(?:gain|loss)\)/)).toEqual([]);
     expect(offenders(/shadow-\[[^\]]*inset[^\]]*--material-rim/)).toEqual([]);
@@ -209,7 +210,7 @@ describe("state layers", () => {
 
     expect(materialSource).toMatch(/--l-sel-gain:\s*calc\(1 \+ 0\.75 \* var\(--sel, 0\)\)/);
     expect(materialSource).toMatch(/--l-rim:[\s\S]*?var\(--l-sel-gain\)/);
-    expect(materialSource).toMatch(/--l-tint-strength:[\s\S]*?var\(--sel, 0\) \* 16%/);
+    expect(materialSource).toMatch(/--l-tint-strength:[\s\S]*?var\(--sel, 0\) \* 12%/);
   });
 
   test("lets the material stack own the option card boundary", () => {

@@ -61,9 +61,9 @@ export const SUN_AMP: Record<LightMotion, SunAmp> = {
 };
 
 export const SUN_GAINS: Record<SunRole, number> = {
-  control: 1,
-  overlay: 0.8,
-  well: 1,
+  control: 0.8,
+  overlay: 0.6,
+  well: 0.8,
   pane: 0,
   card: 0,
 };

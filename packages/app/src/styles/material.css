@@ -102,7 +102,7 @@
     --l-relief: 1;
     --l-rim-w0: 1px;
     --l-shade-w: 1px;
-    --l-sheen-k: 0.62;
+    --l-sheen-k: 0.56;
     --l-edge: var(--l-edge-shadow);
     --l-drop: var(--l-drop-shadow);
     --surface-light: var(--l-panel-light);
@@ -113,7 +113,7 @@
     --l-relief: 1;
     --l-rim-w0: 1px;
     --l-shade-w: 1px;
-    --l-sheen-k: 0.58;
+    --l-sheen-k: 0.5;
     --l-edge: var(--l-edge-shadow);
     --l-drop: var(--l-drop-shadow);
     --surface-light: var(--l-overlay-light);
@@ -130,7 +130,7 @@
     --l-relief: 1;
     --l-rim-w0: 0.75px;
     --l-shade-w: 1px;
-    --l-sheen-k: 0.7;
+    --l-sheen-k: 0.62;
     --l-edge: var(--l-edge-shadow);
     --l-drop: var(--l-drop-shadow);
     --surface-light: var(--l-control-light);
@@ -165,7 +165,7 @@
     --l-relief: -1;
     --l-rim-w0: 1.4px;
     --l-shade-w: 2px;
-    --l-sheen-k: 0.45;
+    --l-sheen-k: 0.38;
     --l-edge: var(--l-edge-shadow);
     --l-drop: 0 0 transparent;
     --surface-fill: var(--well-fill);
@@ -215,23 +215,23 @@
     );
     --l-tint-strength: clamp(
       0%,
-      calc(var(--hover, 0) * 8% + var(--sel, 0) * 16% - var(--press, 0) * 4%),
-      24%
+      calc(var(--hover, 0) * 8% + var(--sel, 0) * 12% - var(--press, 0) * 4%),
+      20%
     );
     --l-sel-gain: calc(1 + 0.75 * var(--sel, 0));
     --l-tint: linear-gradient(
-      color-mix(in srgb, var(--moss) var(--l-tint-strength), transparent),
-      color-mix(in srgb, var(--moss) var(--l-tint-strength), transparent)
+      color-mix(in srgb, var(--material-neutral-tint) var(--l-tint-strength), transparent),
+      color-mix(in srgb, var(--material-neutral-tint) var(--l-tint-strength), transparent)
     );
     --l-touch: radial-gradient(
       circle at var(--px, 50%) var(--py, 50%),
       color-mix(
           in srgb,
-          var(--material-rim-specular) clamp(0%, calc(var(--press, 0) * 26%), 26%),
+          var(--material-rim-specular) clamp(0%, calc(var(--press, 0) * 18%), 18%),
           transparent
         )
         0%,
-      transparent calc(var(--press, 0) * 120% * (1 + var(--material-refraction)))
+      transparent calc(var(--press, 0) * 90% * (1 + var(--material-refraction)))
     );
     --l-alpha: calc(
       var(--l-i, 0.8) * var(--l-z, 0.56) * var(--l-sheen-k) * var(--light-sun-gain) *
@@ -371,6 +371,11 @@
     --material-inner-glow: inset 0 0 calc(var(--material-rim-band) * 4) var(--material-rim-fill);
     --surface-key-strength: var(--surface-key-raw);
     --surface-thickness: var(--surface-thickness-raw);
+  }
+
+  /* The floating menu is opaque paper above the nav, so one lifted shadow replaces the rim. */
+  [data-sheet="menu"] {
+    box-shadow: var(--elev-3);
   }
 
   [data-role="control"] {

@@ -88,20 +88,32 @@ const buildSnapshot = (version: number): ChartThemeSnapshot => {
 
 const staticSnapshot = fallbackSnapshot();
 let snapshot: ChartThemeSnapshot | null = null;
+let snapshotRoot: Document | null = null;
 let observer: MutationObserver | null = null;
-let hydrated = false;
+let observedRoot: Document | null = null;
+let hydratedRoot: Document | null | undefined;
 const listeners = new Set<() => void>();
 
-/** Cached only: safe to call from render, never touches computed style. */
-const readSnapshot = (): ChartThemeSnapshot => snapshot ?? staticSnapshot;
+const currentRoot = (): Document | null => (typeof document === "undefined" ? null : document);
 
-export const getChartTheme = (): ChartThemeSnapshot => (snapshot ??= buildSnapshot(0));
+/** Cached only: safe to call from render, never touches computed style. */
+const readSnapshot = (): ChartThemeSnapshot =>
+  snapshot !== null && snapshotRoot === currentRoot() ? snapshot : staticSnapshot;
+
+const rebuild = (): ChartThemeSnapshot => {
+  snapshot = buildSnapshot((snapshot?.version ?? -1) + 1);
+  snapshotRoot = currentRoot();
+  return snapshot;
+};
+
+export const getChartTheme = (): ChartThemeSnapshot =>
+  snapshot === null || snapshotRoot !== currentRoot() ? rebuild() : snapshot;
 
 /** Fresh read for imperative consumers (chart options) that must follow a resize. */
 export const getChartFontSize = (): number => resolveFontSize(readRootStyle());
 
 const notify = (): void => {
-  snapshot = buildSnapshot((snapshot?.version ?? -1) + 1);
+  rebuild();
   for (const listener of listeners) listener();
 };
 
@@ -125,12 +137,20 @@ const scheduleNotify = (): void => {
 };
 
 const observeTheme = (): void => {
-  if (observer !== null || typeof document === "undefined") return;
+  const root = currentRoot();
+  if (root === null) return;
   if (typeof MutationObserver === "undefined") return;
+  if (observer !== null && observedRoot === root) return;
+  observer?.disconnect();
+  if (notifyHandle !== null) {
+    if (typeof cancelAnimationFrame === "function") cancelAnimationFrame(notifyHandle);
+    notifyHandle = null;
+  }
   observer = new MutationObserver(scheduleNotify);
+  observedRoot = root;
   // Only attributes the chart palette depends on: theme class and market colours.
   // `style` changes are density/knob values and cannot alter a chart token.
-  observer.observe(document.documentElement, {
+  observer.observe(root.documentElement, {
     attributes: true,
     attributeFilter: ["class", "data-market-colors"],
   });
@@ -139,8 +159,9 @@ const observeTheme = (): void => {
 export const subscribeChartTheme = (listener: () => void): (() => void) => {
   listeners.add(listener);
   observeTheme();
-  if (snapshot === null && !hydrated) {
-    hydrated = true;
+  const root = currentRoot();
+  if ((snapshot === null || snapshotRoot !== root) && hydratedRoot !== root) {
+    hydratedRoot = root;
     // Resolve the tokens off the render path, once per frame at most.
     scheduleNotify();
   }

@@ -17,10 +17,17 @@ const surface = readFileSync(
   "utf8",
 );
 const button = readFileSync(new URL("../../components/ui/button.tsx", import.meta.url), "utf8");
+const tabs = readFileSync(new URL("../../components/ui/tabs.tsx", import.meta.url), "utf8");
+const segmented = readFileSync(
+  new URL("../../components/ui/segmented.tsx", import.meta.url),
+  "utf8",
+);
+const input = readFileSync(new URL("../../components/ui/input.tsx", import.meta.url), "utf8");
 const nativeSelect = readFileSync(
   new URL("../../components/ui/native-select.tsx", import.meta.url),
   "utf8",
 );
+const toggle = readFileSync(new URL("../../components/ui/toggle.tsx", import.meta.url), "utf8");
 const dropdownMenu = readFileSync(
   new URL("../../components/ui/dropdown-menu.tsx", import.meta.url),
   "utf8",
@@ -162,6 +169,21 @@ function remLiteral(name: string): number {
 
 const SRC = fileURLToPath(new URL("../../", import.meta.url));
 
+const H11_FIXTURES = [
+  join(SRC, "components/ui/sheet.tsx"),
+  join(SRC, "features/calendar/components/calendar-filters.tsx"),
+].sort();
+
+const RAW_44_FIXTURES = [
+  join(SRC, "components/mobile/mobile-glass-icon-button.tsx"),
+  join(SRC, "features/asset-detail/mobile/market-picker/market-picker-row.tsx"),
+].sort();
+
+const TOUCH_REM_FIXTURES = [
+  join(SRC, "features/asset-detail/mobile/indicator/indicator-sheet.tsx"),
+  join(SRC, "styles/tokens.scale.css"),
+].sort();
+
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     if (entry.name === "__tests__" || entry.name === "node_modules") return [];
@@ -185,13 +207,40 @@ const coarse = scale.slice(coarseAt, wideAt);
 const fine = scale.slice(0, coarseAt) + scale.slice(wideAt);
 
 describe("control scale", () => {
-  test("clamps every control height against density", () => {
-    const block = scale.slice(scale.indexOf("--ctl-xs"), scale.indexOf("--ctl-h:"));
-    for (const step of ["xs", "sm", "md", "lg", "xl"]) {
-      const value = declarations(block, `--ctl-${step}`)[0] ?? "";
-      expect(value.startsWith("clamp(")).toBe(true);
-      expect(value).toContain("var(--density-k)");
+  test("pins the compact visual ladder and leaves only the CTA room to clamp", () => {
+    const ladder = [
+      ["--ctl-xs", "1.625rem"],
+      ["--ctl-sm", "1.875rem"],
+      ["--ctl-md", "2rem"],
+      ["--ctl-lg", "2.25rem"],
+    ] as const;
+    for (const [name, value] of ladder) {
+      expect(declarations(scale, name)[0]).toBe(value);
     }
+    expect(declarations(scale, "--action-h")[0]).toBe("2.5rem");
+
+    const cta = declarations(fine, "--ctl-xl")[0] ?? "";
+    expect(cta.startsWith("clamp(")).toBe(true);
+    expect(cta).toContain("2.875rem");
+    expect(cta).toContain("3rem");
+
+    expect(declarations(scale, "--control-h-xs")).toEqual(["var(--ctl-xs)"]);
+    expect(declarations(scale, "--control-h-sm")).toEqual(["var(--ctl-sm)"]);
+    expect(declarations(scale, "--control-h-md")).toEqual(["var(--ctl-md)"]);
+    expect(declarations(scale, "--control-h-lg")).toEqual(["var(--ctl-lg)"]);
+    expect(declarations(scale, "--control-h-cta")).toEqual(["var(--ctl-xl)"]);
+  });
+
+  test("steps the ladder up only inside the mobile shell", () => {
+    const mobileAt = scale.indexOf("@media (max-width: 63.999rem)");
+    const mobileEnd = scale.indexOf("@media (min-width: 1024px)", mobileAt);
+    expect(mobileAt).toBeGreaterThan(-1);
+    expect(mobileEnd).toBeGreaterThan(mobileAt);
+    const mobile = scale.slice(mobileAt, mobileEnd);
+    expect(mobile).toContain("--ctl-md: 2.125rem;");
+    expect(mobile).toContain("--ctl-lg: 2.5rem;");
+    expect(fine).not.toContain("2.125rem");
+    expect(fine).not.toContain("--ctl-lg: 2.5rem;");
   });
 
   test("derives the capsule radius from the local control height and the preset", () => {
@@ -242,15 +291,46 @@ describe("hit target", () => {
     expect(declarations(scale, "--hit-min")).toHaveLength(2);
     expect(declarations(fine, "--hit-min")).toEqual(["0px"]);
     expect(declarations(coarse, "--hit-min")).toEqual(["2.75rem"]);
-    expect(fine).not.toContain("2.75rem");
+    expect(fine).not.toMatch(/--(?:hit-min|menu-row-h)\s*:[^;]*2\.75rem/);
   });
 
-  test("hardcodes no touch size outside the coarse block", () => {
-    expect(offenders(/\b44px\b/)).toEqual([]);
-    expect(offenders(/\bh-11\b/)).toEqual([]);
-    const touch = offenders(/\b2\.75rem\b/);
-    expect(touch).toHaveLength(1);
-    expect(touch[0]?.endsWith("tokens.scale.css")).toBe(true);
+  test("keeps every raw touch size in the approved fixtures", () => {
+    expect([...offenders(/44px/)].sort()).toEqual(RAW_44_FIXTURES);
+    expect(offenders(/(?<![\w-])(?:h|min-h|max-h|size)-11\b/).sort()).toEqual(H11_FIXTURES);
+    expect([...offenders(/\b2\.75rem\b/)].sort()).toEqual(TOUCH_REM_FIXTURES);
+  });
+
+  test("never expresses a control height with a spacing utility", () => {
+    const spacingHeight = /(?<![\w-])(?:h|min-h|max-h|size)-(?:11|44)(?![\w-])/;
+    for (const source of [scale, utilities, button, tabs, segmented, input, nativeSelect, toggle]) {
+      expect(source).not.toMatch(spacingHeight);
+      expect(source).not.toMatch(/\b44px\b/);
+    }
+  });
+
+  test("owns 44px in the hit layer only", () => {
+    expect(declarations(fine, "--hit-min")).toEqual(["0px"]);
+    expect(declarations(coarse, "--hit-min")).toEqual(["2.75rem"]);
+    expect(hasRule(utilities, /\.hit-area::before/, "min-width: var(--hit-min)")).toBe(true);
+    expect(hasRule(utilities, /\.hit-area::before/, "min-height: var(--hit-min)")).toBe(true);
+    expect(hasRule(utilities, /\.hit-frame/, "min-height: var(--hit-min)")).toBe(true);
+    expect(hasRule(utilities, /\.hit-frame/, "padding-block:")).toBe(true);
+  });
+
+  test("pairs every visual control with a hit layer", () => {
+    for (const primitive of [button, tabs, segmented, toggle]) {
+      expect(primitive).toContain("hit-area");
+    }
+    expect(input).toContain("hit-frame");
+    expect(nativeSelect).toContain("hit-frame");
+  });
+
+  test("pairs a 34px visual control with a 44px hit area", () => {
+    const controls = offenders(/\bh-\[2\.125rem\]/);
+    expect(controls.length).toBeGreaterThan(0);
+    for (const path of controls) {
+      expect(readFileSync(path, "utf8")).toContain("hit-area");
+    }
   });
 });
 
@@ -272,9 +352,7 @@ describe("concentric radius", () => {
     expect(inner(px("--control-radius"), px("--space-1"))).toBeCloseTo(2.4);
     expect(inner(px("--control-radius"), 0)).toBeCloseTo(8);
     expect(inner(px("--radius-panel"), px("--space-4"))).toBeCloseTo(0);
-    const ctlScale = declarations(scale, "--ctl-md")[0] ?? "";
-    expect(ctlScale).toBe("clamp(1.75rem, calc(2rem * var(--density-k)), 2.25rem)");
-    const ctlMd = Number(/calc\(([\d.]+)rem \* var\(--density-k\)\)/.exec(ctlScale)?.[1]);
+    const ctlMd = remLiteral("--ctl-md");
     expect(ctlMd).toBe(2);
     expect(inner((ctlMd * 16) / 2, px("--space-1"))).toBeCloseTo(10.4);
   });

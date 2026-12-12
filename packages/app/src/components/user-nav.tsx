@@ -42,7 +42,7 @@ function AccountMenu({ label, items }: { label: string; items: AccountMenuItem[]
           <DropdownMenuItem
             key={item.label}
             onClick={item.onSelect}
-            className="flex cursor-pointer items-center gap-inline px-2 py-1 type-label font-medium text-muted-foreground hover:bg-accent hover:text-foreground motion-control"
+            className="flex cursor-pointer items-center gap-inline px-2 py-1 type-label font-medium text-muted-foreground hover:bg-(--control-hover-bg) hover:text-foreground motion-control"
           >
             {item.label}
           </DropdownMenuItem>

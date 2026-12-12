@@ -94,8 +94,8 @@ export function IndicatorModalExplorer({
                   className={cn(
                     "w-full flex items-center gap-(--control-gap) rounded-control px-3 py-2 type-control transition-[background-color,color,box-shadow] focus-ring",
                     isSelected
-                      ? "bg-accent text-foreground font-semibold"
-                      : "font-medium text-muted-foreground transition-[background-color,color] duration-(--dur-fast) hover:bg-accent/60 hover:text-foreground",
+                      ? "bg-(--selected-fill) text-foreground font-semibold"
+                      : "font-medium text-muted-foreground transition-[background-color,color] duration-(--dur-fast) hover:bg-(--control-hover-bg) hover:text-foreground",
                   )}
                 >
                   <div

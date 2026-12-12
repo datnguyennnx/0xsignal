@@ -12,7 +12,7 @@ export type DensityPreset = "compact" | "comfortable" | "spacious";
 export type UiScalePreset = "small" | "default" | "large" | "xl";
 export type RadiusPreset = "sharp" | "default" | "round";
 export type MarketColorsPreset = "default" | "swapped" | "colorblind";
-export type WallpaperPreset = "none" | "sage";
+export type WallpaperPreset = "none";
 export type MaterialPresetName = "clear" | "frosted" | "liquid" | "satin" | "smoked";
 export type MaterialPreset = MaterialPresetName | "custom";
 
@@ -80,61 +80,61 @@ export const MATERIAL_PRESETS: Record<MaterialPresetName, ResolvedMaterial> = {
     materialAlpha: 0.12,
     materialBlur: 0,
     materialSaturation: 1,
-    materialTint: 0.04,
-    materialSpecular: 0.8,
-    materialRefraction: 0.15,
+    materialTint: 0.03,
+    materialSpecular: 0.7,
+    materialRefraction: 0.08,
     materialEdge: 1,
-    materialSheen: 0.6,
+    materialSheen: 0.5,
     scrim: 0.6,
   },
   frosted: {
     materialAlpha: 0.4,
     materialBlur: 24,
-    materialSaturation: 1.4,
-    materialTint: 0.12,
-    materialSpecular: 1,
-    materialRefraction: 0.35,
+    materialSaturation: 1.04,
+    materialTint: 0.09,
+    materialSpecular: 0.9,
+    materialRefraction: 0.16,
     materialEdge: 1,
-    materialSheen: 1,
+    materialSheen: 0.85,
     scrim: 1,
   },
   liquid: {
     materialAlpha: 0.32,
     materialBlur: 18,
-    materialSaturation: 1.8,
-    materialTint: 0.16,
-    materialSpecular: 1.25,
-    materialRefraction: 0.7,
+    materialSaturation: 1.06,
+    materialTint: 0.1,
+    materialSpecular: 1,
+    materialRefraction: 0.2,
     materialEdge: 1,
-    materialSheen: 1.2,
-    scrim: 0.9,
+    materialSheen: 1,
+    scrim: 1,
   },
   satin: {
     materialAlpha: 0.5,
     materialBlur: 30,
-    materialSaturation: 1.1,
-    materialTint: 0.14,
+    materialSaturation: 1.02,
+    materialTint: 0.11,
     materialSpecular: 0.7,
-    materialRefraction: 0.2,
+    materialRefraction: 0.12,
     materialEdge: 0.9,
-    materialSheen: 1.4,
-    scrim: 1.2,
+    materialSheen: 1.15,
+    scrim: 1.1,
   },
   smoked: {
     materialAlpha: 0.62,
     materialBlur: 20,
-    materialSaturation: 1.2,
-    materialTint: 0.22,
-    materialSpecular: 1.1,
-    materialRefraction: 0.3,
-    materialEdge: 1.1,
-    materialSheen: 0.9,
-    scrim: 1.6,
+    materialSaturation: 1.02,
+    materialTint: 0.16,
+    materialSpecular: 1,
+    materialRefraction: 0.14,
+    materialEdge: 1.05,
+    materialSheen: 0.8,
+    scrim: 1.5,
   },
 };
 
 export const DEFAULT_APPEARANCE: AppearancePrefs & MaterialPresetPrefs = {
-  wallpaper: { preset: "sage" },
+  wallpaper: { preset: "none" },
   density: "comfortable",
   uiScale: "default",
   radius: "default",
@@ -177,7 +177,7 @@ const UI_SCALE: readonly UiScalePreset[] = ["small", "default", "large", "xl"];
 const RADIUS: readonly RadiusPreset[] = ["sharp", "default", "round"];
 const MARKET_COLORS: readonly MarketColorsPreset[] = ["default", "swapped", "colorblind"];
 const LIGHT_MOTION: readonly LightMotion[] = ["off", "subtle", "full"];
-const WALLPAPER: readonly WallpaperPreset[] = ["none", "sage"];
+const WALLPAPER: readonly WallpaperPreset[] = ["none"];
 const MATERIAL_PRESET_NAMES: readonly MaterialPresetName[] = [
   "clear",
   "frosted",

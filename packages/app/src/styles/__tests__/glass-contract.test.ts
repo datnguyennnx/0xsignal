@@ -186,7 +186,6 @@ describe("material core", () => {
     expect(declaration(sharedMaterial, "--material-blur")).toBe("24px");
     expect(declaration(sharedMaterial, "--material-saturate")).toBe("1.4");
     expect(declaration(sharedMaterial, "--material-tint-alpha")).toBe("0.12");
-    expect(declaration(sharedMaterial, "--material-ambient-tint")).toContain("var(--p-moss-edge)");
     expect(declaration(sharedMaterial, "--material-contact")).toContain(
       "var(--material-ambient-tint)",
     );
@@ -201,7 +200,7 @@ describe("material core", () => {
     );
     expect(declaration(sharedMaterial, "--light-fill-strength")).toBe("0.28");
     expect(declaration(sharedMaterial, "--light-bounce-strength")).toBe("0.18");
-    expect(declaration(sharedMaterial, "--light-ambient-tint")).toBe("0.08");
+    expect(declaration(sharedMaterial, "--light-ambient-tint")).toBe("0.04");
     expect(declaration(sharedMaterial, "--light-rim-width")).toBe("1px");
     expect(source.material).toMatch(
       /@media \(min-resolution: 2dppx\)[^}]*--light-rim-width:\s*0\.5px/,
@@ -264,7 +263,7 @@ describe("material core", () => {
       "--light-fill-azimuth:",
       "--light-bounce-azimuth:",
     ]);
-    expect(declaration(sharedMaterial, "--material-ambient-tint")).not.toContain(
+    expect(declaration(lightMaterial, "--material-ambient-tint")).not.toContain(
       "--wallpaper-image",
     );
     expect(source.paint).not.toContain("--light-azimuth");
@@ -285,10 +284,13 @@ describe("material core", () => {
     expect(source.paint).toMatch(
       /:is\(\[data-role="pane"\], \[data-role="card"\], \[data-role="overlay"\]\)[\s\S]*?--surface-key-strength:\s*calc\(var\(--surface-key-raw\) \* 0\.5\)/,
     );
-    for (const block of [lightMaterial, darkMaterial]) {
-      expect(declaration(block, "--ambient-2")).toBe("transparent");
-      expect(declaration(block, "--ambient-3")).toBe("transparent");
-    }
+    expect(declaration(lightMaterial, "--ambient-color")).toContain("oklch(0.99 0 0");
+    expect(declaration(darkMaterial, "--ambient-color")).toContain("oklch(0.42 0 0");
+    expect(declaration(lightMaterial, "--material-neutral-tint")).toBe("oklch(1 0 0)");
+    expect(declaration(darkMaterial, "--material-neutral-tint")).toBe("oklch(0.94 0.002 265)");
+    expect(declaration(lightMaterial, "--material-ambient-tint")).toContain("oklch(0.9 0 0");
+    expect(declaration(darkMaterial, "--material-ambient-tint")).toContain("oklch(0.3 0.003 275");
+    expect(all).not.toMatch(/--ambient-[123]\b/);
   });
 
   test("paints one directional reflection per layer, never a ring", () => {
@@ -337,7 +339,7 @@ describe("material core", () => {
       "--material-occlusion, inset 0 calc(-1 * var(--light-rim-width)) 0 0 var(--focus-occlusion)",
     );
     expect(focus).toContain(
-      "0 0 var(--focus-glow) color-mix(in srgb, var(--focus-color) 30%, transparent)",
+      "0 0 var(--focus-glow) color-mix(in srgb, var(--focus-color) 28%, transparent)",
     );
     expect(focus).toContain("outline: none");
     expect(focus).not.toContain("scale:");
@@ -376,7 +378,7 @@ describe("material core", () => {
 
   test("emits and consumes the specular and refraction dials", () => {
     expect(declaration(sharedMaterial, "--material-specular")).toBe("1");
-    expect(declaration(sharedMaterial, "--material-refraction")).toBe("0.35");
+    expect(declaration(sharedMaterial, "--material-refraction")).toBe("0.18");
     expect(declaration(sharedMaterial, "--material-specular-reach")).toContain(
       "var(--material-specular)",
     );
@@ -407,9 +409,9 @@ describe("material core", () => {
       alpha(darkMaterial, "--material-rim-specular"),
     );
     expect(declaration(darkMaterial, "--material-rim-specular")).toContain("oklch(1 0 0");
-    expect(declaration(darkMaterial, "--material-rim-occlusion")).toContain("oklch(0.02 0.01 145");
-    expect(declaration(darkMaterial, "--material-rim-wall")).toContain("oklch(0.02 0.01 145");
-    expect(declaration(darkMaterial, "--material-rim-bloom")).toContain("oklch(0.86 0.03 140");
+    expect(declaration(darkMaterial, "--material-rim-occlusion")).toContain("oklch(0.02 0.003 265");
+    expect(declaration(darkMaterial, "--material-rim-wall")).toContain("oklch(0.02 0.003 265");
+    expect(declaration(darkMaterial, "--material-rim-bloom")).toContain("oklch(0.86 0.004 265");
   });
 
   test("keeps one owner for mode-invariant semantic aliases", () => {
@@ -446,8 +448,8 @@ describe("material core", () => {
       "--state-disabled-opacity",
       "--state-fill-rim",
       "--option-card-active-bg",
-      "--accent-ink",
-      "--border-subtle",
+      "--brand",
+      "--brand-foreground",
       "--danger-border",
       "--danger-text",
       "--market-up-foreground",
@@ -460,7 +462,12 @@ describe("material core", () => {
     const baseDecl = (block: string): string => declaration(block, "--surface-base");
     expect(baseDecl(light)).toBe("var(--p-paper-raised)");
     expect(baseDecl(dark)).toBe("var(--p-night-raised)");
-    expect(declaration(shared, "--border-subtle")).toBe("transparent");
+    expect(declaration(light, "--accent-ink")).toBe("var(--p-accent)");
+    expect(declaration(dark, "--accent-ink")).toBe("var(--p-accent-ink-dark)");
+    expect(declaration(light, "--brand-fill")).toBe("var(--p-accent)");
+    expect(declaration(dark, "--brand-fill")).toBe("var(--p-brand-fill-dark)");
+    expect(declaration(light, "--border-subtle")).toBe("var(--p-line)");
+    expect(declaration(dark, "--border-subtle")).toBe("var(--p-line-dark)");
     expect(declaration(shared, "--border")).toBe("var(--border-subtle)");
     expect(declaration(shared, "--control-border")).toBe("transparent");
     expect(declaration(shared, "--selected-edge")).toBe("transparent");
@@ -520,7 +527,7 @@ describe("material core", () => {
     expect(control.material).toBe("thin");
     expect(control.blur).toBe(true);
     expect(declaration(sharedMaterial, "--material-thin-backdrop")).toBe(
-      "var(--material-backdrop)",
+      "blur(calc(var(--material-blur) * var(--material-blur-k, 1) * 0.7)) saturate(calc(var(--material-saturate) * 1.04))",
     );
     expect(declaration(source.material, "--material-backdrop")).toContain("blur(");
 
@@ -540,7 +547,7 @@ describe("material core", () => {
   test("selects through the material light, not a drawn border", () => {
     expect(source.paint).toMatch(/--l-sel-gain:\s*calc\(1 \+ 0\.75 \* var\(--sel, 0\)\)/);
     expect(source.paint).toMatch(/--l-rim:[\s\S]*?var\(--l-sel-gain\)/);
-    expect(source.paint).toMatch(/--l-tint-strength:[\s\S]*?var\(--sel, 0\) \* 16%/);
+    expect(source.paint).toMatch(/--l-tint-strength:[\s\S]*?var\(--sel, 0\) \* 12%/);
     expect(source.paint).not.toMatch(/border(?:-width|-style)?: [^;]*--focus-color/);
   });
 
@@ -562,7 +569,7 @@ describe("material core", () => {
     expect(resolveSurfaceRole("pane").material).toBe("thin");
     expect(resolveSurfaceRole("pane").blur).toBe(true);
     expect(declaration(sharedMaterial, "--material-thin-backdrop")).toBe(
-      "var(--material-backdrop)",
+      "blur(calc(var(--material-blur) * var(--material-blur-k, 1) * 0.7)) saturate(calc(var(--material-saturate) * 1.04))",
     );
     expect(source.paint).toMatch(
       /\[data-material="thin"\]\s*{[^}]*--surface-backdrop:\s*var\(--material-thin-backdrop\)/,
@@ -601,7 +608,7 @@ describe("material core", () => {
     expect(all.match(/background-color:\s*var\(--scrim\)/g)).toHaveLength(1);
     expect(all.match(/--scrim:/g)).toHaveLength(2);
     expect(declaration(sharedMaterial, "--scrim-strength")).toBe("1");
-    expect(source.semantic.match(/--selected-fill:/g)).toHaveLength(2);
+    expect(source.semantic.match(/--selected-fill:/g)).toHaveLength(1);
     expect(source.semantic).toContain("--option-card-active-bg: var(--selected-fill)");
     expect(source.semantic).toContain("--control-active-bg: var(--selected-fill)");
     expect(source.semantic).toContain("--state-selected-fill: var(--selected-fill)");
@@ -616,7 +623,7 @@ describe("material core", () => {
   test("drops every superseded knob and keeps per-mode scrim constants", () => {
     expect(source.preferences).not.toMatch(/--material-[a-z-]+:/);
     expect(source.material).not.toMatch(/--(?:scrim-k|ambient-k|noise-a)\b/);
-    expect(declaration(lightMaterial, "--scrim")).toContain("var(--text-primary)");
+    expect(declaration(lightMaterial, "--scrim")).toContain("oklch(0.234 0.003 265");
     expect(declaration(lightMaterial, "--scrim")).toContain("var(--scrim-strength)");
     expect(declaration(darkMaterial, "--scrim")).toContain("var(--p-graphite-1000)");
     expect(declaration(darkMaterial, "--scrim")).toContain("var(--scrim-strength)");
@@ -628,23 +635,23 @@ describe("material core", () => {
     expect(declaration(sharedMaterial, "--material-sheen")).toBe("1");
 
     expect(declaration(darkMaterial, "--material-thin-fill")).toContain(
-      "calc(38% * var(--material-alpha))",
+      "calc(34% * var(--material-alpha))",
     );
     expect(declaration(darkMaterial, "--material-regular-fill")).toContain(
       "calc(56% * var(--material-alpha))",
     );
     expect(declaration(darkMaterial, "--material-thick-fill")).toContain(
-      "calc(74% * var(--material-alpha))",
+      "calc(84% * var(--material-alpha))",
     );
     expect(declaration(darkMaterial, "--material-chrome-fill")).toContain(
-      "calc(56% * var(--material-alpha))",
+      "calc(60% * var(--material-alpha))",
     );
     expect(declaration(sharedMaterial, "--material-opaque-fill")).toBe("var(--surface-base)");
     expect(declaration(sharedMaterial, "--material-thin-backdrop")).toBe(
-      "var(--material-backdrop)",
+      "blur(calc(var(--material-blur) * var(--material-blur-k, 1) * 0.7)) saturate(calc(var(--material-saturate) * 1.04))",
     );
     expect(declaration(sharedMaterial, "--material-regular-backdrop")).toBe(
-      "var(--material-backdrop)",
+      "blur(calc(var(--material-blur) * var(--material-blur-k, 1) * 0.9)) saturate(calc(var(--material-saturate) * 1.01))",
     );
     expect(declaration(source.material, "--material-backdrop")).toContain("blur(");
     expect(declaration(darkMaterial, "--well-fill")).toBe(
@@ -656,13 +663,13 @@ describe("material core", () => {
     expect(declaration(darkMaterial, "--material-rim-bounce")).toContain(
       "calc(0.42 * var(--material-edge))",
     );
-    expect(declaration(lightMaterial, "--material-rim-exit")).toContain("oklch(0.3 0.02 132");
+    expect(declaration(lightMaterial, "--material-rim-exit")).toContain("oklch(0.3 0.004 265");
     expect(declaration(lightMaterial, "--material-rim-exit")).not.toContain("oklch(1 0 0");
     expect(declaration(darkMaterial, "--material-rim-exit")).toContain("oklch(1 0 0");
     expect(declaration(lightMaterial, "--material-rim-fill")).toContain("oklch(0.995");
     expect(declaration(darkMaterial, "--material-rim-fill")).toContain("oklch(0.92");
-    expect(declaration(lightMaterial, "--material-rim-bloom")).toContain("oklch(0.95 0.02 132");
-    expect(declaration(darkMaterial, "--material-rim-bloom")).toContain("oklch(0.86 0.03 140");
+    expect(declaration(lightMaterial, "--material-rim-bloom")).toContain("oklch(0.95 0.004 265");
+    expect(declaration(darkMaterial, "--material-rim-bloom")).toContain("oklch(0.86 0.004 265");
     expect(declaration(lightMaterial, "--well-shadow")).toContain("var(--material-rim-well)");
     expect(declaration(darkMaterial, "--well-shadow")).toContain("var(--material-rim-well)");
   });

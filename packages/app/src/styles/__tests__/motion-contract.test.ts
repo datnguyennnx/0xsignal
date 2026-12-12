@@ -28,6 +28,15 @@ const KEYFRAMES = [
   "state-enter",
 ] as const;
 
+const MOBILE_KEYFRAMES = [
+  "mobile-scrim-enter",
+  "mobile-scrim-exit",
+  "mobile-sheet-enter",
+  "mobile-sheet-exit",
+  "mobile-sheet-fade-in",
+  "mobile-sheet-fade-out",
+] as const;
+
 const RETIRED_KEYFRAMES = ["overlay-enter", "overlay-exit", "toast-material"] as const;
 
 const PROPERTIES = [
@@ -76,9 +85,34 @@ function ruleBodies(source: string, matches: (selector: string) => boolean): str
     .map((match) => (match[2] ?? "").replaceAll(/\s+/g, " ").trim());
 }
 
-const declarations = [
-  ...`${material}\n${utilities}\n${a11y}`.matchAll(/transition:\s*([^;]+);/g),
-].map((match) => match[1] ?? "");
+function selectorAt(source: string, index: number): string {
+  const open = source.lastIndexOf("{", index);
+  if (open === -1) return "";
+  const previous = Math.max(source.lastIndexOf("}", open), source.lastIndexOf(";", open));
+  return source
+    .slice(previous + 1, open)
+    .replaceAll(/\s+/g, " ")
+    .trim();
+}
+
+const TRANSITION_SITES = [
+  { name: "material.css", text: material },
+  { name: "utilities.css", text: utilities },
+  { name: "a11y.css", text: a11y },
+].flatMap((sheet) =>
+  [...sheet.text.matchAll(/transition:\s*([^;]+);/g)].map((match) => ({
+    name: sheet.name,
+    selector: selectorAt(sheet.text, match.index ?? 0),
+    declaration: match[1] ?? "",
+  })),
+);
+
+function selectorsUsing(animation: string): string[] {
+  const pattern = new RegExp(`\\b${animation}\\b`);
+  return [...utilities.matchAll(/animation(?:-name)?\s*:\s*([^;]+);/g)]
+    .filter((match) => pattern.test(match[1] ?? ""))
+    .map((match) => selectorAt(utilities, match.index ?? 0));
+}
 
 const reduced = a11y.slice(a11y.indexOf("(prefers-reduced-motion: reduce)"));
 
@@ -135,12 +169,30 @@ describe("motion tokens", () => {
 
 describe("transition discipline", () => {
   test("animates only registered scalars, color, opacity or transform", () => {
-    for (const declaration of declarations) {
-      for (const property of transitionProperties(declaration)) {
+    for (const site of TRANSITION_SITES) {
+      const mobile = site.selector.includes(".mobile-");
+      for (const property of transitionProperties(site.declaration)) {
         expect(
-          REGISTERED.has(property) || ["color", "opacity", "transform", "none"].includes(property),
+          REGISTERED.has(property) ||
+            ["color", "opacity", "transform", "none"].includes(property) ||
+            (mobile && ["scale", "rotate"].includes(property)),
         ).toBe(true);
       }
+    }
+  });
+
+  test("keeps scale and rotate transitions off desktop selectors", () => {
+    for (const site of TRANSITION_SITES) {
+      if (site.selector.includes(".mobile-")) continue;
+      const properties = transitionProperties(site.declaration);
+      expect({ selector: site.selector, scale: properties.includes("scale") }).toEqual({
+        selector: site.selector,
+        scale: false,
+      });
+      expect({ selector: site.selector, rotate: properties.includes("rotate") }).toEqual({
+        selector: site.selector,
+        rotate: false,
+      });
     }
   });
 
@@ -183,7 +235,7 @@ describe("transition discipline", () => {
 describe("material and state recipes", () => {
   test("always tints from the hover, selection and press scalars", () => {
     expect(material).toContain(
-      "calc(var(--hover, 0) * 8% + var(--sel, 0) * 16% - var(--press, 0) * 4%)",
+      "calc(var(--hover, 0) * 8% + var(--sel, 0) * 12% - var(--press, 0) * 4%)",
     );
     for (const recipe of ["--l-control-light", "--l-panel-light", "--l-overlay-light"]) {
       expect(material).toMatch(new RegExp(`${recipe}:\\s*var\\(--l-tint\\)`));
@@ -234,9 +286,17 @@ describe("material and state recipes", () => {
       .map((match) => match[1] ?? "")
       .sort();
 
-    expect(declared).toEqual([...KEYFRAMES].sort());
+    expect(declared).toEqual([...KEYFRAMES, ...MOBILE_KEYFRAMES].sort());
     for (const retired of RETIRED_KEYFRAMES) {
       expect(sheets).not.toMatch(new RegExp(`@keyframes\\s+${retired}\\b`));
+    }
+  });
+
+  test("scopes mobile keyframes to mobile selectors", () => {
+    for (const animation of MOBILE_KEYFRAMES) {
+      const selectors = selectorsUsing(animation);
+      expect(selectors.length).toBeGreaterThan(0);
+      for (const selector of selectors) expect(selector).toContain(".mobile-");
     }
   });
 });

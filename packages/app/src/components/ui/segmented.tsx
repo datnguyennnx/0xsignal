@@ -136,7 +136,7 @@ function Segmented<T extends string>({
             {...CONTROL_SURFACE}
             ref={cellRef}
             className={cn(
-              "motion-control relative inline-flex h-full min-w-0 cursor-pointer items-center justify-center gap-(--control-gap) px-(--control-px) font-medium select-none",
+              "motion-control hit-area relative inline-flex h-full min-w-0 cursor-pointer items-center justify-center gap-(--control-gap) px-(--control-px) font-medium select-none",
               isFill ? "flex-1" : "flex-none",
               "focus-has",
               isDisabled ? "pointer-events-none opacity-(--state-disabled-opacity)" : undefined,

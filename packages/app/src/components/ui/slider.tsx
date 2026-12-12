@@ -8,6 +8,15 @@ const USER_CHANGE_REASONS: ReadonlySet<SliderRootChangeEventReason> = new Set([
   "track-press",
 ]);
 
+/** Edge-aligned thumbs stay hidden until Base UI measures layout; zero-layout hosts never measure. */
+function prepareThumbInput(input: HTMLInputElement | null): void {
+  if (input === null) return;
+  input.classList.add("hit-area");
+  if (input.style.visibility !== "visible") {
+    input.style.visibility = "visible";
+  }
+}
+
 function Slider({
   className,
   defaultValue,
@@ -15,8 +24,12 @@ function Slider({
   min = 0,
   max = 100,
   onValueChange,
+  "aria-label": ariaLabel,
+  "aria-labelledby": ariaLabelledBy,
   ...props
 }: SliderPrimitive.Root.Props) {
+  // Group-scoped queries name the root; `role=slider` is what assistive tech focuses,
+  // so the thumb input carries the same name.
   return (
     <SliderPrimitive.Root
       className={cn("data-horizontal:w-full data-vertical:h-full", className)}
@@ -34,6 +47,8 @@ function Slider({
               onValueChange(next, details);
             }
       }
+      aria-label={ariaLabel}
+      aria-labelledby={ariaLabelledBy}
       {...props}
     >
       <SliderPrimitive.Control
@@ -46,12 +61,15 @@ function Slider({
         >
           <SliderPrimitive.Indicator
             data-slot="slider-range"
-            className="bg-brand shadow-(--state-fill-rim) select-none data-horizontal:h-full data-vertical:w-full"
+            className="bg-brand-fill shadow-(--state-fill-rim) select-none data-horizontal:h-full data-vertical:w-full"
           />
         </SliderPrimitive.Track>
         <SliderPrimitive.Thumb
           data-slot="slider-thumb"
-          className="motion-control relative block size-icon shrink-0 rounded-full bg-primary shadow-(--material-chrome-edge) select-none after:absolute after:-inset-3 focus-has disabled:pointer-events-none"
+          aria-label={ariaLabel}
+          aria-labelledby={ariaLabelledBy}
+          inputRef={prepareThumbInput}
+          className="motion-control hit-area relative block size-icon shrink-0 rounded-full bg-primary shadow-(--material-chrome-edge) select-none focus-has disabled:pointer-events-none"
         />
       </SliderPrimitive.Control>
     </SliderPrimitive.Root>

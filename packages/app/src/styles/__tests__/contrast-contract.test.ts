@@ -366,7 +366,7 @@ describe("AA contrast by construction", () => {
     }
 
     expect(utilitiesSource).toContain(
-      "0 0 var(--focus-glow) color-mix(in srgb, var(--focus-color) 30%, transparent)",
+      "0 0 var(--focus-glow) color-mix(in srgb, var(--focus-color) 28%, transparent)",
     );
     expect(utilitiesSource).not.toContain("--focus-scale");
     expect(utilitiesSource).not.toContain("inset 0 0 0");
@@ -428,8 +428,8 @@ describe("AA contrast by construction", () => {
       );
     const light = tops(lightMaterial);
     const dark = tops(darkMaterial);
-    expect(light).toEqual([0.3, 0.34, 0.38]);
-    expect(dark).toEqual([0.08, 0.1, 0.12]);
+    expect(light).toEqual([0.2, 0.24, 0.28]);
+    expect(dark).toEqual([0.05, 0.06, 0.07]);
   });
 
   test("keeps the shared CSS recipe on the neutral baseline", () => {
@@ -441,11 +441,15 @@ describe("AA contrast by construction", () => {
     expect(materialShared.get("--material-backdrop")).toContain("var(--material-saturate)");
     expect(materialShared.get("--material-backdrop")).toContain("var(--material-blur-k");
     expect(materialShared.get("--material-specular")).toBe("1");
-    expect(materialShared.get("--material-refraction")).toBe("0.35");
+    expect(materialShared.get("--material-refraction")).toBe("0.18");
     expect(materialShared.get("--material-sheen")).toBe("1");
     expect(materialShared.get("--scrim-strength")).toBe("1");
-    expect(materialShared.get("--material-thin-backdrop")).toBe("var(--material-backdrop)");
-    expect(materialShared.get("--material-regular-backdrop")).toBe("var(--material-backdrop)");
+    expect(materialShared.get("--material-thin-backdrop")).toBe(
+      "blur(calc(var(--material-blur) * var(--material-blur-k, 1) * 0.7)) saturate(calc(var(--material-saturate) * 1.04))",
+    );
+    expect(materialShared.get("--material-regular-backdrop")).toBe(
+      "blur(calc(var(--material-blur) * var(--material-blur-k, 1) * 0.9)) saturate(calc(var(--material-saturate) * 1.01))",
+    );
     expect(materialShared.get("--material-thick-backdrop")).toBe("var(--material-backdrop)");
     expect(materialShared.get("--material-chrome-backdrop")).toBe("none");
     expect(materialShared.get("--material-opaque-backdrop")).toBe("none");
@@ -527,7 +531,7 @@ describe("AA contrast by construction", () => {
     );
     expect(materialShared.get("--light-fill-strength")).toBe("0.28");
     expect(materialShared.get("--light-bounce-strength")).toBe("0.18");
-    expect(materialShared.get("--light-ambient-tint")).toBe("0.08");
+    expect(materialShared.get("--light-ambient-tint")).toBe("0.04");
     expect(materialShared.get("--light-rim-width")).toMatch(/^(?:1|0\.5)px$/);
     expect(materialShared.get("--material-occlusion")).toContain(
       "calc(-1 * var(--light-rim-width) * var(--surface-thickness))",
@@ -543,7 +547,8 @@ describe("AA contrast by construction", () => {
       );
     }
     expect(materialShared.get("--material-opaque-shadow")).toBe("0 0 transparent");
-    expect(materialSheetSource).not.toContain("--elev-");
+    expect(materialSheetSource).not.toMatch(/--elev-(?:1|2)\b/);
+    expect(materialSheetSource).toContain("box-shadow: var(--elev-3);");
     expect(materialSheetSource).not.toMatch(/border(?:-width|-style)?:\s*[^;]*1px/);
   });
 
@@ -554,26 +559,30 @@ describe("AA contrast by construction", () => {
     }
   });
 
-  test("keeps accent moss, primary neutral and data separate", () => {
+  test("keeps accent blue, primary neutral and data separate", () => {
+    const accentHue = { light: 258, dark: 252 };
     for (const mode of ["light", "dark"] as const) {
       const accent = resolve("--accent", mode);
-      expect(accent.h).toBeCloseTo(142.4, 5);
-      expect(accent.alpha).toBeCloseTo(0.16, 5);
-      expect(resolve("--accent-ink", mode)).toEqual(resolve("--moss", mode));
-      expect(resolve("--brand", mode)).toEqual(resolve("--moss", mode));
-      const info = resolve("--info", mode);
-      expect(info).toEqual(resolve("--brand", mode));
-      expect(info).toEqual(resolve("--moss", mode));
+      expect(accent.h).toBeCloseTo(accentHue[mode], 0);
+      expect(accent.alpha).toBeCloseTo(0.1, 5);
+      for (const token of ["--accent-ink", "--brand"] as const) {
+        const ink = resolve(token, mode);
+        expect(ink.c).toBeGreaterThan(0.1);
+        expect(ink.h).toBeGreaterThan(245);
+        expect(ink.h).toBeLessThan(270);
+      }
+      expect(resolve("--brand", mode)).toEqual(resolve("--accent-ink", mode));
+      const fill = resolve("--brand-fill", mode);
+      const foreground = resolve("--brand-foreground", mode);
+      expect(contrast(toLinear(foreground), toLinear(fill))).toBeGreaterThanOrEqual(4.5);
+      expect(resolve("--info", mode)).toEqual(resolve("--brand", mode));
       expect(resolve("--primary", mode).c).toBeLessThanOrEqual(0.01);
 
       const tint = resolve("--surface-base", mode);
-      expect(tint.c).toBeGreaterThan(0.012);
-      expect(tint.h).toBeGreaterThan(120);
-      expect(tint.h).toBeLessThan(150);
+      expect(tint.c).toBeLessThanOrEqual(0.012);
     }
     for (const map of [lightSemantic, darkSemantic]) {
       expect(map.get("--data-series-1")).toMatch(/^oklch\(/);
-      expect(map.get("--data-series-1")).not.toContain("var(--moss)");
     }
   });
 
@@ -658,20 +667,21 @@ describe("AA contrast by construction", () => {
     }
   });
 
-  test("layers hover neutral and selected as a moss tint", () => {
+  test("layers hover neutral and selected as a neutral tint", () => {
     const hover = semanticShared.get("--state-hover-tint") ?? "";
     const selected = semanticShared.get("--state-selected-tint") ?? "";
+    const selectedFill = semanticShared.get("--selected-fill") ?? "";
     expect(hover).toContain("8%");
     expect(hover).toContain("var(--text-primary)");
-    expect(hover).not.toContain("var(--moss)");
-    expect(selected).toContain("16%");
-    expect(selected).toContain("var(--moss)");
+    expect(selected).toBe("var(--selected-fill)");
+    expect(selectedFill).toContain("12%");
+    expect(selectedFill).toContain("var(--text-primary)");
     expect(semanticShared.get("--control-hover-bg")).toBe("var(--state-hover-tint)");
     expect(semanticShared.get("--state-selected-fill")).toBe("var(--selected-fill)");
     expect(semanticShared.get("--selected-shadow")).toBe("inset 0 1px 0 0 var(--material-rim-top)");
     expect(materialSheetSource).toContain("var(--hover, 0) * 8%");
-    expect(materialSheetSource).toContain("var(--sel, 0) * 16%");
-    expect(materialSheetSource).toContain("var(--moss)");
+    expect(materialSheetSource).toContain("var(--sel, 0) * 12%");
+    expect(materialSheetSource).toContain("var(--material-neutral-tint) var(--l-tint-strength)");
   });
 
   test("flattens nested material instead of stacking alpha", () => {

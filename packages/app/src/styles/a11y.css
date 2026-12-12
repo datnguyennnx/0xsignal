@@ -80,7 +80,9 @@
       --surface-inset: Canvas;
       --text-primary: CanvasText;
       --text-secondary: CanvasText;
-      --moss: CanvasText;
+      --brand: CanvasText;
+      --brand-fill: CanvasText;
+      --brand-foreground: Canvas;
       --primary: CanvasText;
       --primary-foreground: Canvas;
       --destructive: CanvasText;

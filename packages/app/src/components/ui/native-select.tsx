@@ -8,15 +8,17 @@ import { surfaceAttrs } from "@/components/surface/surface-attrs";
 function NativeSelect({
   className,
   wrapperClassName,
+  bare = false,
   ...props
 }: Omit<React.ComponentProps<"select">, "size"> & {
   wrapperClassName?: string;
+  bare?: boolean;
 }) {
   const lightRef = useLightRef();
   return (
     <div
       className={cn(
-        "group/native-select relative inline-flex w-auto min-w-fit max-w-(--select-max-w)",
+        "group/native-select hit-frame relative inline-flex w-auto min-w-fit max-w-(--select-max-w)",
         wrapperClassName,
       )}
       data-slot="native-select-wrapper"
@@ -24,7 +26,7 @@ function NativeSelect({
       <select
         data-slot="native-select"
         data-shape="rect"
-        {...surfaceAttrs({ role: "well" })}
+        {...(bare ? {} : surfaceAttrs({ role: "well" }))}
         ref={lightRef}
         className={cn(
           "motion-control h-control w-full min-w-0 appearance-none px-(--control-px) pe-[calc(var(--control-px)*2+var(--icon))] type-control leading-none num tracking-(--tracking-body) text-foreground selection:bg-(--control-active-bg) selection:text-foreground disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-(--state-disabled-opacity)",

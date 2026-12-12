@@ -19,6 +19,9 @@
   --color-ring: var(--ring);
   --color-info: var(--info);
   --color-brand: var(--brand);
+  --color-brand-fill: var(--brand-fill);
+  --color-brand-foreground: var(--brand-foreground);
+  --color-accent-ink: var(--accent-ink);
   --color-warn: var(--warn);
   --color-gain: var(--gain);
   --color-loss: var(--loss);
@@ -43,20 +46,21 @@
   --primary-foreground: var(--surface-canvas);
   --secondary: color-mix(in oklab, var(--text-primary) 6%, transparent);
   --secondary-foreground: var(--text-primary);
-  --accent: color-mix(in srgb, var(--moss) 16%, transparent);
+  --accent: color-mix(in srgb, var(--accent-ink) 10%, transparent);
   --accent-foreground: var(--text-primary);
-  --accent-ink: var(--moss);
-  --brand: var(--moss);
+  --brand: var(--accent-ink);
+  --brand-foreground: oklch(1 0 0);
   --info: var(--brand);
   --destructive-foreground: var(--primary-foreground);
 
+  --selected-fill: color-mix(in srgb, var(--text-primary) 12%, transparent);
   --selected-ink: var(--text-primary);
   --selected-edge: transparent;
   --selected-shadow: inset 0 1px 0 0 var(--material-rim-top);
   --control-active-bg: var(--selected-fill);
   --control-active-rim: var(--material-rim-top);
   --state-hover-tint: color-mix(in srgb, var(--text-primary) 8%, transparent);
-  --state-selected-tint: color-mix(in srgb, var(--moss) 16%, transparent);
+  --state-selected-tint: var(--selected-fill);
   --state-hover-fill: var(--state-hover-tint);
   --state-hover-ink: var(--text-primary);
   --state-selected-fill: var(--selected-fill);
@@ -69,12 +73,11 @@
   --option-card-active-bg: var(--selected-fill);
 
   --border: var(--border-subtle);
-  --border-subtle: transparent;
   --input: var(--well-fill);
   --ring: var(--focus-color);
   --focus-width: clamp(1px, 0.09rem, calc(1.5 * 1px));
   --focus-offset: clamp(1px, 0.12rem, 3px);
-  --focus-color: var(--moss);
+  --focus-color: var(--accent-ink);
   --focus-glow: clamp(0.25rem, 0.5rem, 0.75rem);
 
   --danger-border: color-mix(in srgb, var(--destructive) 60%, transparent);
@@ -98,7 +101,7 @@
   --card: var(--surface-base);
   --card-foreground: var(--foreground);
   --popover-foreground: var(--foreground);
-  --muted: var(--surface-inset);
+  --muted: color-mix(in oklab, var(--surface-inset) 35%, var(--surface-base));
   --muted-foreground: var(--text-secondary);
   --app-bg: var(--surface-canvas);
   --ink: var(--foreground);
@@ -115,14 +118,15 @@
 
   --surface-canvas: var(--p-paper-canvas);
   --surface-base: var(--p-paper-raised);
-  --surface-inset: color-mix(in oklab, var(--surface-canvas) 89%, var(--p-moss));
+  --surface-inset: var(--p-paper-inset);
 
   --text-primary: var(--p-ink);
   --text-secondary: var(--p-ink-muted);
 
-  --moss: var(--p-moss-deep);
+  --accent-ink: var(--p-accent);
+  --brand-fill: var(--p-accent);
 
-  --selected-fill: color-mix(in srgb, var(--moss) 24%, transparent);
+  --border-subtle: var(--p-line);
 
   --primary: var(--p-neutral-900);
   --destructive: var(--p-danger);
@@ -135,20 +139,20 @@
   --market-cb-up: oklch(0.48 0.136 180);
   --market-cb-down: oklch(0.5 0.136 55);
 
-  --data-series-1: oklch(0.5 0.105 132);
-  --data-series-2: oklch(0.45 0.01 100);
-  --data-series-3: oklch(0.62 0.12 132);
+  --data-series-1: oklch(0.52 0.185 258);
+  --data-series-2: oklch(0.45 0.01 265);
+  --data-series-3: oklch(0.56 0.16 300);
   --data-series-4: oklch(0.53 0.17 25);
-  --data-series-5: oklch(0.34 0.07 132);
-  --data-series-6: oklch(0.3 0.015 100);
-  --data-series-7: oklch(0.7 0.1 132);
-  --data-series-8: oklch(0.58 0.02 100);
+  --data-series-5: oklch(0.62 0.14 75);
+  --data-series-6: oklch(0.54 0.11 220);
+  --data-series-7: oklch(0.62 0.15 350);
+  --data-series-8: oklch(0.58 0.02 265);
 
-  --data-grid: oklch(0.24 0.012 132 / 0.14);
-  --data-axis: oklch(0.4 0.008 100);
-  --data-crosshair: oklch(0.35 0.012 100 / 0.5);
-  --data-volume: oklch(0.24 0.012 132 / 0.24);
-  --tooltip-bg: oklch(0.985 0.012 132 / 0.96);
+  --data-grid: oklch(0.234 0.003 265 / 0.14);
+  --data-axis: oklch(0.52 0.005 265);
+  --data-crosshair: oklch(0.234 0.003 265 / 0.5);
+  --data-volume: oklch(0.234 0.003 265 / 0.24);
+  --tooltip-bg: oklch(1 0 0 / 0.96);
 }
 
 :is([data-theme="dark"], .dark) {
@@ -156,14 +160,15 @@
 
   --surface-canvas: var(--p-night-field);
   --surface-base: var(--p-night-raised);
-  --surface-inset: color-mix(in oklab, var(--surface-canvas) 80%, black);
+  --surface-inset: var(--p-night-inset);
 
   --text-primary: var(--p-graphite-25);
   --text-secondary: var(--p-graphite-300);
 
-  --moss: var(--p-moss-bright);
+  --accent-ink: var(--p-accent-ink-dark);
+  --brand-fill: var(--p-brand-fill-dark);
 
-  --selected-fill: color-mix(in srgb, var(--moss) 26%, transparent);
+  --border-subtle: var(--p-line-dark);
 
   --primary: var(--p-graphite-25);
   --destructive: var(--p-danger-bright);
@@ -176,18 +181,18 @@
   --market-cb-up: oklch(0.75 0.119 180);
   --market-cb-down: oklch(0.78 0.1275 65);
 
-  --data-series-1: oklch(0.74 0.119 130);
-  --data-series-2: oklch(0.75 0.0935 185);
-  --data-series-3: oklch(0.81 0.1105 85);
-  --data-series-4: oklch(0.74 0.136 25);
-  --data-series-5: oklch(0.75 0.119 150);
-  --data-series-6: oklch(0.74 0.1105 330);
-  --data-series-7: oklch(0.8 0.102 110);
-  --data-series-8: oklch(0.76 0.1105 300);
+  --data-series-1: oklch(0.715 0.15 252);
+  --data-series-2: oklch(0.76 0.01 265);
+  --data-series-3: oklch(0.76 0.13 300);
+  --data-series-4: oklch(0.72 0.15 25);
+  --data-series-5: oklch(0.8 0.12 78);
+  --data-series-6: oklch(0.76 0.1 220);
+  --data-series-7: oklch(0.78 0.12 350);
+  --data-series-8: oklch(0.74 0.02 265);
 
-  --data-grid: oklch(0.7 0.0085 90 / 0.18);
-  --data-axis: oklch(0.72 0.0085 90);
-  --data-crosshair: oklch(0.62 0.0115 90 / 0.6);
-  --data-volume: oklch(0.7 0.0085 90 / 0.24);
+  --data-grid: oklch(0.72 0.004 265 / 0.18);
+  --data-axis: oklch(0.72 0.004 265);
+  --data-crosshair: oklch(0.62 0.004 265 / 0.6);
+  --data-volume: oklch(0.72 0.004 265 / 0.24);
   --tooltip-bg: var(--surface-base);
 }

@@ -182,4 +182,9 @@
   --motion-light-flow:
     --l-x var(--dur-fast) var(--ease-out), --l-y var(--dur-fast) var(--ease-out),
     --l-z var(--dur-fast) var(--ease-out), --l-i var(--dur-fast) var(--ease-out);
+
+  --dur-scrim: 160ms;
+  --dur-sheet: var(--dur-enter);
+  --dur-sheet-exit: calc(var(--dur-sheet) * 0.6);
+  --sheet-lift: 0.5rem;
 }

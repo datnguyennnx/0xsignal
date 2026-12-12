@@ -85,7 +85,7 @@ describe("appearance store v4", () => {
     expect(root("--material-refraction")).toBe(String(liquid.materialRefraction));
     expect(root("--material-sheen")).toBe(String(liquid.materialSheen));
     expect(root("--scrim-strength")).toBe(String(liquid.scrim));
-    expect(state.wallpaper).toEqual({ preset: "sage" });
+    expect(state.wallpaper).toEqual({ preset: "none" });
     expect(state.lightMotion).toBe("subtle");
     expect(state.sunAzimuth).toBe(348);
     expect(state.sunElevation).toBe(34);
@@ -159,7 +159,7 @@ describe("appearance store v4", () => {
     expect(document.documentElement.dataset.lightMotion).toBe("full");
   });
 
-  test("reset restores the rig, the sage wallpaper and named prefs", () => {
+  test("reset restores the rig, the empty wallpaper and named prefs", () => {
     readStore().update({ lightMotion: "off", sunAzimuth: 10, density: "compact" });
     readStore().setWallpaper({ preset: "none" });
     resetStore();
@@ -167,16 +167,13 @@ describe("appearance store v4", () => {
     expect(readStore().lightMotion).toBe(DEFAULT_APPEARANCE.lightMotion);
     expect(readStore().sunAzimuth).toBe(DEFAULT_APPEARANCE.sunAzimuth);
     expect(readStore().density).toBe(DEFAULT_APPEARANCE.density);
-    expect(readStore().wallpaper).toEqual({ preset: "sage" });
+    expect(readStore().wallpaper).toEqual({ preset: "none" });
     expect(material().materialPreset).toBe("liquid");
   });
 
-  test("wallpaper keeps only the bundled presets", () => {
+  test("wallpaper keeps only the empty preset", () => {
     readStore().setWallpaper({ preset: "none" });
     expect(readStore().wallpaper).toEqual({ preset: "none" });
-
-    readStore().setWallpaper({ preset: "sage" });
-    expect(readStore().wallpaper).toEqual({ preset: "sage" });
   });
 
   test("persists the v4 blob after the debounce, newest value wins", () => {
@@ -270,7 +267,9 @@ describe("appearance store v4", () => {
     await useAppearanceStore.persist.rehydrate();
 
     expect(material().materialPreset).toBe("frosted");
+    expect(material().materialSpecular).toBe(1);
     for (const key of materialKeys()) {
+      if (key === "materialSpecular") continue;
       expect(material()[key as keyof MaterialStore]).toBe(presetTable().frosted[key]);
     }
   });
@@ -291,15 +290,15 @@ describe("appearance store v4", () => {
     expect(material().materialPreset).toBe("liquid");
   });
 
-  test("a theme flip repaints the mode wallpaper from the theme owner", () => {
+  test("a theme flip keeps the wallpaper layer transparent", () => {
     useAppStore.getState().setTheme("light");
     expect(document.documentElement.style.getPropertyValue("--wallpaper-image")).toBe(
-      'url("/wallpapers/light-sage-field.webp")',
+      "linear-gradient(transparent, transparent)",
     );
 
     useAppStore.getState().setTheme("dark");
     expect(document.documentElement.style.getPropertyValue("--wallpaper-image")).toBe(
-      'url("/wallpapers/dark-sage-field.webp")',
+      "linear-gradient(transparent, transparent)",
     );
   });
 
@@ -310,7 +309,7 @@ describe("appearance store v4", () => {
 
     try {
       expect(root.style.getPropertyValue("--wallpaper-image")).toBe(
-        'url("/wallpapers/light-sage-field.webp")',
+        "linear-gradient(transparent, transparent)",
       );
     } finally {
       root.classList.remove("dark");

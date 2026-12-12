@@ -96,7 +96,7 @@ function DialogOverlay({ className, style, ...props }: DialogPrimitive.Backdrop.
       // Base UI drops a nested backdrop; without it the press lands on the parent popup and never dismisses.
       forceRender={isNested}
       className={cn(
-        "fixed inset-0 isolate data-open:duration-[240ms] data-open:animate-in data-open:fade-in-0 data-closed:duration-[160ms] data-closed:animate-out data-closed:fade-out-0",
+        "fixed inset-0 isolate data-open:duration-(--dur-fade) data-open:animate-in data-open:fade-in-0 data-closed:duration-(--dur-scrim) data-closed:animate-out data-closed:fade-out-0",
         // Nested is hit-target only: the parent scrim dims the page, with no blur of its own.
         !isNested && "scrim",
         className,
@@ -191,6 +191,7 @@ function DialogContent({
         ref={attachPopup}
         className={cn(
           "fixed inset-0 m-auto flex max-h-[85vh] flex-col gap-0 overflow-hidden rounded-overlay p-0 type-body text-popover-foreground",
+          "pointer-fine:data-starting-style:transform-none! pointer-fine:data-ending-style:transform-none!",
           "[&_h1]:m-0 [&_h2]:m-0 [&_h3]:m-0",
           layout === "workspace" ? "h-(--workspace-h)" : "h-fit",
           !isNested && "[view-transition-name:dialog]",

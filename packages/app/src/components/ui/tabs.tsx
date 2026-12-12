@@ -69,12 +69,12 @@ const TabsList = memo(function TabsList({
 });
 
 const tabsTriggerVariants = cva(
-  "motion-control data-active:duration-(--dur-base) inline-flex min-w-0 flex-1 items-center justify-center gap-(--control-gap) px-(--control-px) font-medium whitespace-nowrap focus-ring disabled:pointer-events-none disabled:opacity-(--state-disabled-opacity) aria-disabled:pointer-events-none aria-disabled:opacity-(--state-disabled-opacity) group-data-[variant=line]/tabs-list:bg-none group-data-[variant=line]/tabs-list:bg-transparent group-data-[variant=line]/tabs-list:shadow-none group-data-[variant=line]/tabs-list:hover:bg-transparent group-data-[variant=line]/tabs-list:data-active:bg-transparent [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-(--icon)",
+  "cursor-pointer motion-control hit-area data-active:duration-(--dur-base) inline-flex min-w-0 flex-1 items-center justify-center gap-(--control-gap) px-(--control-px) font-medium whitespace-nowrap focus-ring disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-(--state-disabled-opacity) aria-disabled:pointer-events-none aria-disabled:cursor-not-allowed aria-disabled:opacity-(--state-disabled-opacity) group-data-[variant=line]/tabs-list:bg-none group-data-[variant=line]/tabs-list:bg-transparent group-data-[variant=line]/tabs-list:shadow-none group-data-[variant=line]/tabs-list:hover:bg-transparent group-data-[variant=line]/tabs-list:data-active:bg-transparent [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-(--icon)",
   {
     variants: {
       variant: {
         default: "group-data-[variant=default]/tabs-list:h-[calc(100%-2*var(--seg-inset))]",
-        line: "h-control flex-none rounded-none border-b-2 py-0 shadow-none data-active:border-b-brand data-active:bg-transparent data-active:shadow-none data-active:text-foreground cursor-pointer",
+        line: "h-control flex-none rounded-none border-b-2 py-0 shadow-none data-active:border-b-brand data-active:bg-transparent data-active:shadow-none data-active:text-foreground",
       },
     },
     defaultVariants: {

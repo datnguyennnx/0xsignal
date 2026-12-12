@@ -82,15 +82,18 @@ html {
   --weight-semibold: 600;
   --weight-bold: 700;
 
-  --ctl-xs: clamp(1.25rem, calc(1.5rem * var(--density-k)), 1.75rem);
-  --ctl-sm: clamp(1.5rem, calc(1.75rem * var(--density-k)), 2rem);
-  --ctl-md: clamp(1.75rem, calc(2rem * var(--density-k)), 2.25rem);
-  --ctl-lg: clamp(2rem, calc(2.25rem * var(--density-k)), 2.5rem);
-  --ctl-xl: clamp(2.25rem, calc(2.5rem * var(--density-k) + 0.25rem), 3.25rem);
+  --ctl-xs: 1.625rem;
+  --ctl-sm: 1.875rem;
+  --ctl-md: 2rem;
+  --ctl-lg: 2.25rem;
+  --ctl-xl: clamp(2.875rem, calc(3rem * var(--density-k)), 3rem);
   --ctl-h: var(--ctl-md);
 
-  --control-h: var(--ctl-md);
+  --control-h-xs: var(--ctl-xs);
   --control-h-sm: var(--ctl-sm);
+  --control-h-md: var(--ctl-md);
+  --control-h-lg: var(--ctl-lg);
+  --control-h: var(--ctl-md);
   --control-h-cta: var(--ctl-xl);
   --control-h-chip: var(--ctl-xs);
   --control-px: 0.875rem;
@@ -101,8 +104,8 @@ html {
   --icon: calc(var(--ctl-h) * 0.4);
   --icon-sm: calc(var(--icon) * 0.72);
   --icon-lg: calc(var(--icon) * 1.35);
-  --icon-btn: calc(var(--control-h) + 0.5rem);
-  --action-h: var(--icon-btn);
+  --action-h: 2.5rem;
+  --icon-btn: var(--action-h);
   --hit-min: 0px;
 
   --r-rect: clamp(
@@ -122,7 +125,7 @@ html {
   --menu-r-outer: calc(1rem * var(--radius-k));
   --menu-inset: calc(0.5rem * var(--density-k));
   --menu-r-inner: max(calc(var(--menu-r-outer) - var(--menu-inset)), 0px);
-  --menu-row-h: clamp(2.25rem, calc(2.5rem * var(--density-k)), 2.5rem);
+  --menu-row-h: 3.125rem;
 
   --header-inset: var(--module-inset);
   --header-r-outer: var(--module-r);
@@ -155,7 +158,36 @@ html {
   --donut-size: clamp(6rem, 6vw, 9rem);
   --sparkline-h: clamp(3rem, 2.6rem + 0.8vw, 4rem);
   --app-header-height: clamp(3rem, calc(var(--ctl-lg) + 0.75rem), 3.25rem);
-  --nav-hit: calc(var(--ctl-lg) + 0.25rem);
+  --nav-hit: max(var(--action-h), var(--hit-min));
+
+  /* Floating mobile chrome: one geometry source for the left capsule, right button and menu sheet. */
+  --float-inset: 0.75rem;
+  --nav-h: 3.5rem;
+  --nav-pad: 0.25rem;
+  --nav-slot-h: calc(var(--nav-h) - 2 * var(--nav-pad));
+  --nav-r: calc(var(--nav-h) / 2);
+  --nav-gap: 0.5rem;
+  --nav-icon: 1.5rem;
+  --nav-label: 0.6875rem;
+  --nav-bottom: calc(env(safe-area-inset-bottom) + var(--float-inset));
+  --nav-top: calc(var(--nav-bottom) + var(--nav-h));
+  --row-h: 4.5rem;
+  --row-r: calc(var(--row-h) / 2);
+  --sheet-pad: var(--float-inset);
+  --sheet-r: 1.75rem;
+  --sheet-gap: 0.5rem;
+  --sheet-bottom: calc(var(--nav-top) + var(--sheet-gap));
+  --sheet-max-h: calc(100dvh - var(--nav-top) - var(--sheet-gap) - env(safe-area-inset-top));
+  --sheet-title: 0.9375rem;
+  --sheet-subtitle: 0.75rem;
+  --sheet-icon: 1.5rem;
+  --menu-selected-fill: color-mix(in srgb, var(--text-primary) 7%, transparent);
+  --menu-pressed-fill: color-mix(in srgb, var(--text-primary) 12%, transparent);
+  --menu-sheet-fill: color-mix(in srgb, var(--surface-base) 94%, transparent);
+  --menu-sheet-shadow: 0 1rem 2.5rem -1.75rem oklch(0.3 0.004 265 / 0.18);
+  --menu-scrim: color-mix(in srgb, var(--p-ink) 24%, transparent);
+  --mobile-nav-h: calc(var(--nav-h) + 2 * var(--float-inset) + env(safe-area-inset-bottom));
+  --mobile-scroll-pad: calc(var(--nav-h) + var(--float-inset) + env(safe-area-inset-bottom) + 1rem);
   --trading-region-height: calc(
     100dvh - var(--app-header-height) - 2 * var(--app-page-pad) - var(--app-page-gap)
   );
@@ -169,6 +201,8 @@ html {
   --z-host: 1000;
   --z-overlay: 0;
   --z-local: 1;
+  /* Floating mobile chrome: above in-page z-10 cards, below popovers and modals. */
+  --z-nav: 60;
   --z-popover: 100;
   --z-modal: 300;
   --z-scrim: calc(var(--z-modal) - 1);
@@ -193,10 +227,23 @@ html {
   --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
 }
 
+:is([data-theme="dark"], .dark) {
+  --menu-sheet-fill: color-mix(in srgb, var(--surface-base) 86%, transparent);
+  --menu-sheet-shadow: 0 1.125rem 2.75rem -1.75rem oklch(0.06 0.003 265 / 0.45);
+  --menu-scrim: color-mix(in srgb, var(--p-graphite-1000) 40%, transparent);
+}
+
 @media (pointer: coarse) {
   :root {
     --hit-min: 2.75rem;
-    --menu-row-h: max(var(--hit-min), 2.5rem);
+    --menu-row-h: max(var(--hit-min), 3.75rem);
+  }
+}
+
+@media (max-width: 63.999rem) {
+  :root {
+    --ctl-md: 2.125rem;
+    --ctl-lg: 2.5rem;
   }
 }
 

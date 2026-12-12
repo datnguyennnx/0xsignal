@@ -18,7 +18,9 @@ const SCALE_DATA = /scaleX\s*\(/g;
 const STRUCTURAL_SELECTOR =
   /\[data-slot="(?:dialog|dropdown-menu|popover|tooltip)-content"\]|\.segmented-indicator|\.nav-active-pill/;
 
-type Category = "coarse" | "structural" | "reduced" | "data";
+const MOBILE_SCALE_SELECTOR = /\.mobile-|\[data-menu-trigger\]/;
+
+type Category = "coarse" | "mobile" | "structural" | "reduced" | "data";
 type Kind = "property" | "transform" | "class" | "data";
 
 interface Hit {
@@ -27,6 +29,7 @@ interface Hit {
   text: string;
   kind: Kind;
   category: Category | null;
+  rule?: string;
 }
 
 interface Sheet {
@@ -110,6 +113,7 @@ function classify(sheet: Sheet, index: number, kind: Kind): Category | null {
   if (kind === "data") return "data";
   if (inRanges(index, blockRanges(sheet.text, REDUCED))) return "reduced";
   if (inRanges(index, blockRanges(sheet.text, COARSE))) return "coarse";
+  if (kind === "property" && MOBILE_SCALE_SELECTOR.test(ruleAt(sheet.text, index))) return "mobile";
   if (kind === "transform") {
     if (insideKeyframes(sheet.text, index)) return "structural";
     if (STRUCTURAL_SELECTOR.test(ruleAt(sheet.text, index))) return "structural";
@@ -131,6 +135,7 @@ function styleHits(): Hit[] {
         text: match[0].replaceAll(/\s+/g, " "),
         kind,
         category: classify(sheet, index, kind),
+        rule: ruleAt(sheet.text, index),
       });
     }
   }
@@ -197,12 +202,20 @@ describe("device scale matrix", () => {
 
     const by = (category: Category): Hit[] => hits.filter((hit) => hit.category === category);
     const coarse = by("coarse");
+    const mobile = by("mobile");
     const structural = by("structural");
     const reduced = by("reduced");
     const data = by("data");
 
     expect(coarse).toHaveLength(2);
     expect(coarse.map((hit) => hit.text)).toEqual(["scale:", "scale:"]);
+
+    expect(mobile).toHaveLength(3);
+    expect(mobile.map((hit) => hit.rule)).toEqual([
+      "[data-menu-trigger] .mobile-nav-icon-close",
+      "[data-menu-trigger][data-open] .mobile-nav-icon-menu",
+      "[data-menu-trigger][data-open] .mobile-nav-icon-close",
+    ]);
 
     expect(structural).toHaveLength(3);
     expect(structural.map((hit) => hit.text)).toEqual([
@@ -211,7 +224,8 @@ describe("device scale matrix", () => {
       "transform: scale(0.98)",
     ]);
 
-    expect(reduced).toHaveLength(0);
+    expect(reduced).toHaveLength(1);
+    expect(reduced[0]?.rule).toContain("[data-menu-trigger]");
 
     expect(data).toHaveLength(1);
     expect(data[0]?.file.endsWith("orderbook-widget-shared.ts")).toBe(true);
@@ -246,7 +260,7 @@ describe("device scale matrix", () => {
     expect(SHEETS.find((sheet) => /--press-scale\s*:/.test(sheet.text))?.name).toBe(
       "utilities.css",
     );
-    expect(UTILITIES).toContain("--press-scale: 0.95;");
+    expect(UTILITIES).toContain("--press-scale: 0.96;");
   });
 
   test("kills every transform under reduced motion", () => {
@@ -255,7 +269,9 @@ describe("device scale matrix", () => {
     );
     expect(utilitiesReduced.some((block) => block.includes("transform: none"))).toBe(true);
     for (const block of utilitiesReduced) {
-      expect(block).not.toMatch(SCALE_DECLARATION);
+      for (const match of block.matchAll(/(?<![\w-])scale\s*:\s*([^;]+);/g)) {
+        expect(match[1]?.trim()).toBe("none");
+      }
     }
 
     const a11yReduced = blockBody(A11Y, REDUCED);

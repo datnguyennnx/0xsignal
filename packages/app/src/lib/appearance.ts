@@ -22,13 +22,11 @@ export type {
   LightMotion,
   MarketColorsPreset,
   MaterialPreset,
-  MaterialPresetName,
   MaterialPresetPrefs,
   MaterialPrefs,
   RadiusPreset,
   SunRole,
   UiScalePreset,
-  WallpaperPreset,
   WallpaperPrefs,
 } from "./appearance-schema";
 export { appearanceCssVars, materialCssVars } from "./appearance-css";

@@ -9,13 +9,13 @@ import { surfaceAttrs } from "@/components/surface/surface-attrs";
 const CONTROL_SURFACE = surfaceAttrs({ role: "control" });
 
 const buttonVariants = cva(
-  "group/button motion-control inline-flex shrink-0 items-center justify-center type-control font-medium whitespace-nowrap select-none disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-(--state-disabled-opacity) aria-disabled:pointer-events-none aria-disabled:cursor-not-allowed aria-disabled:opacity-(--state-disabled-opacity) invalid-ring [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-icon",
+  "group/button cursor-pointer motion-control hit-area inline-flex shrink-0 items-center justify-center type-control font-medium whitespace-nowrap select-none disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-(--state-disabled-opacity) aria-disabled:pointer-events-none aria-disabled:cursor-not-allowed aria-disabled:opacity-(--state-disabled-opacity) invalid-ring [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-icon",
   {
     variants: {
       variant: {
         default: "bg-primary text-primary-foreground hover:bg-primary/80",
         cta: "bg-primary text-primary-foreground hover:bg-primary/80",
-        accent: "bg-brand text-primary-foreground hover:bg-brand/90",
+        accent: "bg-brand-fill text-brand-foreground hover:bg-brand-fill/90",
         outline: "text-foreground",
         secondary: "bg-secondary text-secondary-foreground",
         ghost: "bg-transparent text-foreground",
@@ -26,7 +26,7 @@ const buttonVariants = cva(
       size: {
         md: "h-(--action-h) [--ctl-h:var(--action-h)] gap-(--control-gap) px-(--control-px)",
         cta: "h-(--control-h-cta) [--ctl-h:var(--control-h-cta)] gap-(--control-gap) px-(--control-px)",
-        icon: "size-(--icon-btn) [--ctl-h:var(--icon-btn)] p-0 shrink-0 justify-center hit-area",
+        icon: "size-(--icon-btn) [--ctl-h:var(--icon-btn)] p-0 shrink-0 justify-center",
         auto: "h-auto rounded-none px-0",
       },
     },

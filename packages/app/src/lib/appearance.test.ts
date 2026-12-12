@@ -105,7 +105,7 @@ describe("appearance shape", () => {
 
     expect(prefs.sunAzimuth).toBe(359);
     expect(prefs.sunElevation).toBe(4);
-    expect(prefs.parallax).toEqual({ control: 2, overlay: 0, well: 1, pane: 0.4, card: 0 });
+    expect(prefs.parallax).toEqual({ control: 2, overlay: 0, well: 0.8, pane: 0.4, card: 0 });
     expect(prefs.ambientIntensity).toBe(0);
     expect(prefs.noise).toBe(1.5);
   });
@@ -114,9 +114,9 @@ describe("appearance shape", () => {
     expect(DEFAULT_APPEARANCE.sunAzimuth).toBe(348);
     expect(DEFAULT_APPEARANCE.sunElevation).toBe(34);
     expect(DEFAULT_APPEARANCE.parallax).toEqual({
-      control: 1,
-      overlay: 0.8,
-      well: 1,
+      control: 0.8,
+      overlay: 0.6,
+      well: 0.8,
       pane: 0,
       card: 0,
     });
@@ -204,14 +204,14 @@ describe("material presets", () => {
 });
 
 describe("appearanceCssVars", () => {
-  test("maps the light dial, ambient, noise and per-mode wallpaper", () => {
+  test("maps the light dial, ambient, noise and the transparent wallpaper layer", () => {
     const prefs = prefsWith({
       sunAzimuth: 200,
       sunElevation: 60,
       parallax: { ...DEFAULT_APPEARANCE.parallax, well: 0.4 },
       ambientIntensity: 1.25,
       noise: 0.4,
-      wallpaper: { preset: "sage" },
+      wallpaper: { preset: "none" },
     });
 
     const light = appearanceCssVars(prefs, "light");
@@ -239,11 +239,11 @@ describe("appearanceCssVars", () => {
     expect(light["--light-azimuth"]).toBe("200deg");
     expect(light["--light-sun-elevation"]).toBe("60deg");
     expect(light["--light-parallax-k-well"]).toBe("0.4");
-    expect(light["--light-parallax-k-control"]).toBe("1");
+    expect(light["--light-parallax-k-control"]).toBe("0.8");
     expect(light["--light-ambient"]).toBe("1.25");
     expect(light["--light-noise"]).toBe("0.4");
-    expect(light["--wallpaper-image"]).toBe('url("/wallpapers/light-sage-field.webp")');
-    expect(dark["--wallpaper-image"]).toBe('url("/wallpapers/dark-sage-field.webp")');
+    expect(light["--wallpaper-image"]).toBe("linear-gradient(transparent, transparent)");
+    expect(dark["--wallpaper-image"]).toBe("linear-gradient(transparent, transparent)");
   });
 
   test("none is a valid image layer instead of an empty value", () => {
@@ -255,12 +255,13 @@ describe("appearanceCssVars", () => {
 });
 
 describe("wallpaper presets", () => {
-  test("defaults to the sage field and accepts only the bundled presets", () => {
-    expect(DEFAULT_APPEARANCE.wallpaper).toEqual({ preset: "sage" });
-    expect(sanitizeWallpaper(undefined)).toEqual({ preset: "sage" });
+  test("defaults to none and normalizes every stored wallpaper to none", () => {
+    expect(DEFAULT_APPEARANCE.wallpaper).toEqual({ preset: "none" });
+    expect(sanitizeWallpaper(undefined)).toEqual({ preset: "none" });
     expect(sanitizeWallpaper({ preset: "none" })).toEqual({ preset: "none" });
+    expect(sanitizeWallpaper({ preset: "sage" })).toEqual({ preset: "none" });
     expect(sanitizeWallpaper({ preset: "custom", url: "/wallpapers/local.webp" })).toEqual({
-      preset: "sage",
+      preset: "none",
     });
   });
 });
@@ -365,14 +366,14 @@ describe("v4 migration", () => {
     expect(corrupt.materialAlpha).toBe(DEFAULT_MATERIAL.materialAlpha);
     expect(corrupt.materialBlur).toBe(DEFAULT_MATERIAL.materialBlur);
     expect(corrupt.ambientIntensity).toBe(DEFAULT_APPEARANCE.ambientIntensity);
-    expect(corrupt.wallpaper).toEqual({ preset: "sage" });
+    expect(corrupt.wallpaper).toEqual({ preset: "none" });
 
     const missing = readResolved(undefined);
     expect(missing.materialPreset).toBe("liquid");
     for (const key of materialKeys()) {
       expect(missing[key]).toBe(materialDefault(key));
     }
-    expect(missing.wallpaper).toEqual({ preset: "sage" });
+    expect(missing.wallpaper).toEqual({ preset: "none" });
     expect(missing.density).toBe(DEFAULT_APPEARANCE.density);
   });
 });

@@ -200,6 +200,18 @@
       }
     },
     {
+      // The mobile surfaces are per-form-factor composition roots: each one
+      // names every desktop panel, hook and adapter it presents, so the count
+      // is the surface, not a smell.
+      "files": [
+        "packages/app/src/features/**/mobile/**/*.{ts,tsx}",
+        "packages/app/src/pages/asset-detail.tsx"
+      ],
+      "rules": {
+        "import/max-dependencies": "off"
+      }
+    },
+    {
       // A composite chart is a single image to assistive tech, and only a wrapper element can carry that one accessible name.
       "files": ["packages/app/src/features/whales/components/long-short-donut.tsx"],
       "rules": {
