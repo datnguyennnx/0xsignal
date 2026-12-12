@@ -1,4 +1,3 @@
-import { CONNECT_WALLET_KEYS, ConnectWalletMount } from "@/components/connect-wallet-loader";
 import { LeverageMarginBar } from "./leverage-margin-bar";
 import { AdjustLeverageModal } from "./adjust-leverage-modal";
 import { MarginModeModal } from "./margin-mode-modal";
@@ -73,7 +72,6 @@ export function OrderFormLeverage({
         symbol={symbol}
         onConfirm={onConfirmMarginMode}
       />
-      <ConnectWalletMount mountKey={CONNECT_WALLET_KEYS.tradeOrderForm} />
     </>
   );
 }

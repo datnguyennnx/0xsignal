@@ -14,7 +14,10 @@ const sessionWallet = (await import(sessionSpecifier)) as typeof import("./walle
 
 const ADDRESS = "0x00000000000000000000000000000000000000a1";
 
-const walletChunk = new Promise<object>(() => {});
+const walletChunkResolve: { resolve: ((value: object) => void) | null } = { resolve: null };
+const walletChunk = new Promise<object>((resolve) => {
+  walletChunkResolve.resolve = resolve;
+});
 
 const appToasters = stubModule(appToastersModule, () => ({
   AppToasters: () => null,
@@ -71,7 +74,10 @@ afterEach(() => {
   cleanup();
 });
 
-afterAll(() => {
+afterAll(async () => {
+  const { config } = await import("@/config/web3");
+  walletChunkResolve.resolve?.(config);
+  await Promise.resolve();
   appToasters.restore();
   web3Loader?.restore();
 });

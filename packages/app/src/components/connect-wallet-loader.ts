@@ -1,4 +1,12 @@
-import { createElement, lazy, Suspense, useCallback, useEffect } from "react";
+import {
+  createElement,
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 import { useAppStore, CONNECT_WALLET_KEYS, type ConnectWalletKey } from "@/stores/use-app-store";
 
@@ -19,25 +27,66 @@ export function openConnectWallet(mountKey: ConnectWalletKey): void {
   useAppStore.getState().openConnectWallet(mountKey);
 }
 
-const claimedMounts = new Set<ConnectWalletKey>();
+/**
+ * The first live mount of a key renders the dialog; later mounts wait their turn so an
+ * accidental duplicate shows one dialog instead of throwing or stacking two.
+ */
+const claimedMounts = new Map<ConnectWalletKey, symbol[]>();
+const claimListeners = new Set<() => void>();
+
+function notifyClaims(): void {
+  for (const listener of claimListeners) listener();
+}
+
+function claimMount(mountKey: ConnectWalletKey, owner: symbol): void {
+  const owners = claimedMounts.get(mountKey) ?? [];
+  if (owners.includes(owner)) return;
+  claimedMounts.set(mountKey, [...owners, owner]);
+  notifyClaims();
+}
+
+function releaseMount(mountKey: ConnectWalletKey, owner: symbol): void {
+  const owners = claimedMounts.get(mountKey);
+  if (owners === undefined) return;
+  const remaining = owners.filter((candidate) => candidate !== owner);
+  if (remaining.length === owners.length) return;
+  if (remaining.length === 0) claimedMounts.delete(mountKey);
+  else claimedMounts.set(mountKey, remaining);
+  notifyClaims();
+}
+
+const ownsMount = (mountKey: ConnectWalletKey, owner: symbol): boolean =>
+  claimedMounts.get(mountKey)?.[0] === owner;
+
+function subscribeClaims(listener: () => void): () => void {
+  claimListeners.add(listener);
+  return () => {
+    claimListeners.delete(listener);
+  };
+}
 
 export function ConnectWalletMount({ mountKey }: { mountKey: ConnectWalletKey }) {
+  const [owner] = useState(() => Symbol(mountKey));
+
+  const owns = useSyncExternalStore(
+    subscribeClaims,
+    () => ownsMount(mountKey, owner),
+    () => false,
+  );
+
   useEffect(() => {
-    if (!import.meta.env.PROD && claimedMounts.has(mountKey)) {
-      throw new Error(`ConnectWalletMount: a second mount claims "${mountKey}"`);
-    }
-    claimedMounts.add(mountKey);
+    claimMount(mountKey, owner);
     return () => {
-      claimedMounts.delete(mountKey);
+      releaseMount(mountKey, owner);
     };
-  }, [mountKey]);
+  }, [mountKey, owner]);
 
   const open = useAppStore((s) => s.connectWalletOpen[mountKey] ?? false);
   const close = useCallback(() => {
     useAppStore.getState().closeConnectWallet(mountKey);
   }, [mountKey]);
 
-  if (!open) return null;
+  if (!owns || !open) return null;
 
   return createElement(
     Suspense,

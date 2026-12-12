@@ -1,8 +1,12 @@
 /// <reference types="bun-types" />
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
+
+import { queryClient } from "@/lib/query-client";
+import { refreshTokenPath } from "@/lib/route-registry";
 
 import {
   authSessionPatch,
+  initializeAuthSession,
   mergePersistedAuthState,
   selectPersistedAuthState,
   type AuthSessionEvent,
@@ -101,5 +105,67 @@ describe("session persistence", () => {
 
     expect(merged.user).toBeNull();
     expect(merged.hasLinkedWallet).toBe(false);
+  });
+});
+
+describe("session bootstrap", () => {
+  const originalFetch = globalThis.fetch;
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+  });
+
+  test("a refresh 401 boots anonymous and keeps the public caches", async () => {
+    const removeQueries = spyOn(queryClient, "removeQueries");
+    const events: AuthSessionEvent[] = [];
+    const requested: string[] = [];
+    let settle = (): void => {};
+    const settled = new Promise<void>((resolve) => {
+      settle = resolve;
+    });
+
+    globalThis.fetch = Object.assign(
+      (input: RequestInfo | URL) => {
+        requested.push(input instanceof Request ? input.url : String(input));
+        return Promise.resolve(
+          new Response(JSON.stringify({ error: "Session expired" }), {
+            status: 401,
+            headers: { "Content-Type": "application/json" },
+          }),
+        );
+      },
+      { preconnect: (_url: string | URL) => {} },
+    );
+
+    const cancel = initializeAuthSession({
+      emit: (event) => {
+        events.push(event);
+        if (event.type === "loading" && !event.loading) settle();
+      },
+      refreshWallets: () => Promise.resolve(),
+    });
+
+    await settled;
+    cancel();
+
+    try {
+      expect(requested).toHaveLength(1);
+      expect(requested[0]?.includes(refreshTokenPath())).toBe(true);
+      expect(events).toEqual([{ type: "cleared" }, { type: "loading", loading: false }]);
+      expect(authSessionPatch(events[0]!)).toEqual({
+        token: null,
+        isAuthenticated: false,
+        user: null,
+      });
+
+      const clearedRoots = removeQueries.mock.calls.map(
+        (call) => (call[0] as { queryKey?: readonly string[] } | undefined)?.queryKey,
+      );
+      expect(clearedRoots).toContainEqual(["user"]);
+      expect(clearedRoots).not.toContainEqual(["whales"]);
+      expect(clearedRoots).not.toContainEqual(["market"]);
+    } finally {
+      removeQueries.mockRestore();
+    }
   });
 });
