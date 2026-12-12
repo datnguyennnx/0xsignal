@@ -1,10 +1,12 @@
-import { useSyncExternalStore, type JSX } from "react";
+import { useCallback, useSyncExternalStore, type JSX } from "react";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
 import { PageShell } from "@/components/page-shell";
 import { WhalePositionsTable } from "@/features/whales/components/whale-positions-table";
+import { MobileWhalePositions } from "@/features/whales/mobile/mobile-whales";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { Surface } from "@/components/surface/surface";
+import { useFormFactor } from "@/lib/form-factor";
 import type { WhalePositionsPageLike } from "@/features/whales/lib/coin-models";
 
 const WHALE_POSITIONS_KEY = ["whales", "positions"] as const;
@@ -61,22 +63,30 @@ function WhaleWalletMetric() {
 
 export function WhalesPage(): JSX.Element {
   const navigate = useNavigate();
+  const formFactor = useFormFactor();
 
-  const handleSelectWallet = (address: string) => {
-    void navigate(`/whales/${address}`);
-  };
+  const handleSelectWallet = useCallback(
+    (address: string) => {
+      void navigate(`/whales/${address}`);
+    },
+    [navigate],
+  );
 
   return (
     <PageShell title="Whales" variant="fill" metric={<WhaleWalletMetric />}>
       <ErrorBoundary>
-        <Surface
-          surfaceRole="card"
-          as="section"
-          className="flex flex-1 min-h-0 flex-col gap-section overflow-hidden p-(--panel-pad) [&_thead]:[--well-fill:var(--surface-base)]"
-        >
-          <h2 className="shrink-0 text-lg font-semibold">Whale Positions</h2>
-          <WhalePositionsTable onSelectWallet={handleSelectWallet} />
-        </Surface>
+        {formFactor === "expanded" ? (
+          <Surface
+            surfaceRole="card"
+            as="section"
+            className="flex flex-1 min-h-0 flex-col gap-section overflow-hidden p-(--panel-pad) [&_thead]:[--well-fill:var(--surface-base)]"
+          >
+            <h2 className="shrink-0 text-lg font-semibold">Whale Positions</h2>
+            <WhalePositionsTable onSelectWallet={handleSelectWallet} />
+          </Surface>
+        ) : (
+          <MobileWhalePositions onSelectWallet={handleSelectWallet} />
+        )}
       </ErrorBoundary>
     </PageShell>
   );

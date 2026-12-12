@@ -137,6 +137,11 @@ describe("settings nav", () => {
   });
 
   test("settings page shows one Interface item and renders its pane for any tab", () => {
+    Object.defineProperty(window, "innerWidth", {
+      configurable: true,
+      writable: true,
+      value: 1280,
+    });
     const view = renderDom(
       <MemoryRouter initialEntries={["/settings?tab=appearance"]}>
         <SettingsPage />

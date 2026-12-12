@@ -23,7 +23,10 @@ import {
   formatSize,
 } from "@/core/utils/formatters";
 
-import { useWhalePositionsTable } from "../hooks/use-whale-positions-table";
+import {
+  useWhalePositionsSentinel,
+  useWhalePositionsTable,
+} from "../hooks/use-whale-positions-table";
 import { whalePositionRowKey } from "../lib/coin-models";
 import { WhalePositionFiltersBar } from "./whale-position-filters";
 import {
@@ -227,6 +230,12 @@ const WhalePositionRow = memo(function WhalePositionRow({
 
 export function WhalePositionsTable({ onSelectWallet }: WhalePositionsTableProps): JSX.Element {
   const table = useWhalePositionsTable();
+  const sentinelRef = useWhalePositionsSentinel(
+    table.state.status === "ready",
+    table.hasNextPage,
+    table.isFetchingNextPage,
+    table.fetchNextPage,
+  );
   const openCoin = useOpenCoin();
 
   const empty = table.hasActiveFilters
@@ -271,7 +280,7 @@ export function WhalePositionsTable({ onSelectWallet }: WhalePositionsTableProps
           <Table
             aria-label="Whale positions"
             className="table-cull"
-            footer={<div ref={table.sentinelRef} aria-hidden="true" className="h-px w-full" />}
+            footer={<div ref={sentinelRef} aria-hidden="true" className="h-px w-full" />}
           >
             <TableColumnHeaders />
             <TableBody>

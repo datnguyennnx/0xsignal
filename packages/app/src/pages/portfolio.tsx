@@ -1,7 +1,9 @@
 import { PageShell } from "@/components/page-shell";
 import { formatCompactUsd } from "@/core/utils/formatters";
 import { PortfolioView } from "@/features/portfolio/components/portfolio-view";
+import { MobilePortfolioView } from "@/features/portfolio/mobile/mobile-portfolio-view";
 import { usePortfolioSummaryData } from "@/features/portfolio/hooks/use-portfolio-summary-data";
+import { useFormFactor } from "@/lib/form-factor";
 
 function PortfolioValueMetric() {
   const { perps, spot, state } = usePortfolioSummaryData(undefined, "month");
@@ -12,9 +14,11 @@ function PortfolioValueMetric() {
 }
 
 export function PortfolioPage() {
+  const formFactor = useFormFactor();
+
   return (
     <PageShell title="Portfolio" variant="flow" metric={<PortfolioValueMetric />}>
-      <PortfolioView />
+      {formFactor === "expanded" ? <PortfolioView /> : <MobilePortfolioView />}
     </PageShell>
   );
 }

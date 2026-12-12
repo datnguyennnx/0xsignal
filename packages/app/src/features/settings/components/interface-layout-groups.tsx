@@ -1,77 +1,36 @@
 import type { SegmentedOption } from "@/components/ui/segmented";
+import { INTERFACE_GROUPS, SETTINGS_ITEMS, rangeSpec } from "@/features/settings/settings-schema";
 import { useAppearanceStore } from "@/stores/use-appearance-store";
-import {
-  AMBIENT_SPEC,
-  NOISE_SPEC,
-  SUN_AZIMUTH_SPEC,
-  SUN_ELEVATION_SPEC,
-  type DensityPreset,
-  type LightMotion,
-  type MarketColorsPreset,
-  type RadiusPreset,
-  type UiScalePreset,
+import type {
+  DensityPreset,
+  LightMotion,
+  MarketColorsPreset,
+  RadiusPreset,
+  UiScalePreset,
 } from "@/lib/appearance";
 
 import { RangeField, SegmentedField, SettingsGroup, type RangeSpec } from "./field-kit";
 
-const DENSITY_OPTIONS: readonly SegmentedOption<DensityPreset>[] = [
-  { value: "compact", label: "Compact" },
-  { value: "comfortable", label: "Comfortable" },
-  { value: "spacious", label: "Spacious" },
-];
+const LAYOUT_GROUP = INTERFACE_GROUPS.layout;
+const LIGHTING_GROUP = INTERFACE_GROUPS.lighting;
+const DATA_GROUP = INTERFACE_GROUPS.data;
 
-const UI_SCALE_OPTIONS: readonly SegmentedOption<UiScalePreset>[] = [
-  { value: "small", label: "Small" },
-  { value: "default", label: "Default" },
-  { value: "large", label: "Large" },
-  { value: "xl", label: "XL" },
-];
+const DENSITY_OPTIONS: readonly SegmentedOption<DensityPreset>[] = SETTINGS_ITEMS.density.options;
 
-const RADIUS_OPTIONS: readonly SegmentedOption<RadiusPreset>[] = [
-  { value: "sharp", label: "Sharp" },
-  { value: "default", label: "Default" },
-  { value: "round", label: "Round" },
-];
+const UI_SCALE_OPTIONS: readonly SegmentedOption<UiScalePreset>[] = SETTINGS_ITEMS.uiScale.options;
 
-const LIGHT_MOTION_OPTIONS: readonly SegmentedOption<LightMotion>[] = [
-  { value: "off", label: "Off" },
-  { value: "subtle", label: "Subtle" },
-  { value: "full", label: "Full" },
-];
+const RADIUS_OPTIONS: readonly SegmentedOption<RadiusPreset>[] = SETTINGS_ITEMS.radius.options;
 
-const MARKET_COLORS_OPTIONS: readonly SegmentedOption<MarketColorsPreset>[] = [
-  { value: "default", label: "Default" },
-  { value: "swapped", label: "Swapped" },
-  { value: "colorblind", label: "Colorblind" },
-];
+const LIGHT_MOTION_OPTIONS: readonly SegmentedOption<LightMotion>[] =
+  SETTINGS_ITEMS.lightMotion.options;
 
-const SUN_AZIMUTH_RANGE: RangeSpec = {
-  label: "Sun azimuth",
-  hint: "Bearing of the key light in degrees.",
-  ...SUN_AZIMUTH_SPEC,
-  step: 1,
-  decimals: 0,
-};
+const MARKET_COLORS_OPTIONS: readonly SegmentedOption<MarketColorsPreset>[] =
+  SETTINGS_ITEMS.marketColors.options;
 
-const SUN_ELEVATION_RANGE: RangeSpec = {
-  label: "Sun elevation",
-  hint: "Height of the key light above the horizon.",
-  ...SUN_ELEVATION_SPEC,
-  step: 1,
-  decimals: 0,
-};
-
-const AMBIENT_RANGE: RangeSpec = {
-  label: "Ambient intensity",
-  hint: "Strength of the colored wash behind the interface.",
-  ...AMBIENT_SPEC,
-};
-
-const NOISE_RANGE: RangeSpec = {
-  label: "Noise",
-  hint: "Film grain layered over the backdrop.",
-  ...NOISE_SPEC,
-};
+const SUN_AZIMUTH_RANGE: RangeSpec = rangeSpec(SETTINGS_ITEMS.sunAzimuth);
+const SUN_ELEVATION_RANGE: RangeSpec = rangeSpec(SETTINGS_ITEMS.sunElevation);
+const AMBIENT_RANGE: RangeSpec = rangeSpec(SETTINGS_ITEMS.ambientIntensity);
+const NOISE_RANGE: RangeSpec = rangeSpec(SETTINGS_ITEMS.noise);
 
 export function LayoutGroup() {
   const density = useAppearanceStore((state) => state.density);
@@ -80,63 +39,50 @@ export function LayoutGroup() {
   const lightMotion = useAppearanceStore((state) => state.lightMotion);
   const sunAzimuth = useAppearanceStore((state) => state.sunAzimuth);
   const sunElevation = useAppearanceStore((state) => state.sunElevation);
-  const update = useAppearanceStore((state) => state.update);
 
   return (
     <SettingsGroup
-      id="layout"
-      title="Layout"
-      description="Spacing, text size, corners and light behavior."
+      id={LAYOUT_GROUP.id}
+      title={LAYOUT_GROUP.title}
+      description={LAYOUT_GROUP.description}
     >
       <SegmentedField
-        label="Density"
-        hint="Spacing between elements."
+        label={SETTINGS_ITEMS.density.label}
+        hint={SETTINGS_ITEMS.density.hint}
         value={density}
         options={DENSITY_OPTIONS}
-        onChange={(value) => {
-          update({ density: value });
-        }}
+        onChange={SETTINGS_ITEMS.density.apply}
       />
       <SegmentedField
-        label="Text size"
-        hint="Base scale for all text."
+        label={SETTINGS_ITEMS.uiScale.label}
+        hint={SETTINGS_ITEMS.uiScale.hint}
         value={uiScale}
         options={UI_SCALE_OPTIONS}
-        onChange={(value) => {
-          update({ uiScale: value });
-        }}
+        onChange={SETTINGS_ITEMS.uiScale.apply}
       />
       <SegmentedField
-        label="Corners"
-        hint="Roundness of panels and controls."
+        label={SETTINGS_ITEMS.radius.label}
+        hint={SETTINGS_ITEMS.radius.hint}
         value={radius}
         options={RADIUS_OPTIONS}
-        onChange={(value) => {
-          update({ radius: value });
-        }}
+        onChange={SETTINGS_ITEMS.radius.apply}
       />
       <SegmentedField
-        label="Light motion"
-        hint="Sun and rim parallax that follow the pointer."
+        label={SETTINGS_ITEMS.lightMotion.label}
+        hint={SETTINGS_ITEMS.lightMotion.hint}
         value={lightMotion}
         options={LIGHT_MOTION_OPTIONS}
-        onChange={(value) => {
-          update({ lightMotion: value });
-        }}
+        onChange={SETTINGS_ITEMS.lightMotion.apply}
       />
       <RangeField
         range={SUN_AZIMUTH_RANGE}
         value={sunAzimuth}
-        onChange={(value) => {
-          update({ sunAzimuth: value });
-        }}
+        onChange={SETTINGS_ITEMS.sunAzimuth.apply}
       />
       <RangeField
         range={SUN_ELEVATION_RANGE}
         value={sunElevation}
-        onChange={(value) => {
-          update({ sunElevation: value });
-        }}
+        onChange={SETTINGS_ITEMS.sunElevation.apply}
       />
     </SettingsGroup>
   );
@@ -145,46 +91,34 @@ export function LayoutGroup() {
 export function LightingGroup() {
   const ambientIntensity = useAppearanceStore((state) => state.ambientIntensity);
   const noise = useAppearanceStore((state) => state.noise);
-  const update = useAppearanceStore((state) => state.update);
 
   return (
     <SettingsGroup
-      id="lighting"
-      title="Lighting"
-      description="Ambient light and film grain behind the interface."
+      id={LIGHTING_GROUP.id}
+      title={LIGHTING_GROUP.title}
+      description={LIGHTING_GROUP.description}
     >
       <RangeField
         range={AMBIENT_RANGE}
         value={ambientIntensity}
-        onChange={(value) => {
-          update({ ambientIntensity: value });
-        }}
+        onChange={SETTINGS_ITEMS.ambientIntensity.apply}
       />
-      <RangeField
-        range={NOISE_RANGE}
-        value={noise}
-        onChange={(value) => {
-          update({ noise: value });
-        }}
-      />
+      <RangeField range={NOISE_RANGE} value={noise} onChange={SETTINGS_ITEMS.noise.apply} />
     </SettingsGroup>
   );
 }
 
 export function DataGroup() {
   const marketColors = useAppearanceStore((state) => state.marketColors);
-  const update = useAppearanceStore((state) => state.update);
 
   return (
-    <SettingsGroup id="data" title="Data" description="How gains and losses are colored.">
+    <SettingsGroup id={DATA_GROUP.id} title={DATA_GROUP.title} description={DATA_GROUP.description}>
       <SegmentedField
-        label="Market colors"
-        hint="Gain and loss palette."
+        label={SETTINGS_ITEMS.marketColors.label}
+        hint={SETTINGS_ITEMS.marketColors.hint}
         value={marketColors}
         options={MARKET_COLORS_OPTIONS}
-        onChange={(value) => {
-          update({ marketColors: value });
-        }}
+        onChange={SETTINGS_ITEMS.marketColors.apply}
       />
     </SettingsGroup>
   );

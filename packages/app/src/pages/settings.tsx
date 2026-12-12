@@ -5,8 +5,11 @@ import {
   SETTINGS_NAV_ITEMS,
   type SettingsTab,
 } from "@/features/settings/components/settings-nav-model";
+import { isSettingsScreenId, type SettingsScreenId } from "@/features/settings/settings-schema";
 import { SettingsNav } from "@/features/settings/components/settings-nav";
+import { MobileSettings } from "@/features/settings/mobile/mobile-settings";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
+import { useFormFactor } from "@/lib/form-factor";
 
 export function SettingsContentFrame({ children }: { children: React.ReactNode }) {
   return (
@@ -24,17 +27,38 @@ const SETTINGS_PANES: Record<SettingsTab, () => React.ReactNode> = {
 };
 
 function resolveTab(value: string | null): SettingsTab {
-  if (value === "appearance") return "interface";
   return isSettingsTab(value) ? value : "interface";
 }
 
 export function SettingsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const activeTab = resolveTab(searchParams.get("tab"));
+  const formFactor = useFormFactor();
+  const rawTab = searchParams.get("tab");
+  const rawScreen = searchParams.get("screen");
+  const activeTab = resolveTab(rawTab);
+  const activeScreen: SettingsScreenId | null = isSettingsScreenId(rawScreen) ? rawScreen : null;
 
   const selectTab = (tab: SettingsTab) => {
     setSearchParams({ tab }, { replace: true });
   };
+
+  const closeSection = () => {
+    setSearchParams({}, { replace: true });
+  };
+
+  const openScreen = (screen: SettingsScreenId) => {
+    setSearchParams({ screen });
+  };
+
+  if (formFactor !== "expanded") {
+    return (
+      <MobileSettings
+        screen={activeScreen}
+        onOpenScreen={openScreen}
+        onCloseScreen={closeSection}
+      />
+    );
+  }
 
   return (
     <div className="mx-auto flex w-full max-w-(--measure-settings) flex-col gap-panel md:h-auto md:max-h-(--trading-region-height) md:min-h-0">

@@ -2,43 +2,17 @@ import { RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
-import type { SegmentedOption } from "@/components/ui/segmented";
-import { useAppearanceStore } from "@/stores/use-appearance-store";
-import { useAppStore } from "@/stores/use-app-store";
-import { useLayoutStore } from "@/stores/use-layout-store";
-import type { WallpaperPreset } from "@/lib/appearance";
-import { SegmentedField, SettingsGroup } from "./field-kit";
+import { INTERFACE_GROUPS, RESET_ALL_SETTINGS } from "@/features/settings/settings-schema";
+import { SettingsGroup } from "./field-kit";
 import { DataGroup, LayoutGroup, LightingGroup } from "./interface-layout-groups";
 import { MaterialGroup } from "./interface-material-groups";
 import { SettingsSection } from "./settings-section";
 import { ThemeCards } from "./theme-cards";
 
-const WALLPAPER_SOURCE_OPTIONS: readonly SegmentedOption<WallpaperPreset>[] = [
-  { value: "none", label: "None" },
-  { value: "sage", label: "Sage" },
-];
-
-function WallpaperField() {
-  const wallpaperPreset = useAppearanceStore((state) => state.wallpaper.preset);
-  const setWallpaper = useAppearanceStore((state) => state.setWallpaper);
-
-  return (
-    <SegmentedField
-      label="Wallpaper"
-      hint="Sage follows the active theme."
-      value={wallpaperPreset}
-      options={WALLPAPER_SOURCE_OPTIONS}
-      onChange={(value) => {
-        setWallpaper({ preset: value });
-      }}
-    />
-  );
-}
+const THEME_GROUP = INTERFACE_GROUPS.theme;
 
 const resetAll = (): void => {
-  useAppearanceStore.getState().reset();
-  useAppStore.getState().setTheme("system");
-  useLayoutStore.getState().resetLayout();
+  RESET_ALL_SETTINGS.run();
   toast.success("Interface settings reset to defaults");
 };
 
@@ -71,9 +45,12 @@ export function InterfaceSettings() {
       >
         <div className="flex min-w-0 flex-col gap-section max-xl:contents">
           <div className="order-1 min-w-0 xl:order-none">
-            <SettingsGroup id="theme" title="Theme" description="Color mode and backdrop.">
+            <SettingsGroup
+              id={THEME_GROUP.id}
+              title={THEME_GROUP.title}
+              description={THEME_GROUP.description}
+            >
               <ThemeCards />
-              <WallpaperField />
             </SettingsGroup>
           </div>
           <div className="order-2 min-w-0 xl:order-none">

@@ -69,7 +69,7 @@ export interface WhalePositionsTableModel {
   readonly hasActiveFilters: boolean;
   readonly rows: readonly WhalePosition[];
   readonly state: AsyncState<WhalePosition[]>;
-  readonly sentinelRef: RefObject<HTMLDivElement | null>;
+  readonly fetchNextPage: () => Promise<unknown>;
   readonly hasNextPage: boolean;
   readonly isFetchingNextPage: boolean;
   readonly retry: () => void;
@@ -123,25 +123,6 @@ export function useWhalePositionsTable(): WhalePositionsTableModel {
     query,
     hasActiveFilters,
   );
-  const sentinelRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    const sentinel = sentinelRef.current;
-    if (sentinel === null || state.status !== "ready") return () => {};
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (!entries.some((entry) => entry.isIntersecting)) return;
-        if (!hasNextPage || isFetchingNextPage) return;
-        void fetchNextPage();
-      },
-      { root: sentinel.parentElement, rootMargin: "200px 0px" },
-    );
-    observer.observe(sentinel);
-    return () => {
-      observer.disconnect();
-    };
-  }, [state.status, hasNextPage, isFetchingNextPage, fetchNextPage]);
 
   const rows = deriveWhalePositionRows(loadedRows(state), {
     symbol: query.symbol ?? "",
@@ -179,7 +160,7 @@ export function useWhalePositionsTable(): WhalePositionsTableModel {
     hasActiveFilters,
     rows,
     state,
-    sentinelRef,
+    fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
     retry,
@@ -188,4 +169,33 @@ export function useWhalePositionsTable(): WhalePositionsTableModel {
     onSymbolSubmit,
     clearFilters,
   };
+}
+
+export function useWhalePositionsSentinel(
+  active: boolean,
+  hasNextPage: boolean,
+  isFetchingNextPage: boolean,
+  fetchNextPage: () => Promise<unknown>,
+): RefObject<HTMLDivElement | null> {
+  const sentinelRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const sentinel = sentinelRef.current;
+    if (sentinel === null || !active) return () => {};
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return;
+        if (!hasNextPage || isFetchingNextPage) return;
+        void fetchNextPage();
+      },
+      { root: sentinel.parentElement, rootMargin: "200px 0px" },
+    );
+    observer.observe(sentinel);
+    return () => {
+      observer.disconnect();
+    };
+  }, [active, hasNextPage, isFetchingNextPage, fetchNextPage]);
+
+  return sentinelRef;
 }

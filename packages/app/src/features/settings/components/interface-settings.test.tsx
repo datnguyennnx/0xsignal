@@ -101,6 +101,7 @@ describe("interface settings", () => {
     for (const name of ["Light", "Dark", "System"]) {
       expect(view.getByRole("radio", { name, hidden: true })).toBeDefined();
     }
+    expect(view.queryByRole("radiogroup", { name: "Wallpaper" })).toBeNull();
     for (const title of ["Theme", "Layout", "Material", "Lighting", "Data"]) {
       expect(view.getByRole("heading", { name: title })).toBeDefined();
     }
@@ -382,24 +383,8 @@ describe("interface settings", () => {
     expect(readStore().materialEdge).toBe(DEFAULT_MATERIAL.materialEdge);
     expect(readStore().materialSheen).toBe(DEFAULT_MATERIAL.materialSheen);
     expect(readStore().scrim).toBe(DEFAULT_MATERIAL.scrim);
-    expect(readStore().wallpaper).toEqual({ preset: "sage" });
+    expect(readStore().wallpaper).toEqual({ preset: "none" });
     expect(useAppStore.getState().theme).toBe("system");
     expect(useLayoutStore.getState().items.length).toBeGreaterThan(0);
-  });
-
-  test("wallpaper defaults to sage and stores preset changes", () => {
-    const view = mount();
-
-    expect(readStore().wallpaper).toEqual({ preset: "sage" });
-
-    act(() => {
-      useAppStore.setState({ theme: "light", systemTheme: "light" });
-    });
-
-    expect(readStore().wallpaper).toEqual({ preset: "sage" });
-
-    fireEvent.click(view.getByRole("radio", { name: "None" }));
-
-    expect(readStore().wallpaper).toEqual({ preset: "none" });
   });
 });
