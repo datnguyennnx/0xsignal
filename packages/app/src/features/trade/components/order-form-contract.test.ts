@@ -72,7 +72,7 @@ describe("order form contract", () => {
     expect((markup.match(/>\s*Place Order\s*</g) ?? []).length).toBe(1);
   });
 
-  test("hovers the slider with the neutral hover layer instead of brightening moss", () => {
+  test("hovers the slider with the neutral hover layer instead of a brand tint", () => {
     expect(sizeField).not.toContain("hover:brightness");
     expect(slider).not.toContain("hover:brightness");
     expect(`${sizeField}\n${slider}`).toMatch(

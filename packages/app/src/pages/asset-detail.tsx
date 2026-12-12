@@ -9,6 +9,8 @@ import {
   AssetContent,
   type AssetViewModel,
 } from "@/features/asset-detail/components/asset-content";
+import { MobileAssetDetail } from "@/features/asset-detail/mobile/mobile-asset-detail";
+import { useFormFactor } from "@/lib/form-factor";
 import { resolveAssetView, resolveCanonicalRoute } from "./asset-detail-view";
 
 function nonZeroPrice(value: number | null | undefined): number | undefined {
@@ -19,6 +21,7 @@ export function AssetDetail() {
   const { symbol, base, quote } = useParams<{ symbol: string; base: string; quote: string }>();
   const navigate = useNavigate();
   const { pathname } = useLocation();
+  const formFactor = useFormFactor();
   // rawCoin = exact Hyperliquid API identifier from URL.
   // Perp route /:symbol → rawCoin = symbol (e.g., "BTC", "xyz:TSLA")
   // Spot route /:base/:quote → rawCoin = "base/quote" (e.g., "PURR/USDC")
@@ -81,12 +84,21 @@ export function AssetDetail() {
   return (
     <div className="container-fluid flex min-h-0 flex-1 flex-col gap-section">
       <ErrorBoundary resetKey={pathname}>
-        <AssetContent
-          asset={asset}
-          symbol={rawCoin}
-          priceError={priceState.status === "error"}
-          onRetryPrice={handleRetry}
-        />
+        {formFactor === "expanded" ? (
+          <AssetContent
+            asset={asset}
+            symbol={rawCoin}
+            priceError={priceState.status === "error"}
+            onRetryPrice={handleRetry}
+          />
+        ) : (
+          <MobileAssetDetail
+            asset={asset}
+            symbol={rawCoin}
+            priceError={priceState.status === "error"}
+            onRetryPrice={handleRetry}
+          />
+        )}
       </ErrorBoundary>
     </div>
   );

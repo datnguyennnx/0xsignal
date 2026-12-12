@@ -54,6 +54,34 @@ const sameCandle = (a: ChartDataPoint, b: ChartDataPoint): boolean =>
   a.low === b.low &&
   a.close === b.close;
 
+/**
+ * Tap-to-inspect: the most recent candle whose range contains the price, else the
+ * closest range. Pure so the touch path resolves a candle without chart geometry.
+ */
+export function selectCandleAtPrice(
+  candles: readonly ChartDataPoint[],
+  price: number,
+): ChartDataPoint | null {
+  if (!Number.isFinite(price)) return null;
+
+  let nearest: ChartDataPoint | null = null;
+  let nearestDistance = Number.POSITIVE_INFINITY;
+
+  for (let index = candles.length - 1; index >= 0; index -= 1) {
+    const candle = candles[index];
+    if (candle === undefined) continue;
+    if (price >= candle.low && price <= candle.high) return candle;
+
+    const distance = price < candle.low ? candle.low - price : price - candle.high;
+    if (distance < nearestDistance) {
+      nearest = candle;
+      nearestDistance = distance;
+    }
+  }
+
+  return nearest;
+}
+
 type ChartOptions = NonNullable<Parameters<typeof createChart>[1]>;
 type ChartFactory = (container: HTMLElement, options: ChartOptions) => IChartApi;
 

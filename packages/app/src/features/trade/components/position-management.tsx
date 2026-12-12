@@ -179,12 +179,12 @@ function PositionManagementConnected({
   );
 }
 
-export function PositionManagement({
+function PositionManagementDesktop({
   readOnlyAddress,
-  variant = "fill",
+  variant,
 }: {
   readOnlyAddress?: string | undefined;
-  variant?: "fill" | "flow";
+  variant: "fill" | "flow";
 }) {
   const ownAddress = useOwnAddress();
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
@@ -204,4 +204,15 @@ export function PositionManagement({
       <ConnectWalletMount mountKey={CONNECT_WALLET_KEYS.tradePositionManagement} />
     </>
   );
+}
+
+/** The mobile host composes `MobilePositionsPanel` itself, so this shared shell is desktop-only. */
+export function PositionManagement({
+  readOnlyAddress,
+  variant = "fill",
+}: {
+  readOnlyAddress?: string | undefined;
+  variant?: "fill" | "flow";
+}) {
+  return <PositionManagementDesktop readOnlyAddress={readOnlyAddress} variant={variant} />;
 }

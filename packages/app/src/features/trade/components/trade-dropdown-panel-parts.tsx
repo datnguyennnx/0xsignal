@@ -33,6 +33,7 @@ export function TradeSearch({
         </label>
         <Input
           id={searchId}
+          type="search"
           value={query}
           onChange={(e) => {
             onQueryChange(e.target.value);

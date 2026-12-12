@@ -1,0 +1,470 @@
+/// <reference types="bun-types" />
+import "../../../../../test/setup";
+
+import { afterAll, afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
+import { fireEvent, within } from "@testing-library/react";
+import { useEffect, useState } from "react";
+
+import type { PlaceOrderRequest } from "@/services/api";
+
+import { stubModule } from "../../../../../test/isolate";
+import { cleanup, renderDom } from "../../../../../test/render";
+
+const SYMBOL = "BTC";
+const MARK_PRICE = 100;
+const PRECISION = { szDecimals: 2, maxLeverage: 50 };
+const ROOT_FONT_SIZE_PX = 16;
+
+const CH_DATA = {
+  marginSummary: {
+    accountValue: "10000",
+    totalNtlPos: "0",
+    totalRawUsd: "10000",
+    totalMarginUsed: "0",
+  },
+  withdrawable: "10000",
+  assetPositions: [],
+};
+const SPOT_DATA = {
+  balances: [
+    { coin: "USDC", total: "10000", hold: "0" },
+    { coin: "HYPE", total: "5", hold: "0" },
+  ],
+};
+
+const submitSpy = mock((_payload: PlaceOrderRequest) => {});
+let stateOwners = 0;
+let walletMounts: string[] = [];
+
+function CountingWalletMount({ mountKey }: { readonly mountKey: string }) {
+  useEffect(() => {
+    walletMounts.push(mountKey);
+  }, [mountKey]);
+  return null;
+}
+
+const userDataModule = await import("@/features/trade/hooks/use-user-data");
+const metaModule = await import("@/features/trade/hooks/use-hyperliquid-meta");
+const placeOrderModule = await import("@/features/trade/hooks/use-place-order");
+const adjustLeverageMutationModule =
+  await import("@/features/trade/hooks/use-adjust-leverage-mutation");
+const marginModeMutationModule = await import("@/features/trade/hooks/use-margin-mode-mutation");
+const effectiveAddressModule = await import("@/hooks/use-effective-address");
+const walletLoaderModule = await import("@/components/connect-wallet-loader");
+
+const userDataStub = stubModule(userDataModule, () => ({
+  useClearinghouseState: () => ({ data: CH_DATA }),
+  useSpotClearinghouseState: () => ({ data: SPOT_DATA }),
+}));
+
+const metaStub = stubModule(metaModule, () => ({
+  useHyperliquidMeta: () => ({ getPrecision: () => PRECISION, getAssetIndex: () => 0 }),
+}));
+
+const placeOrderStub = stubModule(placeOrderModule, () => ({
+  usePlaceOrder: () => ({ mutate: submitSpy, isPending: false }),
+}));
+
+const adjustLeverageMutationStub = stubModule(adjustLeverageMutationModule, () => ({
+  useAdjustLeverageMutation: (options: {
+    leverage: number;
+    onConfirm?: (leverage: number) => void;
+    onOpenChange: (open: boolean) => void;
+  }) => ({
+    isPending: false,
+    confirm: () => {
+      options.onConfirm?.(options.leverage);
+      options.onOpenChange(false);
+    },
+  }),
+}));
+
+const marginModeMutationStub = stubModule(marginModeMutationModule, () => ({
+  useMarginModeMutation: (options: {
+    mode: "cross" | "isolated";
+    onConfirm?: (mode: "cross" | "isolated") => void;
+    onOpenChange: (open: boolean) => void;
+  }) => ({
+    isPending: false,
+    confirm: () => {
+      options.onConfirm?.(options.mode);
+      options.onOpenChange(false);
+    },
+  }),
+}));
+
+const effectiveAddressStub = stubModule(effectiveAddressModule, () => ({
+  useIsSigningDisabled: () => false,
+}));
+
+const walletLoaderStub = stubModule(walletLoaderModule, () => ({
+  ConnectWalletMount: CountingWalletMount,
+}));
+
+const TRADE_ORDER_FORM_KEY = walletLoaderModule.CONNECT_WALLET_KEYS.tradeOrderForm;
+
+const orderFormStateModule = await import("@/features/trade/components/order-form-state");
+const realUseOrderFormState = orderFormStateModule.useOrderFormState;
+
+function useCountedOrderFormState(options: Parameters<typeof realUseOrderFormState>[0]) {
+  const state = realUseOrderFormState(options);
+  useEffect(() => {
+    stateOwners += 1;
+    return () => {
+      stateOwners -= 1;
+    };
+  }, []);
+  return state;
+}
+
+const orderFormStateStub = stubModule(orderFormStateModule, () => ({
+  useOrderFormState: useCountedOrderFormState,
+}));
+
+const { OrderFormPanel } = await import("@/features/trade/components/order-form-panel");
+const { OrderFormControllerProvider, useOrderFormController } =
+  await import("@/features/trade/components/order-form-controller");
+const { OrderEntrySheet } = await import("@/features/trade/mobile/order-entry-sheet");
+
+type View = ReturnType<typeof renderDom>;
+type Side = "buy" | "sell";
+
+function probe(view: View): DOMStringMap {
+  return view.getByTestId("controller-probe").dataset;
+}
+
+function inlinePanel(view: View): HTMLElement {
+  return view.getByTestId("inline-panel");
+}
+
+function sheetDialog(view: View): HTMLElement {
+  const dialog = view.getByRole("dialog");
+  expect(dialog.dataset.presentation).toBe("sheet");
+  return dialog;
+}
+
+function pressed(container: HTMLElement, side: Side): boolean {
+  const name = side === "buy" ? /^Buy/ : /^Sell/;
+  return within(container).getByRole("button", { name }).getAttribute("aria-pressed") === "true";
+}
+
+function entrySidePressed(view: View, side: Side): boolean {
+  const entry = within(sheetDialog(view));
+  const group = entry.getByRole("group", { name: "Order side" });
+  return (
+    within(group)
+      .getByRole("button", { name: side === "buy" ? "Buy" : "Sell" })
+      .getAttribute("aria-pressed") === "true"
+  );
+}
+
+function dialogBySheet(view: View, sheet: string): HTMLElement | undefined {
+  return view.getAllByRole("dialog").find((element) => element.dataset.sheet === sheet);
+}
+
+function ControllerProbe() {
+  const { side, orderType, size, price, reduceOnly, showTpSl, setSide } = useOrderFormController();
+  return (
+    <div>
+      <div
+        data-testid="controller-probe"
+        data-side={side}
+        data-order-type={orderType}
+        data-size={size}
+        data-price={price}
+        data-reduce-only={String(reduceOnly)}
+        data-show-tp-sl={String(showTpSl)}
+      />
+      <button type="button" onClick={() => setSide("buy")}>
+        Set controller side buy
+      </button>
+      <button type="button" onClick={() => setSide("sell")}>
+        Set controller side sell
+      </button>
+    </div>
+  );
+}
+
+function SheetDoor({ initialSide, initiallyOpen }: { initialSide?: Side; initiallyOpen: boolean }) {
+  const [open, setOpen] = useState(initiallyOpen);
+  return (
+    <div>
+      <button type="button" onClick={() => setOpen(true)}>
+        Open order entry
+      </button>
+      <OrderEntrySheet
+        open={open}
+        onOpenChange={setOpen}
+        {...(initialSide === undefined ? {} : { initialSide })}
+      />
+    </div>
+  );
+}
+
+function ProviderHarness({
+  sheet,
+  initialSide,
+}: {
+  readonly sheet: "open" | "closed";
+  readonly initialSide?: Side;
+}) {
+  return (
+    <OrderFormControllerProvider symbol={SYMBOL} assetIndex={0} markPrice={MARK_PRICE}>
+      <div data-testid="inline-panel" data-density="full">
+        <OrderFormPanel density="full" />
+      </div>
+      <SheetDoor
+        {...(initialSide === undefined ? {} : { initialSide })}
+        initiallyOpen={sheet === "open"}
+      />
+      <ControllerProbe />
+    </OrderFormControllerProvider>
+  );
+}
+
+function renderProvider(options: { sheet: "open" | "closed"; initialSide?: Side }): View {
+  return renderDom(<ProviderHarness {...options} />);
+}
+
+const noop = (): void => {};
+
+function createMediaQueryList(media: string): MediaQueryList {
+  const bound = /(min|max)-width:\s*([\d.]+)rem/.exec(media);
+  const widthRem = window.innerWidth / ROOT_FONT_SIZE_PX;
+  const matches =
+    !media.includes("prefers-reduced-motion") &&
+    bound !== null &&
+    (bound[1] === "min" ? widthRem >= Number(bound[2]) : widthRem <= Number(bound[2]));
+  return Object.assign(
+    { media, matches, onchange: null, dispatchEvent: () => false },
+    { addEventListener: noop, removeEventListener: noop, addListener: noop, removeListener: noop },
+  ) as unknown as MediaQueryList;
+}
+
+function setViewportWidth(widthRem: number): void {
+  Object.defineProperty(window, "innerWidth", {
+    configurable: true,
+    writable: true,
+    value: widthRem * ROOT_FONT_SIZE_PX,
+  });
+}
+
+let restoreViewport = (): void => {};
+
+beforeEach(() => {
+  const innerWidth = Object.getOwnPropertyDescriptor(window, "innerWidth");
+  const matchMedia = Object.getOwnPropertyDescriptor(window, "matchMedia");
+  restoreViewport = () => {
+    if (innerWidth === undefined) Reflect.deleteProperty(window, "innerWidth");
+    else Object.defineProperty(window, "innerWidth", innerWidth);
+    if (matchMedia === undefined) Reflect.deleteProperty(window, "matchMedia");
+    else Object.defineProperty(window, "matchMedia", matchMedia);
+  };
+
+  setViewportWidth(30);
+  Object.defineProperty(window, "matchMedia", {
+    configurable: true,
+    writable: true,
+    value: (query: string): MediaQueryList => createMediaQueryList(query),
+  });
+
+  stateOwners = 0;
+  walletMounts = [];
+  submitSpy.mockClear();
+});
+
+afterEach(() => {
+  cleanup();
+  restoreViewport();
+});
+
+afterAll(() => {
+  walletLoaderStub.restore();
+  effectiveAddressStub.restore();
+  marginModeMutationStub.restore();
+  adjustLeverageMutationStub.restore();
+  placeOrderStub.restore();
+  metaStub.restore();
+  userDataStub.restore();
+  orderFormStateStub.restore();
+});
+
+describe("mobile order form over the shared controller", () => {
+  test("owns one state and shares every control between the inline panel and the compact entry sheet", () => {
+    const view = renderProvider({ sheet: "open" });
+    expect(stateOwners).toBe(1);
+    expect(walletMounts.filter((key) => key === TRADE_ORDER_FORM_KEY)).toHaveLength(1);
+
+    const inline = within(inlinePanel(view));
+    const entry = within(sheetDialog(view));
+
+    inline.getByRole("button", { name: "Cross" });
+    inline.getByRole("button", { name: "20x" });
+    inline.getByRole("button", { name: /^Buy/ });
+    inline.getByRole("combobox", { name: "Size asset" });
+    inline.getByRole("slider");
+    inline.getByText("Order Value");
+    inline.getByText("Margin Required");
+    inline.getByRole("tab", { name: "Market" });
+    inline.getByRole("spinbutton", { name: "Size percentage" });
+
+    entry.getByRole("group", { name: "Order side" });
+    entry.getByRole("combobox", { name: "Order type" });
+    entry.getByLabelText("Price");
+    entry.getByLabelText(/^Size \(/);
+    entry.getByRole("button", { name: "Margin mode Cross" });
+    entry.getByRole("button", { name: "Leverage 20x" });
+    expect(entry.queryByRole("button", { name: /^Risk/ }) === null).toBe(true);
+    expect(entry.queryByRole("button", { name: "Advanced" }) === null).toBe(true);
+
+    fireEvent.click(inline.getByRole("button", { name: /^Sell/ }));
+    expect(probe(view).side).toBe("sell");
+    expect(pressed(inlinePanel(view), "sell")).toBe(true);
+    expect(entrySidePressed(view, "sell")).toBe(true);
+
+    fireEvent.click(inline.getByRole("tab", { name: "Limit" }));
+    expect(probe(view).orderType).toBe("limit");
+    inline.getByLabelText("Price");
+
+    fireEvent.change(inline.getByLabelText("Price"), { target: { value: "120" } });
+    fireEvent.change(inline.getByLabelText(/^Size \(/), { target: { value: "240" } });
+    expect(probe(view).price).toBe("120");
+    expect(probe(view).size).toBe("240");
+    expect((entry.getByLabelText("Price") as HTMLInputElement).value).toBe("120");
+    expect((entry.getByLabelText(/^Size \(/) as HTMLInputElement).value).toBe("240");
+
+    entry.getByText("Order value");
+    entry.getByText("$240.00");
+    entry.getByText("Margin required");
+    entry.getByText("$12.00");
+
+    fireEvent.click(entry.getByRole("checkbox", { name: /Reduce Only/i }));
+    expect(probe(view).reduceOnly).toBe("true");
+    expect(
+      (inline.getByRole("checkbox", { name: /Reduce Only/i }) as HTMLInputElement).checked,
+    ).toBe(true);
+
+    fireEvent.click(entry.getByRole("checkbox", { name: /Take Profit/ }));
+    expect(probe(view).showTpSl).toBe("true");
+    expect(probe(view).reduceOnly).toBe("false");
+    expect(
+      (inline.getByRole("checkbox", { name: /Take Profit/ }) as HTMLInputElement).checked,
+    ).toBe(true);
+    entry.getByLabelText("Take profit price");
+    entry.getByLabelText("Stop loss price");
+
+    fireEvent.click(entry.getByRole("button", { name: "Close" }));
+    expect(view.queryByRole("dialog") === null).toBe(true);
+  });
+
+  test("controller setSide drives the inline panel and the entry sheet side toggle", () => {
+    const view = renderProvider({ sheet: "open" });
+
+    fireEvent.click(view.getByRole("button", { name: "Set controller side sell" }));
+    expect(probe(view).side).toBe("sell");
+    expect(pressed(inlinePanel(view), "sell")).toBe(true);
+    expect(entrySidePressed(view, "sell")).toBe(true);
+    expect(within(sheetDialog(view)).getByRole("combobox", { name: "Order type" })).toBeDefined();
+
+    fireEvent.click(view.getByRole("button", { name: "Set controller side buy" }));
+    expect(probe(view).side).toBe("buy");
+    expect(pressed(inlinePanel(view), "buy")).toBe(true);
+    expect(entrySidePressed(view, "buy")).toBe(true);
+  });
+
+  test("opens margin mode and leverage as one sheet at a time over the shared controller", () => {
+    const view = renderProvider({ sheet: "open" });
+    const entry = within(sheetDialog(view));
+
+    fireEvent.click(entry.getByRole("button", { name: "Margin mode Cross" }));
+    const modeSheet = dialogBySheet(view, "margin-mode");
+    expect(modeSheet).toBeDefined();
+    expect(dialogBySheet(view, "leverage")).toBeUndefined();
+    const mode = within(modeSheet as HTMLElement);
+    mode.getByRole("button", { name: "Use cross margin" });
+    mode.getByRole("button", { name: "Use isolated margin" });
+    fireEvent.click(mode.getByRole("button", { name: "Close" }));
+    expect(view.getAllByRole("dialog")).toHaveLength(1);
+
+    fireEvent.click(entry.getByRole("button", { name: "Leverage 20x" }));
+    const leverageSheet = dialogBySheet(view, "leverage");
+    expect(leverageSheet).toBeDefined();
+    expect(dialogBySheet(view, "margin-mode")).toBeUndefined();
+    const leverage = within(leverageSheet as HTMLElement);
+    leverage.getByRole("spinbutton", { name: "Leverage" });
+    fireEvent.click(leverage.getByRole("button", { name: "Close" }));
+
+    fireEvent.click(entry.getByRole("button", { name: "Margin mode Cross" }));
+    const reopenedMode = within(dialogBySheet(view, "margin-mode") as HTMLElement);
+    fireEvent.click(reopenedMode.getByRole("button", { name: "Use isolated margin" }));
+    fireEvent.click(reopenedMode.getByRole("button", { name: "Set isolated" }));
+    entry.getByRole("button", { name: "Margin mode Isolated" });
+  });
+
+  test("uses the sheet presentation and preserves shared state on close and reopen", () => {
+    const view = renderProvider({ sheet: "closed", initialSide: "sell" });
+    fireEvent.click(view.getByRole("button", { name: "Open order entry" }));
+    const entry = sheetDialog(view);
+    const inline = within(inlinePanel(view));
+
+    within(entry).getByRole("button", { name: "Margin mode Cross" });
+    within(entry).getByRole("button", { name: "Leverage 20x" });
+    expect(pressed(inlinePanel(view), "sell")).toBe(true);
+    expect(entrySidePressed(view, "sell")).toBe(true);
+
+    fireEvent.change(inline.getByLabelText(/^Size \(/), { target: { value: "123" } });
+
+    within(entry).getByText("Order value");
+    within(entry).getByText("$123.00");
+
+    fireEvent.click(within(entry).getByRole("button", { name: "Close" }));
+    expect(view.queryByRole("dialog") === null).toBe(true);
+    expect(probe(view).side).toBe("sell");
+    expect(probe(view).size).toBe("123");
+
+    fireEvent.click(view.getByRole("button", { name: "Open order entry" }));
+    const reopened = sheetDialog(view);
+    within(reopened).getByRole("button", { name: "Margin mode Cross" });
+    within(reopened).getByText("Order value");
+    within(reopened).getByText("$123.00");
+    expect(pressed(inlinePanel(view), "sell")).toBe(true);
+    expect((inline.getByLabelText(/^Size \(/) as HTMLInputElement).value).toBe("123");
+  });
+
+  test("the inline CTA submits shared state set from the entry sheet risk fields once per click", () => {
+    const view = renderProvider({ sheet: "open" });
+    const inline = within(inlinePanel(view));
+    const entry = within(sheetDialog(view));
+
+    fireEvent.click(inline.getByRole("button", { name: /^Sell/ }));
+    fireEvent.click(inline.getByRole("tab", { name: "Limit" }));
+    fireEvent.change(inline.getByLabelText("Price"), { target: { value: "120" } });
+    fireEvent.change(inline.getByLabelText(/^Size \(/), { target: { value: "240" } });
+
+    fireEvent.click(entry.getByRole("checkbox", { name: /Take Profit/ }));
+    fireEvent.change(entry.getByLabelText("Take profit price"), { target: { value: "130" } });
+    expect(probe(view).showTpSl).toBe("true");
+    expect(entry.queryByRole("button", { name: "Place Order" }) === null).toBe(true);
+    fireEvent.click(entry.getByRole("button", { name: "Close" }));
+
+    fireEvent.click(inline.getByRole("button", { name: "Place Order" }));
+    expect(submitSpy).toHaveBeenCalledTimes(1);
+
+    const payload = submitSpy.mock.calls[0]?.[0] as PlaceOrderRequest;
+    expect(payload.orders).toHaveLength(2);
+    expect(payload.orders[0]).toMatchObject({
+      symbol: SYMBOL,
+      side: "sell",
+      price: "120",
+      orderType: { kind: "limit", timeInForce: "GTC" },
+    });
+    expect(payload.orders[0]?.quantity).toBe("2.4");
+    expect(payload.orders[1]).toMatchObject({
+      symbol: SYMBOL,
+      side: "buy",
+      price: "130",
+      reduceOnly: true,
+      orderType: { kind: "trigger", isMarket: true, triggerPrice: "130", tpsl: "tp" },
+    });
+  });
+});

@@ -72,6 +72,7 @@ export function AdjustLeveragePanel({
           min={1}
           max={maxLeverage}
           step={1}
+          aria-label="Leverage"
           className="transition-opacity duration-(--dur-base)"
         />
 

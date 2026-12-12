@@ -29,7 +29,7 @@ const CELL_NUM = cn(cNum, "px-2 py-1");
 const CELL_HEAD = cn(cHead, "px-2 py-1");
 const CELL_HEAD_NUM = cn(cHeadNum, "px-2 py-1");
 
-function TpSlCell({ tpSl }: { tpSl: { tp: string | null; sl: string | null } | undefined }) {
+export function TpSlCell({ tpSl }: { tpSl: { tp: string | null; sl: string | null } | undefined }) {
   const hasTp = tpSl !== undefined && tpSl.tp !== null && tpSl.tp !== "";
   const hasSl = tpSl !== undefined && tpSl.sl !== null && tpSl.sl !== "";
   if (!hasTp && !hasSl) {

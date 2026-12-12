@@ -48,10 +48,7 @@ interface OrderbookWidgetControls {
 
 type OrderbookWidgetModel = OrderbookWidgetControls & OrderbookWidgetView;
 
-export function useOrderbookWidget(
-  symbol: string,
-  view: OrderbookView | undefined,
-): OrderbookWidgetModel {
+export function useOrderbookWidget(symbol: string, view?: OrderbookView): OrderbookWidgetModel {
   const nSigFigs = useTradeUIStore((s) => s.nSigFigs);
   const storedView = useTradeUIStore((s) => s.orderbookView);
   const setOrderbookView = useTradeUIStore((s) => s.setOrderbookView);

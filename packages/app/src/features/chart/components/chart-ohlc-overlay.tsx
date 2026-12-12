@@ -1,8 +1,9 @@
-import { memo } from "react";
+import { memo, useContext } from "react";
 import type { ChartDataPoint } from "@0xsignal/shared";
 import { Surface } from "@/components/surface/surface";
 import { formatChartPrice } from "../utils/price-format";
 import { useHoverState } from "../contexts/hover-context";
+import { TapSelectionContext } from "../contexts/tap-selection-context";
 
 interface ChartOhlcOverlayProps {
   data: ChartDataPoint[];
@@ -10,8 +11,9 @@ interface ChartOhlcOverlayProps {
 
 export const ChartOhlcOverlay = memo(({ data }: ChartOhlcOverlayProps) => {
   const { hoveredCandle } = useHoverState();
+  const tappedCandle = useContext(TapSelectionContext);
 
-  const displayCandle = hoveredCandle ?? data.at(-1) ?? null;
+  const displayCandle = tappedCandle ?? hoveredCandle ?? data.at(-1) ?? null;
 
   if (!displayCandle) return null;
 

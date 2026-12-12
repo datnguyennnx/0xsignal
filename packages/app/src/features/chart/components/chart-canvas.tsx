@@ -17,6 +17,7 @@ interface ChartCanvasProps {
   candles: ChartDataPoint[];
   isLoading?: boolean;
   loadError: boolean;
+  showOhlc?: boolean | undefined;
   /** Reloads the failed history request. */
   onRetry?: (() => void) | undefined;
   markers: readonly LogicalTradeMarker[];
@@ -40,6 +41,7 @@ export function ChartCanvas({
   candles,
   isLoading = false,
   loadError,
+  showOhlc = true,
   onRetry,
   markers,
   interval,
@@ -86,8 +88,10 @@ export function ChartCanvas({
               markers={markers}
               candles={candles}
             />
-            <IndicatorChips indicators={activeIndicators} />
-            <ChartOhlcOverlay data={candles} />
+            <div data-indicator-legend>
+              <IndicatorChips indicators={activeIndicators} />
+            </div>
+            {showOhlc ? <ChartOhlcOverlay data={candles} /> : null}
           </>
         ) : isLoading ? (
           <output

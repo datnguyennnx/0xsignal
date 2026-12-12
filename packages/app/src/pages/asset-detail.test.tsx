@@ -1,11 +1,15 @@
 /// <reference types="bun-types" />
 import "../../test/setup";
-import { afterAll, afterEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { waitFor } from "@testing-library/react";
 import { createElement } from "react";
 import { MemoryRouter, Route, Routes } from "react-router";
 
-import { defaultInstrumentPath } from "@/lib/route-registry";
-import type { MarketPrice } from "@/services/api";
+import { ErrorBoundary, RouteErrorFallback } from "@/components/error-boundary";
+import { ApiError } from "@/lib/api-error";
+import { defaultInstrumentPath, refreshTokenPath } from "@/lib/route-registry";
+import { api, type MarketPrice } from "@/services/api";
+import { useAuthStore } from "@/stores/use-auth-store";
 
 import { stubModule } from "../../test/isolate";
 
@@ -82,6 +86,7 @@ const TradingGridStub = ({ symbol }: { readonly symbol: string }) =>
     createElement("div", { id: "chart" }),
     createElement("div", { id: "orderbook" }),
     createElement("div", { id: "trades" }),
+    createElement("div", { id: "orderform" }),
   );
 
 const TradeDropdownStub = ({ currentSymbol }: { readonly currentSymbol: string }) =>
@@ -133,6 +138,18 @@ function renderAssetRoute() {
         createElement(Route, { path: "/trade/:symbol", element: createElement(AssetDetail) }),
       ),
     ),
+  );
+}
+
+function renderTradeRouteWithBoundary() {
+  return renderDom(
+    <MemoryRouter initialEntries={[defaultInstrumentPath()]}>
+      <ErrorBoundary fallback={<RouteErrorFallback />}>
+        <Routes>
+          <Route path="/trade/:symbol" element={<AssetDetail />} />
+        </Routes>
+      </ErrorBoundary>
+    </MemoryRouter>,
   );
 }
 
@@ -211,5 +228,96 @@ describe("asset-detail ticker failure scoping", () => {
 
     expect(view.container.querySelector("#trading-grid")).not.toBeNull();
     expect(view.container.textContent ?? "").not.toContain("Check your connection and try again");
+  });
+});
+
+describe("public trade under a 401 refresh", () => {
+  const originalFetch = globalThis.fetch;
+  const fetchCalls: string[] = [];
+
+  const answerUnauthorized = (input: RequestInfo | URL): Promise<Response> => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    fetchCalls.push(url);
+    if (
+      url.includes(refreshTokenPath()) ||
+      url.includes("/api/ticker") ||
+      url.includes("/api/markets")
+    ) {
+      return Promise.resolve(
+        new Response(JSON.stringify({ error: "Unauthorized" }), {
+          status: 401,
+          headers: { "Content-Type": "application/json" },
+        }),
+      );
+    }
+    return Promise.resolve(Response.json({}));
+  };
+
+  beforeEach(() => {
+    fetchCalls.length = 0;
+    priceStatus = 401;
+    priceRefetches = 0;
+    useAuthStore.setState({
+      token: "stale-token",
+      isAuthenticated: true,
+      isLoading: true,
+      user: null,
+      hasLinkedWallet: false,
+    });
+    globalThis.fetch = Object.assign(answerUnauthorized, {
+      preconnect: (_url: string | URL) => {},
+    });
+  });
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+    cleanup();
+    priceStatus = 401;
+    priceRefetches = 0;
+    useAuthStore.setState({
+      token: null,
+      isAuthenticated: false,
+      isLoading: false,
+      user: null,
+      hasLinkedWallet: false,
+    });
+  });
+
+  test("a refresh 401 still paints the public trade shell", async () => {
+    const cancel = useAuthStore.getState().initialize();
+    await waitFor(() => {
+      expect(useAuthStore.getState().isLoading).toBe(false);
+    });
+    cancel();
+
+    expect(useAuthStore.getState().token).toBeNull();
+    expect(useAuthStore.getState().isAuthenticated).toBe(false);
+
+    const view = renderTradeRouteWithBoundary();
+    await waitFor(() => {
+      expect(view.getByText(/Couldn't load the price/)).toBeDefined();
+    });
+
+    expect(view.queryByText("Something went wrong")).toBeNull();
+    expect(view.container.textContent ?? "").not.toContain("Something went wrong");
+    for (const id of ["trading-grid", "chart", "orderbook", "trades", "orderform"]) {
+      expect(view.container.querySelector(`#${id}`)).not.toBeNull();
+    }
+    expect(view.container.querySelector("#trade-dropdown")).not.toBeNull();
+
+    expect(fetchCalls.filter((url) => url.endsWith(refreshTokenPath()))).toHaveLength(1);
+  });
+
+  test("a public markets 401 keeps the session and never refreshes", async () => {
+    const failure = await api.getMarkets().then(
+      () => null,
+      (error: unknown) => error,
+    );
+
+    expect(failure).toBeInstanceOf(ApiError);
+    if (!(failure instanceof ApiError)) throw new Error("expected an ApiError");
+    expect(failure.status).toBe(401);
+    expect(useAuthStore.getState().isAuthenticated).toBe(true);
+    expect(fetchCalls.filter((url) => url.endsWith(refreshTokenPath()))).toHaveLength(0);
   });
 });

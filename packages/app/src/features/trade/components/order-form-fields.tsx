@@ -43,6 +43,7 @@ interface OrderFormFieldsProps {
   onTpPercentChange: (value: string) => void;
   onSlPriceChange: (value: string) => void;
   onSlPercentChange: (value: string) => void;
+  showRiskControls?: boolean;
   accountSummary?: ReactNode;
 }
 
@@ -142,6 +143,7 @@ export function OrderFormFields({
   onTpPercentChange,
   onSlPriceChange,
   onSlPercentChange,
+  showRiskControls = true,
   accountSummary,
 }: OrderFormFieldsProps) {
   const priceId = useId();
@@ -247,38 +249,40 @@ export function OrderFormFields({
         </span>
       </div>
 
-      <div className="flex flex-col gap-field">
-        <Checkbox checked={reduceOnly} onCheckedChange={onReduceOnlyChange}>
-          <span className="type-label uppercase tracking-(--tracking-label) text-muted-foreground">
-            Reduce Only
-          </span>
-        </Checkbox>
+      {showRiskControls && (
+        <div className="flex flex-col gap-field">
+          <Checkbox checked={reduceOnly} onCheckedChange={onReduceOnlyChange}>
+            <span className="type-label uppercase tracking-(--tracking-label) text-muted-foreground">
+              Reduce Only
+            </span>
+          </Checkbox>
 
-        <Checkbox checked={tpSlEnabled} onCheckedChange={onTpSlEnabledChange}>
-          <span className="type-label uppercase tracking-(--tracking-label) text-muted-foreground">
-            Take Profit / Stop Loss
-          </span>
-        </Checkbox>
+          <Checkbox checked={tpSlEnabled} onCheckedChange={onTpSlEnabledChange}>
+            <span className="type-label uppercase tracking-(--tracking-label) text-muted-foreground">
+              Take Profit / Stop Loss
+            </span>
+          </Checkbox>
 
-        {showTpSl && (
-          <div className="flex flex-col gap-field pl-4">
-            <TpSlPriceRow
-              kind="tp"
-              price={tpPrice}
-              percent={tpPercent}
-              onPriceChange={onTpPriceChange}
-              onPercentChange={onTpPercentChange}
-            />
-            <TpSlPriceRow
-              kind="sl"
-              price={slPrice}
-              percent={slPercent}
-              onPriceChange={onSlPriceChange}
-              onPercentChange={onSlPercentChange}
-            />
-          </div>
-        )}
-      </div>
+          {showTpSl && (
+            <div className="flex flex-col gap-field pl-4">
+              <TpSlPriceRow
+                kind="tp"
+                price={tpPrice}
+                percent={tpPercent}
+                onPriceChange={onTpPriceChange}
+                onPercentChange={onTpPercentChange}
+              />
+              <TpSlPriceRow
+                kind="sl"
+                price={slPrice}
+                percent={slPercent}
+                onPriceChange={onSlPriceChange}
+                onPercentChange={onSlPercentChange}
+              />
+            </div>
+          )}
+        </div>
+      )}
 
       {accountSummary !== undefined && <div className="min-w-0 shrink-0">{accountSummary}</div>}
     </fieldset>

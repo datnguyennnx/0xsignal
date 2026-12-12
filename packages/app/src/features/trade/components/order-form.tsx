@@ -1,12 +1,14 @@
 import { cn } from "cn";
 
-import { UnifiedAccountSummary } from "./unified-account-summary";
 import { Surface } from "@/components/surface/surface";
-import { OrderFormLeverage } from "./order-form-leverage";
-import { OrderFormFields } from "./order-form-fields";
-import { OrderFormSummary } from "./order-form-summary";
-import { useOrderFormState } from "./order-form-state";
 import { canPlace } from "./order-form-derivations";
+import {
+  OrderFormControllerProvider,
+  useOptionalOrderFormController,
+  useOrderFormController,
+} from "./order-form-controller";
+import { OrderFormPanel } from "./order-form-panel";
+import { OrderFormSummary } from "./order-form-summary";
 
 interface OrderFormProps {
   symbol: string;
@@ -17,55 +19,36 @@ interface OrderFormProps {
 }
 
 export function OrderForm({ symbol, assetIndex, markPrice = 0, variant = "fill" }: OrderFormProps) {
+  const controller = useOptionalOrderFormController();
+
+  if (controller === null) {
+    return (
+      <OrderFormControllerProvider symbol={symbol} assetIndex={assetIndex} markPrice={markPrice}>
+        <OrderFormCard variant={variant} />
+      </OrderFormControllerProvider>
+    );
+  }
+
+  return <OrderFormCard variant={variant} />;
+}
+
+interface OrderFormCardProps {
+  variant: "fill" | "flow";
+}
+
+function OrderFormCard({ variant }: OrderFormCardProps) {
   const {
-    adjustLeverageOpen,
-    setAdjustLeverageOpen,
-    marginModeOpen,
-    setMarginModeOpen,
-    setOverrideLeverage,
-    setOverrideMarginMode,
-    effectiveLeverage,
-    effectiveMarginMode,
-    szDecimals,
-    maxLeverage,
-    normalizedSymbol,
-    currentAssetPosition,
-    currentLeverageFromChain,
-    currentMarginTypeFromChain,
-    side,
-    setSide,
-    orderType,
-    setOrderType,
-    size,
-    setSize,
-    price,
-    setPrice,
-    priceInvalid,
-    setPriceInvalid,
-    setSizeAsset,
-    usablePrice,
     orderValue,
     marginRequired,
-    tpSlEnabled,
-    setTpSlEnabled,
-    tpPrice,
-    tpPercent,
-    slPrice,
-    slPercent,
-    handleTpPercentChange,
-    handleTpPriceChange,
-    handleSlPercentChange,
-    handleSlPriceChange,
-    reduceOnly,
-    setReduceOnly,
-    showTpSl,
-    sizeAssetOptions,
     safeSizeAsset,
-    effectiveBalance,
-    handlePlaceOrder,
-    isPending,
     signingDisabled,
-  } = useOrderFormState({ symbol, markPrice });
+    size,
+    usablePrice,
+    orderType,
+    price,
+    isPending,
+    handlePlaceOrder,
+  } = useOrderFormController();
 
   const orderCanPlace = canPlace({ signingDisabled, size, usablePrice, orderType, price });
 
@@ -81,72 +64,7 @@ export function OrderForm({ symbol, assetIndex, markPrice = 0, variant = "fill" 
           variant === "fill" && "flex-1 overflow-y-auto",
         )}
       >
-        {signingDisabled && (
-          <p className="shrink-0 py-1 type-label text-muted-foreground">
-            Read-only view — trading is disabled while inspecting another account.
-          </p>
-        )}
-        <OrderFormLeverage
-          signingDisabled={signingDisabled}
-          effectiveMarginMode={effectiveMarginMode}
-          effectiveLeverage={effectiveLeverage}
-          onMarginModeOpenChange={setMarginModeOpen}
-          onAdjustLeverageOpenChange={setAdjustLeverageOpen}
-          adjustLeverageOpen={adjustLeverageOpen}
-          marginModeOpen={marginModeOpen}
-          currentLeverage={currentLeverageFromChain}
-          currentMarginMode={currentMarginTypeFromChain}
-          maxLeverage={maxLeverage}
-          assetIndex={assetIndex}
-          symbol={symbol}
-          hasPosition={currentAssetPosition !== undefined}
-          onConfirmLeverage={setOverrideLeverage}
-          onConfirmMarginMode={setOverrideMarginMode}
-        />
-
-        <OrderFormFields
-          disabled={signingDisabled}
-          orderType={orderType}
-          onOrderTypeChange={setOrderType}
-          side={side}
-          onSideChange={setSide}
-          price={price}
-          onPriceChange={(value) => {
-            setPrice(value);
-            setPriceInvalid(false);
-          }}
-          priceInvalid={priceInvalid}
-          size={size}
-          onSizeChange={setSize}
-          effectiveBalance={effectiveBalance}
-          effectiveLeverage={effectiveLeverage}
-          sizeAssetOptions={sizeAssetOptions}
-          safeSizeAsset={safeSizeAsset}
-          onSizeAssetChange={setSizeAsset}
-          szDecimals={szDecimals}
-          normalizedSymbol={normalizedSymbol}
-          usablePrice={usablePrice}
-          reduceOnly={reduceOnly}
-          onReduceOnlyChange={(checked) => {
-            setReduceOnly(checked);
-            if (checked) setTpSlEnabled(false);
-          }}
-          tpSlEnabled={tpSlEnabled}
-          onTpSlEnabledChange={(enabled) => {
-            setTpSlEnabled(enabled);
-            if (enabled) setReduceOnly(false);
-          }}
-          showTpSl={showTpSl}
-          tpPrice={tpPrice}
-          tpPercent={tpPercent}
-          slPrice={slPrice}
-          slPercent={slPercent}
-          onTpPriceChange={handleTpPriceChange}
-          onTpPercentChange={handleTpPercentChange}
-          onSlPriceChange={handleSlPriceChange}
-          onSlPercentChange={handleSlPercentChange}
-          accountSummary={<UnifiedAccountSummary />}
-        />
+        <OrderFormPanel showSummary={false} />
       </div>
 
       <div

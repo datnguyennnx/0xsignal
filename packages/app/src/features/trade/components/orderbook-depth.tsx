@@ -54,6 +54,14 @@ export interface OrderbookPopupAnchor {
   bounds: { top: number; right: number; bottom: number; left: number };
 }
 
+export interface OrderbookRowSelection {
+  side: BookSide;
+  price: number;
+  size: number;
+  total: number;
+  depthPercent: number;
+}
+
 const POPUP_WIDTH_REM = 16;
 const POPUP_GAP_REM = 0.5;
 
@@ -68,6 +76,7 @@ interface OrderRowProps {
   isInRange: boolean;
   detailsId: string;
   onHover: (data: PopupData | null, index?: number, point?: OrderbookHoverRect) => void;
+  onRowActivate?: ((row: OrderbookRowSelection) => void) | undefined;
   nSigFigs: number;
   rowHeightPx: number;
 }
@@ -84,6 +93,7 @@ const OrderRow = memo(
     isInRange,
     detailsId,
     onHover,
+    onRowActivate,
     nSigFigs,
     rowHeightPx,
   }: OrderRowProps) => {
@@ -124,6 +134,10 @@ const OrderRow = memo(
       onHover(null);
     }, [onHover]);
 
+    const handleActivate = useCallback(() => {
+      onRowActivate?.({ side, price, size, total, depthPercent });
+    }, [onRowActivate, side, price, size, total, depthPercent]);
+
     const rowAriaLabel = buildRowAriaLabel(price, side, formatted);
 
     return (
@@ -141,6 +155,8 @@ const OrderRow = memo(
         onPointerLeave={price > 0 ? handlePointerLeave : undefined}
         onPointerCancel={price > 0 ? handlePointerLeave : undefined}
         onBlur={price > 0 ? handlePointerLeave : undefined}
+        onClick={price > 0 && onRowActivate !== undefined ? handleActivate : undefined}
+        aria-haspopup={onRowActivate === undefined ? undefined : "dialog"}
         className={`${ROW_HEIGHT_CLASS} relative isolate flex w-full items-center px-2 gap-1 text-left tabular-nums select-none shrink-0 focus-inset bg-transparent border-0 ${
           isHovered ? "bg-(--state-hover-fill)" : "hover:bg-(--state-hover-fill)"
         }`}
@@ -169,7 +185,8 @@ const OrderRow = memo(
     prev.detailsId === next.detailsId &&
     prev.nSigFigs === next.nSigFigs &&
     prev.rowHeightPx === next.rowHeightPx &&
-    prev.onHover === next.onHover,
+    prev.onHover === next.onHover &&
+    prev.onRowActivate === next.onRowActivate,
 );
 
 OrderRow.displayName = "OrderRow";
@@ -370,7 +387,9 @@ function OrderbookPopup({
         left: geometry?.left ?? 0,
         width: geometry?.widthPx ?? remToPx(POPUP_WIDTH_REM),
         zIndex: overlayZ("tooltip"),
-        visibility: popupData !== null && geometry?.measured === true ? undefined : "hidden",
+        // Keep the unmeasured popup invisible without hiding it from assistive tech once it has data.
+        visibility: popupData === null ? "hidden" : undefined,
+        opacity: popupData !== null && geometry?.measured === true ? undefined : 0,
         pointerEvents: "none",
       }}
     >
@@ -395,6 +414,8 @@ interface OrderbookDepthProps {
   hoverTarget: PopupData | null;
   popupAnchor: OrderbookPopupAnchor | null;
   onHover: (data: PopupData | null, index?: number, point?: OrderbookHoverRect) => void;
+  midPrice?: number | undefined;
+  onRowActivate?: ((row: OrderbookRowSelection) => void) | undefined;
 }
 
 export function OrderbookDepth({
@@ -406,6 +427,8 @@ export function OrderbookDepth({
   hoverTarget,
   popupAnchor,
   onHover,
+  midPrice,
+  onRowActivate,
 }: OrderbookDepthProps) {
   const { bodyRef, rowsPerHalf, rowHeightPx } = useOrderbookRows();
   const visibleRows = rowsPerHalf;
@@ -504,6 +527,7 @@ export function OrderbookDepth({
               isInRange={isRowInHighlightRange("ask", index)}
               detailsId={detailsId}
               onHover={onHover}
+              onRowActivate={onRowActivate}
               nSigFigs={displayNSigFigs}
               rowHeightPx={rowHeightPx}
             />
@@ -511,6 +535,14 @@ export function OrderbookDepth({
         </div>
 
         <OrderbookSpreadRow>
+          {midPrice !== undefined && midPrice > 0 && (
+            <>
+              <span className="type-label uppercase text-muted-foreground">Mid</span>
+              <span className="type-data tabular-nums text-muted-foreground">
+                {formatPriceWithNSigFigs(midPrice, displayNSigFigs)}
+              </span>
+            </>
+          )}
           <span className="type-data font-medium text-muted-foreground">Spread</span>
           <span className="type-data tabular-nums text-muted-foreground">
             {formatPriceWithNSigFigs(spread, displayNSigFigs)}
@@ -538,6 +570,7 @@ export function OrderbookDepth({
               isInRange={isRowInHighlightRange("bid", index)}
               detailsId={detailsId}
               onHover={onHover}
+              onRowActivate={onRowActivate}
               nSigFigs={displayNSigFigs}
               rowHeightPx={rowHeightPx}
             />
