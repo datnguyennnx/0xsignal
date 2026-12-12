@@ -7,6 +7,14 @@ import { SidePanelRegion } from "@/components/side-panel";
 import { AmbientCanvas } from "@/components/surface/ambient-canvas";
 import { Surface } from "@/components/surface/surface";
 import { UserNav } from "@/components/user-nav";
+import {
+  MOBILE_MAIN_CLASS,
+  MOBILE_MAIN_FULLSCREEN_CLASS,
+  MobileChromeProvider,
+  MobileNavSlot,
+  useMobileChrome,
+} from "@/layouts/mobile/mobile-shell";
+import { useFormFactor } from "@/lib/form-factor";
 import { isNavActive, resolveRouteTitle } from "@/lib/nav-active";
 import { usePreloadOnIntent } from "@/lib/preload-routes";
 import { NAV_ROUTES } from "@/lib/routes";
@@ -17,6 +25,18 @@ const HEADER_ACTIONS_CLASS = `row-actions ${SECTION_CLASS} justify-self-end [--r
 
 const NAV_LINK_CLASS =
   "focus-ring type-label motion-control press relative inline-flex h-(--header-control-h) shrink-0 items-center rounded-(--r-inner) px-(--control-px) font-semibold text-muted-foreground hover:bg-(--control-hover-bg) hover:text-foreground data-active:text-(--selected-ink)";
+
+const MOBILE_SHELL_CLASS = "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-transparent";
+
+const DESKTOP_SHELL_CLASS =
+  "flex min-h-0 min-w-0 flex-1 flex-col gap-(--app-page-gap) overflow-hidden p-(--app-page-pad)";
+
+/** The asset page owns the full viewport column and reserves the tab bar from inside its shell. */
+const MOBILE_IMMERSIVE_MAIN_CLASS =
+  "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-(--app-page-pad) pt-[max(0.75rem,env(safe-area-inset-top))]";
+
+const DESKTOP_MAIN_CLASS =
+  "scrollbar-gutter-stable flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto";
 
 function MobileHeaderNav() {
   const { pathname } = useLocation();
@@ -109,45 +129,68 @@ export function AppHeader() {
   );
 }
 
-export function MainLayout({ children }: { children: ReactNode }) {
-  return (
-    <AppSidePanelProvider>
-      <div className="flex h-dvh w-full overflow-hidden">
-        <AmbientCanvas />
-        <a
-          href="#main-content"
-          className="sr-only focus-visible:not-sr-only focus-visible:absolute focus-visible:top-4 focus-visible:left-4 focus-visible:z-(--z-panel)"
-        >
-          <Surface
-            surfaceRole="control"
-            radius="control"
-            className="px-(--control-px) py-1 type-control font-medium"
-          >
-            Skip to content
-          </Surface>
-        </a>
+function MainLayoutFrame({ children }: { children: ReactNode }) {
+  const isMobile = useFormFactor() !== "expanded";
+  const { hidden } = useMobileChrome();
+  const { pathname } = useLocation();
+  const mobileMainClass = pathname.startsWith("/trade")
+    ? MOBILE_IMMERSIVE_MAIN_CLASS
+    : hidden
+      ? MOBILE_MAIN_FULLSCREEN_CLASS
+      : MOBILE_MAIN_CLASS;
 
-        <div
-          data-shell-content
-          className="flex min-h-0 min-w-0 flex-1 flex-col gap-(--app-page-gap) overflow-hidden p-(--app-page-pad)"
+  return (
+    <div className="flex h-dvh w-full overflow-hidden">
+      <AmbientCanvas />
+      <a
+        href="#main-content"
+        className="sr-only focus-visible:not-sr-only focus-visible:absolute focus-visible:top-4 focus-visible:left-4 focus-visible:z-(--z-panel)"
+      >
+        <Surface
+          surfaceRole="control"
+          radius="control"
+          className="px-(--control-px) py-1 type-control font-medium"
         >
+          Skip to content
+        </Surface>
+      </a>
+
+      <div
+        data-shell={isMobile ? "mobile" : "desktop"}
+        data-shell-content
+        className={isMobile ? MOBILE_SHELL_CLASS : DESKTOP_SHELL_CLASS}
+      >
+        {!isMobile && (
           <div className="flex h-(--app-header-height) w-full min-w-0 shrink-0">
             <AppHeader />
           </div>
+        )}
 
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-            <main
-              id="main-content"
-              tabIndex={-1}
-              className="scrollbar-gutter-stable flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto"
-            >
-              {children}
-            </main>
-          </div>
+        {/* The main column stays mounted across shell swaps; only the chrome around it changes. */}
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <main
+            id="main-content"
+            tabIndex={-1}
+            className={isMobile ? mobileMainClass : DESKTOP_MAIN_CLASS}
+          >
+            {children}
+          </main>
         </div>
 
-        <SidePanelRegion />
+        {isMobile ? <MobileNavSlot /> : null}
       </div>
+
+      <SidePanelRegion />
+    </div>
+  );
+}
+
+export function MainLayout({ children }: { children: ReactNode }) {
+  return (
+    <AppSidePanelProvider>
+      <MobileChromeProvider>
+        <MainLayoutFrame>{children}</MainLayoutFrame>
+      </MobileChromeProvider>
     </AppSidePanelProvider>
   );
 }
