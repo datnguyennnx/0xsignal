@@ -2,10 +2,10 @@
 import "../../test/setup";
 import { afterAll, afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { Window } from "happy-dom";
-import { createElement } from "react";
+import { createElement, useState } from "react";
 import { MemoryRouter, useLocation } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, waitFor } from "@testing-library/react";
+import { act, waitFor, within } from "@testing-library/react";
 
 import { jsonResponse, stubFetch } from "@/test/fixtures";
 import { captureGlobals, stubModule } from "../../test/isolate";
@@ -69,6 +69,60 @@ function ensureDom(): void {
 }
 
 ensureDom();
+
+const ROOT_FONT_SIZE_PX = 16;
+const reducedMotion = { matches: false };
+
+function mediaMatches(query: string): boolean {
+  if (query.includes("prefers-reduced-motion")) {
+    return query.includes("reduce") ? reducedMotion.matches : !reducedMotion.matches;
+  }
+  const widthPx = window.innerWidth;
+  for (const match of query.matchAll(/(min|max)-width:\s*([\d.]+)(rem|px)?/g)) {
+    const amount = Number(match[2] ?? "0");
+    const boundPx = match[3] === "rem" ? amount * ROOT_FONT_SIZE_PX : amount;
+    if (match[1] === "min" && widthPx < boundPx) return false;
+    if (match[1] === "max" && widthPx > boundPx) return false;
+  }
+  return query.includes("width");
+}
+
+function createMediaQueryList(media: string): MediaQueryList {
+  return {
+    media,
+    matches: mediaMatches(media),
+    onchange: null,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    addListener: () => {},
+    removeListener: () => {},
+    dispatchEvent: () => false,
+  } as unknown as MediaQueryList;
+}
+
+const initialMatchMedia = Object.getOwnPropertyDescriptor(window, "matchMedia");
+const initialInnerWidth = Object.getOwnPropertyDescriptor(window, "innerWidth");
+
+function setViewport(widthRem: number): void {
+  Object.defineProperty(window, "innerWidth", {
+    configurable: true,
+    writable: true,
+    value: widthRem * ROOT_FONT_SIZE_PX,
+  });
+  Object.defineProperty(window, "matchMedia", {
+    configurable: true,
+    writable: true,
+    value: (query: string): MediaQueryList => createMediaQueryList(query),
+  });
+}
+
+function restoreViewport(): void {
+  if (initialMatchMedia === undefined) Reflect.deleteProperty(window, "matchMedia");
+  else Object.defineProperty(window, "matchMedia", initialMatchMedia);
+  if (initialInnerWidth === undefined) Reflect.deleteProperty(window, "innerWidth");
+  else Object.defineProperty(window, "innerWidth", initialInnerWidth);
+  reducedMotion.matches = false;
+}
 
 const CONNECTORS = [
   { id: "metaMask", name: "MetaMask" },
@@ -287,6 +341,28 @@ function renderDialog(options: DialogOptions = {}) {
   return renderDom(dialogUi(options));
 }
 
+function WalletSheetHarness() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)}>
+        Wallet
+      </button>
+      <ConnectWalletDialog open={open} onOpenChange={setOpen} />
+    </>
+  );
+}
+
+function renderSheetHarness() {
+  return renderDom(
+    createElement(
+      QueryClientProvider,
+      { client: queryClient },
+      createElement(MemoryRouter, { initialEntries: ["/"] }, createElement(WalletSheetHarness)),
+    ),
+  );
+}
+
 const pathnameOf = (baseElement: HTMLElement): string =>
   baseElement.querySelector("[data-probe]")?.textContent ?? "";
 
@@ -313,6 +389,9 @@ async function typeAddress(
 }
 
 beforeEach(() => {
+  reducedMotion.matches = false;
+  setViewport(120);
+  document.body.style.overflow = "";
   signInStore();
   toastErrors = [];
   linkCalls = 0;
@@ -328,6 +407,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  restoreViewport();
   signOutStore();
   globalThis.fetch = realFetch;
   if (savedOpen !== null) window.open = savedOpen;
@@ -359,6 +439,15 @@ describe("ConnectWalletDialog", () => {
     });
     return;
   }
+
+  test("expanded keeps the centered split desktop dialog", () => {
+    const view = renderDialog();
+    const dialog = view.getByRole("dialog", { name: "Connect Wallet" });
+
+    expect(dialog.dataset.layout).toBe("split");
+    expect(dialog.querySelector('[data-wallet-layout="split"]')).not.toBeNull();
+    expect(document.querySelector('[data-presentation="sheet"]')).toBeNull();
+  });
 
   test("is one named dialog with the grouped options and the explainer", () => {
     const view = renderDialog();
@@ -783,5 +872,117 @@ describe("ConnectWalletDialog", () => {
     expect(view.getByText("0x0000…00a1")).not.toBeNull();
     expect(view.getByRole("tab", { name: "Continue with Google" })).not.toBeNull();
     expect(view.getByRole("tab", { name: "MetaMask" })).not.toBeNull();
+  });
+
+  describe("compact viewport", () => {
+    beforeEach(() => {
+      setViewport(30);
+    });
+
+    test("medium viewport keeps the same full sheet", () => {
+      setViewport(56);
+      const view = renderDialog();
+      const sheet = view.getByRole("dialog", { name: "Connect Wallet" });
+
+      expect(sheet.dataset.presentation).toBe("sheet");
+      expect(sheet.dataset.detent).toBe("large");
+    });
+
+    test("renders one content-height sheet and no desktop dialog frame", () => {
+      signOutStore();
+      const view = renderDialog();
+      const sheet = view.getByRole("dialog", { name: "Connect Wallet" });
+
+      expect(view.getAllByRole("dialog")).toHaveLength(1);
+      expect(sheet.dataset.presentation).toBe("sheet");
+      expect(sheet.dataset.detent).toBe("large");
+      expect(sheet.dataset.sheet).toBe("wallet-connect");
+      expect(sheet.getAttribute("aria-modal")).toBe("true");
+      expect(sheet.className).toContain("h-fit");
+      expect(sheet.className).toContain("max-h-[88dvh]");
+      expect(sheet.className).not.toContain("h-[100dvh]");
+      expect(document.querySelector('[data-slot="dialog-content"]')).toBeNull();
+      expect(document.querySelectorAll('[data-role="overlay"]')).toHaveLength(1);
+
+      expect(view.getByText("Popular")).not.toBeNull();
+      expect(view.getByText("Social")).not.toBeNull();
+      expect(view.getByRole("group", { name: "Address" })).not.toBeNull();
+      expect(view.getByRole("complementary", { name: "About wallets" })).not.toBeNull();
+      expect(sheet.querySelector('[data-wallet-layout="stacked"]')).not.toBeNull();
+      expect(sheet.querySelector('[data-wallet-layout="split"]')).toBeNull();
+    });
+
+    test("locks the body, scrolls inside and insets for the safe area", () => {
+      reducedMotion.matches = true;
+      const view = renderDialog();
+      const sheet = view.getByRole("dialog", { name: "Connect Wallet" });
+
+      expect(document.body.style.overflow).toBe("hidden");
+      expect(sheet.className).toContain("pb-[env(safe-area-inset-bottom)]");
+      expect(sheet.className).toContain("motion-safe:fade-in-0");
+      expect(sheet.dataset.reducedMotion).toBe("true");
+
+      const scroller = sheet.querySelector<HTMLElement>("[data-sheet-body]");
+      expect(scroller).not.toBeNull();
+      expect(scroller?.className).toContain("overflow-y-auto");
+      expect(scroller?.contains(view.getByText("Popular"))).toBe(true);
+      expect(scroller?.contains(sheet.querySelector("[data-sheet-header]"))).toBe(false);
+      expect(sheet.querySelector("[data-sheet-header]")?.className).toContain("sticky");
+
+      view.unmount();
+      expect(document.body.style.overflow).toBe("");
+    });
+
+    test("returns focus to the Wallet slot trigger when closed", () => {
+      const view = renderSheetHarness();
+      const trigger = view.getByRole("button", { name: "Wallet" });
+      trigger.focus();
+      fireEvent.click(trigger);
+
+      const sheet = view.getByRole("dialog", { name: "Connect Wallet" });
+      expect(sheet.contains(document.activeElement)).toBe(true);
+
+      fireEvent.click(within(sheet).getByRole("button", { name: "Close" }));
+
+      expect(view.queryByRole("dialog")).toBeNull();
+      expect(document.activeElement).toBe(trigger);
+    });
+
+    test("Escape closes the sheet", () => {
+      const onOpenChange = mock(() => {});
+      const view = renderDialog({ onOpenChange });
+      const sheet = view.getByRole("dialog", { name: "Connect Wallet" });
+
+      fireEvent.keyDown(sheet, { key: "Escape" });
+
+      expect(onOpenChange).toHaveBeenCalledWith(false);
+    });
+
+    test("keeps the wallet connect action path inside the sheet", async () => {
+      setEthereum({ isMetaMask: true });
+      const view = renderDialog();
+
+      fireEvent.click(view.getByRole("tab", { name: "MetaMask" }));
+
+      await view.findByText("Opening MetaMask…");
+      expect(view.getByText("Confirm connection in the extension.")).not.toBeNull();
+      expect(connectCalls).toBe(1);
+      expect(view.getByRole("dialog", { name: "Connect Wallet" }).dataset.presentation).toBe(
+        "sheet",
+      );
+    });
+
+    test("the address path closes the sheet and opens the whale route", async () => {
+      signOutStore();
+      const onOpenChange = mock(() => {});
+      const view = renderDialog({ onOpenChange });
+
+      await typeAddress(view, `  ${ADDRESS}  `);
+
+      expect(onOpenChange).toHaveBeenCalledWith(false);
+      await waitFor(() => {
+        expect(pathnameOf(view.baseElement)).toBe(`/whales/${ADDRESS}`);
+      });
+    });
   });
 });

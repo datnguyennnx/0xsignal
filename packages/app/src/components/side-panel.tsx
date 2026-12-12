@@ -4,6 +4,7 @@ import { cn } from "cn";
 import { getIsSheetSnapshot, subscribeIsSheet } from "@/components/side-panel-sheet-store";
 import { isOverlayOpen } from "@/components/ui/dialog-state";
 import { SidePanelScrim, SidePanelSurface } from "@/components/side-panel-region-parts";
+import { readRootToken } from "@/lib/css-tokens";
 import type {
   PanelHeader,
   SidePanelDescriptor,
@@ -127,7 +128,13 @@ function useIsSheet() {
   return React.useSyncExternalStore(subscribeIsSheet, getIsSheetSnapshot, () => false);
 }
 
-const PANEL_EXIT_MS = 200;
+const FALLBACK_PANEL_EXIT_MS = 120;
+
+function panelExitMs(): number {
+  const token = readRootToken("--dur-fast");
+  const parsed = token.endsWith("ms") ? Number(token.slice(0, -2)) : Number.NaN;
+  return Number.isFinite(parsed) ? parsed : FALLBACK_PANEL_EXIT_MS;
+}
 
 function usePanelPresence(open: boolean): boolean {
   const [present, setPresent] = React.useState(open);
@@ -138,7 +145,7 @@ function usePanelPresence(open: boolean): boolean {
     if (open) return () => {};
     const timer = window.setTimeout(() => {
       setPresent(false);
-    }, PANEL_EXIT_MS);
+    }, panelExitMs());
     return () => {
       window.clearTimeout(timer);
     };
@@ -148,7 +155,7 @@ function usePanelPresence(open: boolean): boolean {
 }
 
 const REGION_CLASS =
-  "flex shrink-0 self-start overflow-hidden transition-[opacity,translate] duration-[200ms] ease-out";
+  "flex shrink-0 self-start overflow-hidden transition-[opacity,translate] duration-(--dur-fast) ease-out";
 
 const REGION_INLINE_CLASS = "sticky top-0";
 const REGION_SHEET_CLASS = "fixed inset-x-0 bottom-0 z-(--z-side-panel) max-h-[85dvh] min-w-0";

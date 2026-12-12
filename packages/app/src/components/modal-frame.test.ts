@@ -22,9 +22,11 @@ const material = read("../styles/material.css");
 const materialTokens = read("../styles/tokens.material.css");
 
 const alertSheet = read("../features/alerts/components/alert-sheet.tsx");
+const alertDialog = read("../features/alerts/components/alert-sheet-dialog.tsx");
 const quickAlertFooter = read("../features/alerts/components/quick-alert-footer.tsx");
 const fullAlertFooter = read("../features/alerts/components/full-alert-footer.tsx");
 const connectWallet = read("./connect-wallet-dialog.tsx");
+const connectWalletPanels = read("./connect-wallet-panels.tsx");
 const marginMode = read("../features/trade/components/margin-mode-modal.tsx");
 const marginOptions = read("../features/trade/components/margin-mode-options.tsx");
 const leverageModal = read("../features/trade/components/adjust-leverage-modal.tsx");
@@ -44,16 +46,16 @@ interface Modal {
 const MODALS: readonly Modal[] = [
   {
     name: "alert",
-    source: alertSheet,
-    parts: [alertSheet, quickAlertFooter, fullAlertFooter],
-    dialogs: 2,
-    footer: true,
+    source: alertDialog,
+    parts: [alertSheet, alertDialog],
+    dialogs: 1,
+    footer: false,
     layout: "form",
   },
   {
     name: "connect wallet",
     source: connectWallet,
-    parts: [connectWallet],
+    parts: [connectWallet, connectWalletPanels],
     dialogs: 1,
     footer: false,
     layout: "split",
@@ -240,7 +242,7 @@ function braceDepthAt(source: string, index: number): number {
   return depth;
 }
 
-const DIALOG_SOURCES = [alertSheet, connectWallet, marginMode, leverageModal];
+const DIALOG_SOURCES = [alertDialog, connectWallet, marginMode, leverageModal];
 
 describe("modal frame follows the indicator modal", () => {
   test("the reference owns the header pad, the body gap and the row pitch", () => {
@@ -308,7 +310,7 @@ describe("modal frame follows the indicator modal", () => {
     expect(marginOptions).toContain('className="flex flex-col gap-1"');
     expect(marginOptions).toContain("px-3 py-2");
 
-    expect(connectWallet).toContain('className="flex flex-col gap-1"');
+    expect(connectWalletPanels).toContain('className="flex flex-col gap-1"');
     expect(connectWallet).not.toContain("--header-nav-gap");
 
     expect(leveragePanel).toContain("gap-field");
@@ -519,7 +521,7 @@ describe("every dialog closes in flow and opens unfocused", () => {
     for (const source of DIALOG_SOURCES) {
       expect(source).toContain("<DialogTitleRow>");
     }
-    expect((alertSheet.match(/<DialogCloseButton \/>/g) ?? []).length).toBe(2);
+    expect((alertDialog.match(/<DialogCloseButton \/>/g) ?? []).length).toBe(1);
     expect(leverageModal).toContain("<DialogCloseButton />");
     expect(connectWallet).toContain("<DialogCloseButton />");
     expect(marginMode).toContain("<DialogCloseButton />");

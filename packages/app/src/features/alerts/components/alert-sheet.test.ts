@@ -8,7 +8,8 @@ const read = (path: string): string => readFileSync(new URL(path, import.meta.ur
 
 const dialogSource = read("../../../components/ui/dialog.tsx");
 const sheetSource = read("./alert-sheet.tsx");
-const alertsPage = read("../../../pages/alerts.tsx");
+const alertDialogSource = read("./alert-sheet-dialog.tsx");
+const alertsPage = read("./alerts-page-views.tsx");
 const fullFooter = read("./full-alert-footer.tsx");
 const quickFooter = read("./quick-alert-footer.tsx");
 
@@ -60,7 +61,9 @@ describe("alert chrome", () => {
     expect(heading).toContain("type-title");
     expect(alertsPage).not.toContain("text-xl");
 
-    expect((sheetSource.match(/<DialogTitle\b/g) ?? []).length).toBeGreaterThanOrEqual(2);
+    expect((alertDialogSource.match(/<DialogTitle\b/g) ?? []).length).toBe(1);
+    expect(sheetSource).toContain("quickTitle");
+    expect(sheetSource).toContain('"New alert"');
     expect(sheetSource).not.toContain("text-lg");
   });
 

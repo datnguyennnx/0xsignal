@@ -1,8 +1,6 @@
 import { cn } from "cn";
 
-import stateArtUrl from "@/assets/state.webp";
-
-const STATE_ART_URL: string = stateArtUrl;
+const STATE_ART_URL = new URL("../assets/state.webp", import.meta.url).href;
 
 type StateArtSize = "sm" | "md" | "lg";
 

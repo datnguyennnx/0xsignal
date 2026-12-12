@@ -1,22 +1,17 @@
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
-import {
-  Dialog,
-  DialogBody,
-  DialogCloseButton,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogTitleRow,
-} from "@/components/ui/dialog";
+import { resolveOverlayPresentation } from "@/components/overlays/overlay-policy";
 import { useHyperliquidMeta } from "@/features/trade/hooks/use-hyperliquid-meta";
+import { useFormFactor } from "@/lib/form-factor";
 
 import { useCreateAlert } from "../hooks/use-alert-mutations";
 import { deriveSheet, initialSheetValues } from "../lib/alert-sheet-model";
 import { usePricePreview } from "../lib/preview";
 import { buildSheetRule, shiftPriceByPercent, type SheetFormValues } from "../lib/rule-build";
 
+import { AlertDialogSheet } from "./alert-sheet-dialog";
+import { AlertMobileSheet } from "./alert-sheet-mobile";
 import { FullAlertFooter } from "./full-alert-footer";
 import { FullAlertForm } from "./full-alert-form";
 import { QuickAlertFields } from "./quick-alert-fields";
@@ -28,7 +23,6 @@ interface AlertSheetProps {
   defaultSymbol?: string;
   defaultPrice?: number | undefined;
   variant?: "quick" | "full";
-  /** Total rules the account already holds; the budget applies to the quick path. */
   ruleCount?: number;
 }
 
@@ -85,73 +79,78 @@ export function AlertSheet({
     });
   };
 
-  if (isQuick) {
+  const formFactor = useFormFactor();
+  const isMobile = resolveOverlayPresentation("form", formFactor) === "sheet";
+
+  const fields = isQuick ? (
+    <QuickAlertFields
+      value={values.value}
+      onValueChange={(value) => {
+        patch({ value });
+      }}
+      pxDecimals={pxDecimals}
+      operator={values.operator}
+      onOperatorChange={(operator) => {
+        patch({ operator });
+      }}
+      repeat={values.repeat}
+      onRepeatChange={(repeat) => {
+        patch({ repeat });
+      }}
+      canAdjust={hasPrice}
+      onAdjust={adjustPrice}
+      previewCount={previewCount}
+    />
+  ) : (
+    <FullAlertForm
+      values={values}
+      onChange={patch}
+      previewCount={previewCount}
+      pxDecimals={pxDecimals}
+    />
+  );
+
+  const footer = isQuick ? (
+    <QuickAlertFooter
+      canArm={canArm}
+      isPending={createAlert.isPending}
+      limitReached={quickLimitReached}
+      onArm={handleSubmit}
+      onShowFull={() => {
+        setIsQuick(false);
+      }}
+    />
+  ) : (
+    <FullAlertFooter canArm={canArm} isPending={createAlert.isPending} onArm={handleSubmit} />
+  );
+
+  if (isMobile) {
     return (
-      <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent layout="form" className="gap-(--panel-pad)" showCloseButton={false}>
-          <DialogHeader>
-            <DialogTitleRow>
-              <DialogTitle className="tabular-nums">{quickTitle}</DialogTitle>
-              <DialogCloseButton />
-            </DialogTitleRow>
-          </DialogHeader>
-
-          <DialogBody>
-            <QuickAlertFields
-              value={values.value}
-              onValueChange={(value) => {
-                patch({ value });
-              }}
-              pxDecimals={pxDecimals}
-              operator={values.operator}
-              onOperatorChange={(operator) => {
-                patch({ operator });
-              }}
-              repeat={values.repeat}
-              onRepeatChange={(repeat) => {
-                patch({ repeat });
-              }}
-              canAdjust={hasPrice}
-              onAdjust={adjustPrice}
-              previewCount={previewCount}
-            />
-          </DialogBody>
-
-          <QuickAlertFooter
-            canArm={canArm}
-            isPending={createAlert.isPending}
-            limitReached={quickLimitReached}
-            onArm={handleSubmit}
-            onShowFull={() => {
-              setIsQuick(false);
-            }}
-          />
-        </DialogContent>
-      </Dialog>
+      <AlertMobileSheet
+        open={open}
+        onOpenChange={onOpenChange}
+        title={isQuick ? quickTitle : "New alert"}
+        detent={isQuick ? "medium" : "full"}
+        isQuick={isQuick}
+        fields={fields}
+        canArm={canArm}
+        isPending={createAlert.isPending}
+        quickLimitReached={quickLimitReached}
+        onShowFull={() => {
+          setIsQuick(false);
+        }}
+        onSubmit={handleSubmit}
+      />
     );
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent layout="form" className="gap-(--panel-pad)" showCloseButton={false}>
-        <DialogHeader>
-          <DialogTitleRow>
-            <DialogTitle>New alert</DialogTitle>
-            <DialogCloseButton />
-          </DialogTitleRow>
-        </DialogHeader>
-
-        <DialogBody>
-          <FullAlertForm
-            values={values}
-            onChange={patch}
-            previewCount={previewCount}
-            pxDecimals={pxDecimals}
-          />
-        </DialogBody>
-
-        <FullAlertFooter canArm={canArm} isPending={createAlert.isPending} onArm={handleSubmit} />
-      </DialogContent>
-    </Dialog>
+    <AlertDialogSheet
+      open={open}
+      onOpenChange={onOpenChange}
+      title={isQuick ? quickTitle : "New alert"}
+      fields={fields}
+      footer={footer}
+    />
   );
 }

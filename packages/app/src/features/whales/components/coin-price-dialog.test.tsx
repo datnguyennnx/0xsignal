@@ -7,6 +7,7 @@ import { waitFor } from "@testing-library/react";
 
 import { cleanup, renderDom } from "../../../../test/render";
 import { stubModule } from "../../../../test/isolate";
+import type { FormFactor } from "@/lib/form-factor";
 import type { WhaleCoinView } from "../lib/coin-models";
 import type { AtRiskLine } from "../lib/liquidation-ladder";
 import type { SubjectPosition } from "./coin-price-dialog";
@@ -29,9 +30,12 @@ const settled = <T,>(data: T) => ({
 
 const realPortfolioData = await import("@/features/portfolio/hooks/use-portfolio-data");
 const realTradingChart = await import("@/features/chart/components/trading-chart");
+const realFormFactor = await import("@/lib/form-factor");
 
+let formFactor: FormFactor = "expanded";
 let portfolioData: ReturnType<typeof stubModule>;
 let tradingChart: ReturnType<typeof stubModule>;
+let formFactorModule: ReturnType<typeof stubModule>;
 
 beforeAll(() => {
   portfolioData = stubModule(realPortfolioData, () => ({
@@ -47,6 +51,10 @@ beforeAll(() => {
 
   tradingChart = stubModule(realTradingChart, () => ({
     TradingChart: () => <div data-testid="trading-chart" />,
+  }));
+
+  formFactorModule = stubModule(realFormFactor, () => ({
+    useFormFactor: () => formFactor,
   }));
 });
 
@@ -129,6 +137,7 @@ function dialogText(): string {
 }
 
 afterEach(() => {
+  formFactor = "expanded";
   cleanup();
   requestedOrderAddresses.length = 0;
   requestedFillAddresses.length = 0;
@@ -137,6 +146,7 @@ afterEach(() => {
 afterAll(() => {
   portfolioData.restore();
   tradingChart.restore();
+  formFactorModule.restore();
 });
 
 describe("CoinPriceDialog", () => {
@@ -148,6 +158,30 @@ describe("CoinPriceDialog", () => {
     });
     return;
   }
+
+  test("expanded keeps the workspace dialog instead of a sheet", async () => {
+    await renderDialog();
+
+    const content = document.querySelector<HTMLElement>('[data-slot="dialog-content"]');
+    expect(content?.dataset.layout).toBe("workspace");
+    expect(document.querySelector('[data-presentation="sheet"]')).toBeNull();
+  });
+
+  test("compact renders the chart and history in one full-height sheet", async () => {
+    formFactor = "compact";
+    await renderDialog();
+
+    const sheet = document.querySelector<HTMLElement>('[data-presentation="sheet"]');
+    expect(sheet).not.toBeNull();
+    expect(sheet?.dataset.detent).toBe("full");
+    expect(document.querySelector('[data-slot="dialog-content"]')).toBeNull();
+    expect(sheet?.querySelector('[aria-label="Liquidation cascade"]')).not.toBeNull();
+    expect(sheet?.querySelector('[aria-label="BTC orders and fills"]')).not.toBeNull();
+
+    const text = sheet?.textContent ?? "";
+    expect(text).toContain("BTC chart and order history");
+    expect(text).toContain("Open from a whale profile to inspect orders and fills");
+  });
 
   test("no address renders the ladder and prompt without mounting the history rail", async () => {
     await renderDialog();

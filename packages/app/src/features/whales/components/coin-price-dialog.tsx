@@ -2,10 +2,12 @@ import { lazy, Suspense, useMemo, useState, type JSX } from "react";
 import type { ClearinghouseState, WhaleLiquidationSide } from "@0xsignal/shared";
 import { XIcon } from "lucide-react";
 
+import { MobileSheet } from "@/components/ui/sheet";
 import { Surface } from "@/components/surface/surface";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useFormFactor } from "@/lib/form-factor";
 
 import { parsePx, type WhaleCoinView } from "../lib/coin-models";
 import { useWhaleCoinMarkers } from "../hooks/use-whale-coin-markers";
@@ -68,13 +70,18 @@ function toSubjectPin(
   };
 }
 
+interface CoinPriceDialogBodyProps extends Omit<CoinPriceDialogProps, "open" | "onOpenChange"> {
+  layout: "split" | "stack";
+}
+
 function CoinPriceDialogBody({
   coin,
   address,
   view,
   markPx,
   subjectPosition,
-}: Omit<CoinPriceDialogProps, "open" | "onOpenChange">): JSX.Element {
+  layout,
+}: CoinPriceDialogBodyProps): JSX.Element {
   // The chart's own header owns the interval; the prop is required, so it needs a local mirror.
   const [interval, setChartInterval] = useState("1h");
   const markers = useWhaleCoinMarkers(address, coin, interval);
@@ -90,38 +97,75 @@ function CoinPriceDialogBody({
     [markPx, view.ladder, subject],
   );
 
+  const chart = (
+    <Suspense fallback={<Skeleton className="h-full min-h-0 w-full" />}>
+      {/* The dialog outlives a coin switch, so the chart is keyed to the symbol. */}
+      <TradingChart
+        key={coin}
+        symbol={coin}
+        interval={interval}
+        onIntervalChange={setChartInterval}
+        priceLines={priceLines}
+        markers={markers}
+      />
+    </Suspense>
+  );
+
+  const history = (
+    <div className="flex min-h-0 flex-1 flex-col gap-panel">
+      <WhaleLiquidationCascade
+        atRisk={view.atRisk}
+        markPx={markPx}
+        subject={subject}
+        subjectAddress={address}
+      />
+      {address === undefined ? (
+        <p className="type-data text-muted-foreground">{NO_ADDRESS_PROMPT}</p>
+      ) : (
+        <WhaleCoinHistory coin={coin} readOnlyAddress={address} currentSide={currentSide} />
+      )}
+    </div>
+  );
+
+  if (layout === "stack") {
+    return (
+      <div className="flex flex-col gap-panel">
+        <div className="h-[clamp(18rem,45dvh,26rem)] shrink-0">{chart}</div>
+        <section aria-label={`${coin} orders and fills`} className="flex flex-col">
+          {history}
+        </section>
+      </div>
+    );
+  }
+
+  return <WhaleCoinSplit coin={coin} chart={chart} history={history} />;
+}
+
+function CoinPriceSheet({
+  coin,
+  address,
+  view,
+  markPx,
+  subjectPosition,
+  open,
+  onOpenChange,
+}: CoinPriceDialogProps): JSX.Element {
   return (
-    <WhaleCoinSplit
-      coin={coin}
-      chart={
-        <Suspense fallback={<Skeleton className="h-full min-h-0 w-full" />}>
-          {/* The dialog outlives a coin switch, so the chart is keyed to the symbol. */}
-          <TradingChart
-            key={coin}
-            symbol={coin}
-            interval={interval}
-            onIntervalChange={setChartInterval}
-            priceLines={priceLines}
-            markers={markers}
-          />
-        </Suspense>
-      }
-      history={
-        <div className="flex min-h-0 flex-1 flex-col gap-panel">
-          <WhaleLiquidationCascade
-            atRisk={view.atRisk}
-            markPx={markPx}
-            subject={subject}
-            subjectAddress={address}
-          />
-          {address === undefined ? (
-            <p className="type-data text-muted-foreground">{NO_ADDRESS_PROMPT}</p>
-          ) : (
-            <WhaleCoinHistory coin={coin} readOnlyAddress={address} currentSide={currentSide} />
-          )}
-        </div>
-      }
-    />
+    <MobileSheet
+      open={open}
+      onOpenChange={onOpenChange}
+      detent="full"
+      title={`${coin} chart and order history`}
+    >
+      <CoinPriceDialogBody
+        coin={coin}
+        address={address}
+        view={view}
+        markPx={markPx}
+        subjectPosition={subjectPosition}
+        layout="stack"
+      />
+    </MobileSheet>
   );
 }
 
@@ -134,6 +178,22 @@ export function CoinPriceDialog({
   open,
   onOpenChange,
 }: CoinPriceDialogProps): JSX.Element {
+  const isExpanded = useFormFactor() === "expanded";
+
+  if (!isExpanded) {
+    return (
+      <CoinPriceSheet
+        coin={coin}
+        address={address}
+        view={view}
+        markPx={markPx}
+        subjectPosition={subjectPosition}
+        open={open}
+        onOpenChange={onOpenChange}
+      />
+    );
+  }
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
@@ -161,6 +221,7 @@ export function CoinPriceDialog({
             view={view}
             markPx={markPx}
             subjectPosition={subjectPosition}
+            layout="split"
           />
         </Surface>
       </DialogContent>

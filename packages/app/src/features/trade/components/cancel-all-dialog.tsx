@@ -1,3 +1,4 @@
+import { MobileSheet } from "@/components/ui/sheet";
 import {
   Dialog,
   DialogContent,
@@ -8,6 +9,7 @@ import {
   DialogClose,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { useFormFactor } from "@/lib/form-factor";
 
 interface CancelAllDialogProps {
   open: boolean;
@@ -17,10 +19,6 @@ interface CancelAllDialogProps {
   isPending?: boolean;
 }
 
-/**
- * Confirmation dialog for cancelling all open orders.
- * Extracted from position-management.tsx for separation of concerns.
- */
 export function CancelAllDialog({
   open,
   onOpenChange,
@@ -28,15 +26,51 @@ export function CancelAllDialog({
   onConfirm,
   isPending = false,
 }: CancelAllDialogProps) {
+  const formFactor = useFormFactor();
+  const description = `Are you sure you want to cancel all ${orderCount} open order${
+    orderCount === 1 ? "" : "s"
+  }?`;
+
+  if (formFactor !== "expanded") {
+    return (
+      <MobileSheet
+        open={open}
+        onOpenChange={onOpenChange}
+        title="Cancel All Orders"
+        description={description}
+        detent="compact"
+        dismissible={false}
+        sheet="cancel-all"
+      >
+        <div className="flex flex-col gap-(--control-gap) pb-2">
+          <Button
+            variant="destructive"
+            onClick={onConfirm}
+            disabled={isPending}
+            className="hit-area h-(--action-h)! w-full font-medium"
+          >
+            Cancel All
+          </Button>
+          <Button
+            variant="outline"
+            onClick={() => {
+              onOpenChange(false);
+            }}
+            className="hit-area h-(--action-h)! w-full font-medium"
+          >
+            Keep Orders
+          </Button>
+        </div>
+      </MobileSheet>
+    );
+  }
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent layout="dialog" className="gap-stack">
         <DialogHeader>
           <DialogTitle>Cancel All Orders</DialogTitle>
-          <DialogDescription>
-            Are you sure you want to cancel all {orderCount} open order
-            {orderCount === 1 ? "" : "s"}?
-          </DialogDescription>
+          <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
         <DialogFooter className="border-t-0">
           <DialogClose render={<Button variant="outline" className="font-medium" />}>
