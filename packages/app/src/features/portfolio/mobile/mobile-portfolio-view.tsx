@@ -9,13 +9,15 @@ const SECTION_LABEL =
   "type-label font-medium uppercase tracking-(--tracking-label) text-muted-foreground";
 
 /**
- * The chart header shares one row; equal segments ellipsize instead of widening the card.
- * Card padding is the inset, so controls inside it take the card radius minus that inset.
+ * The chart controls stay intrinsic and quiet inside the card: the segmented keeps its capsule
+ * track and marks the selected segment with a content tint instead of a glass pill, while the
+ * period select takes the card radius minus the inset.
  */
 const CHART_CONTROL_FIT =
-  "[&_[data-slot=segmented]]:min-w-0 [&_[data-slot=segmented]]:flex-1 [&_[data-segmented-value]]:min-w-0 [&_[data-segmented-value]]:flex-1 [&_[data-segmented-value]]:px-1 " +
-  "[&_[data-segmented-value]>span]:whitespace-normal " +
-  "[&_[data-slot=segmented]]:[--r-cap:calc(var(--radius-panel)-var(--panel-pad))] " +
+  "[&_[data-slot=segmented-indicator]]:hidden " +
+  "[&_[data-segmented-value]]:rounded-full [&_[data-segmented-value]]:bg-none! " +
+  "[&_[data-segmented-value]]:bg-transparent! [&_[data-segmented-value]]:shadow-none! " +
+  "[&_[data-segmented-value][data-active]]:bg-(--selected-fill)! " +
   "[&_[data-shape=rect]]:rounded-[calc(var(--radius-panel)-var(--panel-pad))]! " +
   "[&_[data-slot=badge]]:rounded-[calc(var(--radius-panel)-var(--panel-pad))]! " +
   "[&_[data-mobile-position]_a]:inline-flex [&_[data-mobile-position]_a]:items-center " +
@@ -28,7 +30,7 @@ export function MobilePortfolioView() {
   return (
     <div
       data-testid="mobile-portfolio-page"
-      className={`flex min-w-0 flex-col gap-section ${CHART_CONTROL_FIT}`}
+      className={`flex min-w-0 flex-col gap-section pb-(--mobile-scroll-pad) ${CHART_CONTROL_FIT}`}
     >
       <section
         aria-labelledby="mobile-portfolio-overview-heading"

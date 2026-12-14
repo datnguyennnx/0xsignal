@@ -22,7 +22,7 @@ export function PortfolioSummarySkeleton() {
         <Skeleton className="h-3.5 w-12" />
         <Skeleton className="h-5 w-9" />
       </div>
-      <div className={cn("flex-1", ROW_STACK)}>
+      <div className={cn("flex-1 max-lg:flex-none", ROW_STACK)}>
         {SUMMARY_SKELETON_KEYS.map((key) => (
           <div key={key} className={SKELETON_ROW}>
             <Skeleton className="h-[0.6875rem] w-[38%]" />
@@ -82,9 +82,13 @@ export function PortfolioSummarySections({ perps, spot, vaults }: PortfolioSumma
   ];
 
   return (
-    <div className={cn("overflow-y-auto flex-1", ROW_STACK)}>
-      {/* one scroll edge per view — Apple HIG scroll views */}
-      <ScrollEdge />
+    <div
+      className={cn("overflow-y-auto flex-1 max-lg:flex-none max-lg:overflow-visible", ROW_STACK)}
+    >
+      {/* one scroll edge per view — the desktop card scrolls; mobile keeps the page as the only scroller */}
+      <div className="contents max-lg:hidden">
+        <ScrollEdge />
+      </div>
       {rows.map((row) => (
         <div key={row.label} className="flex items-center justify-between">
           <span className="type-data font-medium text-muted-foreground tracking-(--tracking-label)">

@@ -54,7 +54,8 @@ function ChartTooltip({
 }
 
 /** Both branches size the plot area from this one token so they cannot drift. */
-const CHART_MIN_HEIGHT = "min-h-(--panel-state-min-h)";
+const CHART_FRAME =
+  "flex flex-1 items-center justify-center min-h-(--panel-state-min-h) max-lg:h-(--panel-state-min-h) max-lg:flex-none";
 
 /** Static axis chrome: one object identity so Recharts sees no change between renders. */
 const AXIS_LINE = { stroke: "var(--data-grid)", strokeWidth: 1 };
@@ -140,7 +141,7 @@ export const PortfolioPnLChart = memo(function PortfolioPnLChart({
 
   return (
     <>
-      <div className="flex items-end justify-between">
+      <div className="flex flex-wrap items-center gap-inline">
         <Segmented
           aria-label="Chart view"
           value={chartView}
@@ -150,6 +151,7 @@ export const PortfolioPnLChart = memo(function PortfolioPnLChart({
 
         <NativeSelect
           aria-label="Timeframe"
+          wrapperClassName="ms-auto shrink-0"
           value={timePeriod}
           onChange={(e) => {
             const val = e.target.value;
@@ -164,9 +166,11 @@ export const PortfolioPnLChart = memo(function PortfolioPnLChart({
         </NativeSelect>
       </div>
 
-      <div className={`flex flex-1 items-center justify-center ${CHART_MIN_HEIGHT}`}>
-        {chartData !== null && (
-          <div className="w-full h-full">
+      <div className={CHART_FRAME}>
+        {chartData === null ? (
+          <p className="type-label text-muted-foreground">No chart data for this range.</p>
+        ) : (
+          <div className="h-full w-full">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={chartData} margin={chartMargin}>
                 <CartesianGrid stroke="var(--data-grid)" strokeOpacity={0.5} vertical={false} />
