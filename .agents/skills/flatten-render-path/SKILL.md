@@ -1,50 +1,52 @@
 ---
 name: flatten-render-path
-description: Remove pointless wrapper elements and shorten the path from request to painted UI in a React 19 + Vite 8 app. Use when markup is div soup, layers exist only to hold padding or position, screens wait on request waterfalls or effect chains before they render, or the user wants a leaner, faster render path.
+description: Shorten the path from user intent to painted UI in a React 19 + Vite 8 app. Measures first, then removes request waterfalls, effect chains, needless re-renders under data ticks, heavy code on first paint, and pointless wrapper elements. Use whenever a screen waits on chained requests or effects, realtime updates re-render too much, a bundle drags heavy libraries into first paint, or markup is div soup, even if the user only says "make it faster", "clean up the layout" or "too many wrappers".
 disable-model-invocation: true
-argument-hint: "[optional route, screen, or concern to focus on]"
+argument-hint: "[route, flow, or concern to focus on]"
 ---
 
-Start a thorough clean-up of the render path of this app and complete it to the end. Treat this as a goal, not a task list.
+Improve the render path of this app, scoped to `$ARGUMENTS`. If it is empty, scope to the worst route found by measuring (step 1), and say which one you picked. Finish the scoped job completely, and do not leave the scope.
 
-"Render path" means everything between the user's intent (a URL, a click, a tick of data) and the pixels: the DOM tree that is built, and every hop that must finish before the next can start (network request, chunk load, data fetch, effect, state update, layout read).
+"Render path" = everything between the user's intent (a URL, a click, a data tick) and the pixels: the DOM that gets built, and every hop that must finish before the next can start (request, chunk load, effect, state update, layout read).
 
-## The one idea
+## Principles
 
-Every decision comes from one question:
+These decide every call. The steps below only apply them.
 
-> **Does this layer have a job of its own?**
+**1. Impact order: hops, then commits, then nodes.** A request waterfall costs hundreds of ms. A tick that re-renders 500 rows costs frames. A wrapper `div` costs almost nothing, except when it sits inside a row or cell that repeats hundreds of times. So measure first and spend effort where the numbers are. Removing nodes with no job is still worth doing, but call it what it is: clean-up that improves clarity and removes hidden coupling, not a speed-up.
 
-A layer is a DOM node, a component boundary, or a hop.
+**2. Does this layer have a job of its own?** A layer is a DOM node, a component boundary, or a hop.
 
-- A **node** has a job only if deleting it would change something visible, semantic, interactive or measurable. If nothing changes, it is surplus: delete it and put its styling where it belongs.
-- A **hop** has a job only if the next step truly needs its output. If it doesn't, start it earlier, run it in parallel, hoist it, preload it, merge it, or delete it.
-- Everything is decided by what the layer buys, not by how it got there.
+- A node has a job only if deleting it changes something visible, semantic, interactive or measurable.
+- A hop has a job only if the next step truly needs its output.
+- Anything else is surplus. Decide by what the layer buys, not by how it got there.
 
-A **special case** (a wrapper "for spacing", a `setTimeout` to wait for the DOM, `min-h-0` on four levels to fix one scroll bug, an effect that copies a prop into state) is a symptom: styling or data was decided at the wrong level. Don't patch these one by one. Collect them, find what they share, and redesign so they stop being special.
+Legitimate jobs of a node (check before deleting): scroll container · positioning context (`relative`, `sticky`) · stacking context (`z-index`, `transform`, `filter`, `opacity < 1`, `isolation`) · containing block for fixed descendants (`transform`, `filter`, `backdrop-filter`, `contain`) · `container-type` · clipping (`overflow: hidden` for radius) · flex/grid context · `min-width: 0` truncation boundary · ref or measurement target · `key` boundary · portal mount · animation target · semantic element, landmark, focus or `aria-*` owner · target of a structural CSS rule (see step 3).
 
-### Legitimate jobs of a DOM node (check before deleting)
+Legitimate jobs of a hop: needs the previous output (dependent request, measured size, user choice) · crosses a real boundary (network, worker) · keeps heavy, non-critical code off the first paint.
 
-Scroll container · positioning context (`relative`, `sticky`) · stacking context (`z-index`, `transform`, `filter`, `opacity < 1`, `isolation`) · containing block for fixed descendants (`transform`, `filter`, `backdrop-filter`, `contain`) · `container-type` · clipping (`overflow: hidden` for radius) · flex/grid context · `min-width: 0` truncation boundary · ref or measurement target (`ResizeObserver`) · event delegation target · `key` boundary · portal mount point · animation target · semantic element or landmark · focus or `aria-*` owner.
+**3. Reduction ladder.** For each problem, take the first rung that works: delete → move the job to its true owner (the class goes to the parent or child that really needs it) → merge → start earlier or in parallel → defer → add something new. Adding is the last resort. A fix that adds net code needs one line in the log saying why nothing higher on the ladder worked.
 
-### Legitimate jobs of a hop
+**4. Ownership.** This is what keeps the work from turning into a rewrite.
 
-Needs the previous output (a dependent request, a measured size, a user choice) · crosses a real boundary (network, worker) · protects the first paint from heavy, non-critical code (a lazy chunk the first paint does not use).
+- **Shared primitives** (Surface, Button, Tooltip, Panel, Dialog) own presentation contracts: material, spacing, slots, focus, a11y.
+- **Feature components** (order book, liquidation panel, whale table, chart, wallet flow) own domain logic: what data they read, how it is shaped, when it updates, what they measure.
+- Render-path work moves things _within_ an owner's boundary. It never moves logic across: no `isOrderbook` prop on a Panel, and no copy of a shared styling decision pasted into three features.
+- **Before touching a component, read it and its direct callers, and write its job in one sentence in the log** ("renders the ladder; owns row measurement and the aggregation window; parent supplies the symbol"). If you cannot write that sentence, leave the component alone and put it in the report.
+- **Share only real sameness:** three or more sites, the same reason to change, and the shared version is smaller than the copies combined. Things that look alike but change for different reasons stay separate. A little duplication is cheaper than one component forked by boolean props.
+- **Don't cure wrappers with a new abstraction.** No new `Layout`, `Stack` or `Section`. A new shared component is allowed only if it replaces three or more existing ones, adds no behavior-forking props, and makes total code smaller.
+- **Specialized components need the most care:** virtualized lists, canvas/WebGL charts, tick tables with measured rows, editors, terminals, wallet connect. Their wrappers, refs, effects and timers are often load-bearing (measurement target, imperative handle, subscription). An effect is legitimate when it syncs React with something outside React (socket, canvas, `ResizeObserver`, store). It is waste when it only copies React state into React state. Learn the invariants first; if the fix would change behavior you can't explain, leave it and report it.
 
-## 1. Ask first
+**5. Special cases are symptoms.** A `setTimeout` waiting for the DOM, `min-h-0` on four levels, an effect that copies a prop into state, a `-z-10` backdrop sibling: each means styling or data was decided at the wrong level. Don't patch them one by one. Collect them, find the shared cause, and fix the cause.
 
-Besides flattening, two optional additions exist. List them exactly as below and ask which to do. Do only the chosen ones.
+**6. No new machinery.** Do not add files, scripts, dependencies, or config to the repo, except the code you change (and a guard only if the user asks at the end). Throwaway scripts and the working log live in `/tmp` or inline in the conversation. One-off tools run via `npx` and are never added to `package.json`.
 
-| Addition     | What it does                                                                                                                |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------- |
-| **Guards**   | Add cheap checks (lint rule, AST test, build-graph budget) so wrappers and waterfalls cannot creep back.                    |
-| **Evidence** | Write a before/after table: DOM nodes and depth, wrapper-only nodes, critical-path hops and bytes, commits per interaction. |
+## 1. Measure (before any edit)
 
-## 2. Prepare (before changing anything)
+Get numbers for the scoped routes and flows, with a headless browser (Playwright or CDP) if you have one. Keep scripts inline or in `/tmp`.
 
-- **Render skeleton:** script a view of every component's JSX with only tags, key props and control flow (no classes, no logic), so whole screens fit in context.
-- **Static wrapper scan:** with the TypeScript compiler API, list JSX elements (`div`, `span`) that have exactly one JSX child, no handlers, no `ref`, no `key`, and only layout classes. Also record JSX nesting depth and class count per element per component.
-- **Runtime wrapper scan:** in the browser console on each route, list pass-through boxes (same rect as their only child, painting nothing):
+- **DOM:** node count and max depth per route (`document.querySelectorAll('#root *').length`). For lists and tables, also nodes per row.
+- **Pass-through candidates:** run in the page, per route. A hit is a _candidate_, not a verdict (step 3 says how to confirm).
 
   ```js
   [...document.querySelectorAll("#root *")].filter((el) => {
@@ -52,167 +54,208 @@ Besides flattening, two optional additions exist. List them exactly as below and
     const s = getComputedStyle(el);
     const a = el.getBoundingClientRect();
     const b = el.firstElementChild.getBoundingClientRect();
-    const inert =
+    const plain =
       s.display === "block" &&
       s.position === "static" &&
       s.overflow === "visible" &&
-      s.transform === "none" &&
-      s.filter === "none" &&
-      s.opacity === "1" &&
+      s.zIndex === "auto" &&
       s.isolation === "auto" &&
       s.contain === "none" &&
-      s.zIndex === "auto" &&
-      s.containerType === "normal" &&
       s.willChange === "auto" &&
+      s.opacity === "1" &&
+      s.containerType === "normal" &&
+      [
+        "transform",
+        "filter",
+        "backdropFilter",
+        "boxShadow",
+        "backgroundImage",
+      ].every((k) => s[k] === "none") &&
       s.backgroundColor === "rgba(0, 0, 0, 0)" &&
-      s.backgroundImage === "none" &&
-      s.boxShadow === "none" &&
       s.borderTopWidth === "0px";
-    return inert && Math.abs(a.width - b.width) < 1 && Math.abs(a.height - b.height) < 1;
+    return (
+      plain &&
+      Math.abs(a.width - b.width) < 1 &&
+      Math.abs(a.height - b.height) < 1
+    );
   });
   ```
 
-  Record node count and maximum depth per route as well.
+- **Request chain:** per route, the longest sequential chain from URL to content (HTML → entry → route chunk → component chunks → data → fonts/images). Use CDP `Network.requestWillBeSent` (it carries the initiator) or the Network panel, plus the build manifest (`build.manifest: true`: `imports` load in parallel, `dynamicImports` start only when `import()` runs). Record hop count and bytes.
+- **Commits per flow** (route entry, a data tick, a filter/tab change): install a stub before the app loads, with `page.addInitScript`, and read `window.__commits` after the flow. It needs no app changes. If the count stays 0, React did not use the hook: mark the number _unverified_ and do not invent one.
 
-- **Render-path map:** for each route, the chain from URL to paint: HTML → entry → route chunk → component chunks → data → images and fonts. Get it from the build manifest (`build.manifest: true`: `imports` load in parallel, `dynamicImports` start only when the `import()` runs) and from the Network waterfall (Initiator column). Record the longest sequential chain, its hop count and its bytes.
-- **Commit baseline:** use the React Profiler on 3 hot flows (route entry, a data tick, a filter or tab change). Record commits per flow and which components commit.
-- **Geometry baseline:** removing wrappers can shift layout silently. Script the bounding rects of key elements on every route at 3 viewports (for example 390, 1440, 2560) and save them. Compare after every cluster.
-- **Verification baseline:** typecheck, lint, tests, build, a production build size table (gzip per chunk), and the geometry and profiler recordings above. Run it all now so later failures are attributable.
-- **Decision log:** keep one working file (e.g. `render-path-log.md`, not part of the final change) with the problem list and the fixes. Re-read it after any context compaction. Do not create other documents.
-- **Where to start:** the routes with the most traffic, the heaviest DOM, and the longest sequential chain.
-- **Subagents:** give each subagent one route or module and have it return only `file:line | kind | one-line why`. Merge and dedupe yourself. Machines find, you judge.
+  ```js
+  window.__commits = 0;
+  window.__REACT_DEVTOOLS_GLOBAL_HOOK__ = {
+    supportsFiber: true,
+    renderers: new Map(),
+    inject(r) {
+      const id = this.renderers.size + 1;
+      this.renderers.set(id, r);
+      return id;
+    },
+    onCommitFiberRoot() {
+      window.__commits++;
+    },
+    onPostCommitFiberRoot() {},
+    onCommitFiberUnmount() {},
+  };
+  ```
 
-## 3. List every problem (no edits yet)
+  To find _which_ components commit, temporarily wrap a suspect in `<Profiler>` and remove it afterwards.
 
-Walk the app route by route, asking the one question. Every wrong answer is one of three kinds. The lines under "Look for" are concrete signals, not an exhaustive list: keep going until a sweep turns up nothing new.
+- **Main-thread cost of the flow:** long tasks (`PerformanceObserver` with `longtask`) or CDP `Performance.getMetrics` (`ScriptDuration`, `TaskDuration`).
+- **Bundle:** gzip size of the entry and each scoped route's chunks, from the production build.
+- **Geometry baseline:** bounding rects of key elements (landmarks, headings, buttons, anything with `data-testid`) on the scoped routes at 390 and 1440 px. Save to `/tmp`. Wrapper removal can shift layout silently.
+- **Gates baseline:** typecheck, lint, tests, build. Run them now so later failures are attributable.
 
-### Dead layers: nodes that do no job
+**Realtime screens must be measured under load.** Replay or fake the real tick rate; idle numbers hide fan-out entirely.
 
-- **Pass-through wrappers.** Look for: `div > div` with the same box; an outer element carrying only `w-full`, `flex-1`, `min-h-0`, `h-full`; a wrapper that only holds padding, margin or gap; a wrapper around a single child inside a flex or grid container; a `flex` parent with one child; a grid with one cell.
-- **Decoration siblings.** Look for: a `relative` wrapper with an `absolute inset-0 -z-10` sibling that paints the background (two nodes paint one panel); a backdrop element inside every popup or tooltip. Fix: apply the material to the element itself, or use `::before`.
-- **Spacer elements.** Look for: empty `div`s with a height or width. Fix: `gap`, margin, or padding on the parent.
-- **Keys and conditionals.** Look for: a wrapper that exists only to carry a `key` (use `<Fragment key>`), or only to host `{cond && …}`.
-- **Component wrappers.** Look for: `Row`, `Stack`, `Section`, `PanelBody` components that render a `div` plus a class; HOCs and providers placed inside render for a static value; components that only forward props; `forwardRef` wrappers (React 19 passes `ref` as a prop).
-- **Slot-produced nodes.** Look for: Base UI or Radix triggers wrapped in an extra element instead of using the `render` or `asChild` slot to merge onto the real element; icon wrappers (`span > svg`) that only set size.
-- **Nesting ladders.** Look for: `ul > li > div > div`; `section > div > div` where the section could be the layout container; `container` inside `container`; tables inside extra scroll wrappers; semantic elements wrapped in `div`s, then given `div` children for layout.
-- **Why it matters:** each node costs style recalculation, layout, memory, and reading time, and each hidden "relative" or "overflow" creates a context that other code silently depends on.
+**No browser available?** Do static analysis only, label every runtime number _unverified_, and ask the user for the one measurement that matters (a Performance trace of the slow flow) before fixing commit or hop problems.
 
-### Slow hops: steps that wait for something they don't need
+Then choose where to start: the longest chain, the flow with the most commits or longest tasks, the heaviest rows. If nothing measured is slow, say so and limit the work to clean-up (C below).
 
-Network and chunk hops:
+## 2. Find problems (no edits yet)
 
-- **Request waterfalls.** Look for: fetch started in `useEffect` after mount (HTML → JS → chunk → render → request); dependent queries chained through `enabled: !!x` when the inputs were known from the URL; sequential `await`s of independent requests; a request started only by the deepest component of the tree.
-- **Late discovery.** Look for: route chunks fetched only after the router matches, with no preload on link hover, focus or idle; a lazy component inside a lazy route (chained `import()`); CSS, fonts or LCP images discovered by the parser late; no `preconnect` to the API origin.
-- **Heavy code on the first-paint path.** Look for: charts, KaTeX, wallet and chain libraries, markdown, date libraries imported statically from the entry or from a barrel file; `import * as`; barrel files that defeat tree shaking; the same module duplicated across chunks.
-- **Boundaries in the wrong place.** Look for: one Suspense boundary high enough that the whole screen waits for one widget; many nested boundaries that reveal sequentially; boundaries around children that resolve instantly; lazy chunks smaller than a request's overhead (a hop that buys nothing).
-- **Vite 8 / Rolldown specifics.** Check the installed version's docs and types before using any option name (`build.rolldownOptions`, `output.advancedChunks` or `codeSplitting`, `build.modulePreload`, `build.manifest` may differ by version). Vite preloads a dynamically imported chunk's own static dependencies, but the chunk itself is requested only when `import()` runs. Look for: chunking that produces many small sequential chunks or one giant one; vendor code split from nothing it can share.
+Walk the scoped routes in impact order. Log each as `path:line | kind | what it costs or hides`. The "Look for" lists are signals, not an exhaustive checklist: keep going until a sweep finds nothing new.
 
-Render and commit hops:
+### A. Hops that wait for something they don't need
 
-- **Effect chains.** Look for: `useEffect(() => setX(f(props)))` (derived state: a second render per change); an effect that sets state read by another effect; state reset through an effect when a `key` would do; reacting to state in an effect when the event handler already knows; `useEffect` + `fetch` + `setState` where the query library or `use()` applies.
-- **Measure-then-render.** Look for: mount → measure → `setState` → re-render where CSS (container queries, `min()`, grid) can size it; one `ResizeObserver` per component instead of a shared one.
-- **Fan-out.** Look for: context values rebuilt every render; whole-store subscriptions; list rows that all re-render on one tick; heavy updates with no `useTransition` or `useDeferredValue`; `memo` that never prevents a render.
-- **Layout thrash.** Look for: reads (`getBoundingClientRect`, `offsetHeight`) interleaved with writes in loops or in render; animation through layout properties.
-- **Waiting by guessing.** Look for: `setTimeout`, double `requestAnimationFrame`, or polling used to wait for the DOM or for another module.
+**Request waterfalls and late discovery**
 
-### Surplus: layers and hops with no reason of their own
+- Look for: fetch in `useEffect` after mount; dependent queries chained through `enabled: !!x` when the input was already in the URL; sequential `await`s of independent requests; a request started by the deepest component; route chunks not preloaded on link hover, focus or touch; a lazy component inside a lazy route; late-discovered fonts or LCP images; no `preconnect` to the API origin.
+- Judge: does the request's input exist at route match (URL params, persisted state, auth)? Then start it there. A real dependency (an id from the previous response) stays sequential in the client; if the server could return both in one call, put that in the report rather than changing the API.
 
-- Pass-through components, error boundaries at every level, `memo`, `useMemo` and `useCallback` on cheap or already-stable values (or everywhere, if the React Compiler is adopted), lazy boundaries around tiny components, `preload` hints nothing consumes, duplicate fetches of the same data, polyfills the build target already covers, unused CSS.
-- **Dead code:** unused exports, files nothing imports, unused dependencies. Tools: `knip`, `ts-prune`, compiler warnings. Verify with grep before deleting; code reached by route string or reflection is not dead.
+**Heavy code on the first-paint path**
 
-### Special cases (collect separately)
+- Look for: charts, KaTeX, wallet/chain libraries, markdown, date libraries imported statically from the entry or through a barrel file; `import * as`; the same module duplicated across chunks.
+- Judge by bytes, not habit: split a library out only if it is roughly 20 to 30 KB gzip or more _and_ the first paint doesn't use it. Below that, the extra request costs more than it saves. Check composition with an analyzer run ad hoc (`npx`).
 
-Search for each and log every hit: `setTimeout|requestAnimationFrame` waiting for DOM; effects whose only job is `setState`; `key={Math.random()}` or index keys on changing lists; `display: contents`; `isolate`, `-z-10`, or `z-index` wars caused by wrapper stacking; `min-h-0`, `overflow-hidden` or `h-full` repeated on several levels of one chain (the flex chain is wrong, not missing a class); `position: relative` sprinkled on many wrappers; `will-change` sprinkled; refs forwarded through three layers; `@ts-ignore` near layout code.
+**Boundaries in the wrong place**
 
-Then ask of each: what requirement does this reveal? A group sharing a cause usually points at one missing concept (a Panel that is its own layout container, a single scroller, "start the request at route match").
+- Look for: one `Suspense` high enough that the whole screen waits for one widget; nested boundaries that reveal sequentially; boundaries around things that resolve instantly; lazy chunks too small to pay for their own request.
+- Judge: one boundary per _independent_ widget, with a skeleton that matches the final geometry so nothing shifts when content arrives.
 
-### Record format
+**Vite 8 / Rolldown:** check the installed version's docs and types before using any option name (`build.rolldownOptions`, `output.advancedChunks` or `codeSplitting`, `build.modulePreload`). Vite preloads the static dependencies of a dynamically imported chunk, but the chunk itself is requested only when `import()` runs, so it needs an explicit preload on intent.
 
-Write each problem as `path:line` plus one plain sentence about _what it costs or what it hides_. See the example at the end.
+### B. Renders and commits
 
-## 4. Redesign from first principles
+**Effect chains and derived state**
 
-Imagine each screen had been built knowing today's layout and data needs. For the whole list at once:
+- Look for: `useEffect(() => setX(f(props)))`; an effect whose state feeds another effect; state reset through an effect; reacting to state in an effect when the handler already knows; `useEffect` + `fetch` + `setState`.
+- Judge with the principle-4 test: does the effect sync with something outside React? If not, derive during render, reset with `key`, move the logic into the event handler, or use the query library / `use()`.
 
-1. For each route, write in the log the **target tree** (at most 12 lines) and the **target waterfall** (at most 5 hops, e.g. HTML → entry + route chunk + data in parallel → skeleton → content).
-2. Cluster problems that share a cause. The best fix usually solves several and looks nothing like any of them (the Surface becomes the layout container; data starts at route match or link hover; one scroller replaces four).
-3. For each cluster, state the missing concept in one line and which pieces change together under it.
-4. Sanity-check every fix against the one question. A fix that looks tidier but adds a layer with no job, or makes a hop wait for something it doesn't need, is wrong.
-5. Write each fix above the problems it solves in the decision log.
+**Measure-then-render**
 
-Do not fix special cases one by one. Do not start editing until the fixes cover the list.
+- Look for: mount → measure → `setState` → re-render for something CSS can size (container queries, `min()`, grid); one `ResizeObserver` per component.
+- Judge: if the measurement is real, share one observer, and use `useLayoutEffect` only to prevent a visible flash.
 
-## 5. Fix everything on the list
+**Fan-out under data ticks** (usually the most valuable item on realtime screens; trace the _source_ of the update, not the component that complains)
 
-- Apply fixes cluster by cluster, running the baseline after each. Make one commit per cluster if the user allows commits; otherwise leave the changes uncommitted and say so. Revert a cluster that changes geometry or behavior unintentionally.
-- **Deleting a wrapper means moving its job**, not dropping its classes. Put padding on the parent or the child, `gap` on the parent, sizing and `min-h-0` on the element that really owns them, materials on the element itself. Check the legitimate-jobs list, keyboard and focus order, refs, keys, and the geometry baseline.
-- Prefer mechanical, scripted changes (`ast-grep`, codemods) for patterns that repeat (unwrap a pass-through, replace a spacer with `gap`), so every site changes the same way. Review the diff and run the formatter.
-- **React 19:** drop `forwardRef` (ref is a prop); use `<Context>` as the provider; derive during render or reset with `key` instead of effect-driven state; move logic into event handlers; use `use()`, `useOptimistic`, `useActionState` and async transitions where they remove effects; place Suspense boundaries per independent widget; use `Activity` (19.2) for hidden tabs and `useEffectEvent` (19.2) for event-in-effect when the installed version has them; use resource hints (`preload`, `preinit`, `preconnect`) from `react-dom`; use document metadata elements instead of manual `document.title` effects; evaluate the React Compiler and, if adopted, delete the manual memoization it makes redundant.
-- **Data:** start each request at the earliest point that knows its inputs: route match, link hover or focus, or the route module's top level. Run independent requests in parallel (`useSuspenseQueries`, `Promise.all`). Replace `enabled` chains with real dependencies only. Reuse the query cache so a prefetch and the component share one request.
-- **Chunks (Vite 8):** keep heavy, non-critical libraries off the entry and off other routes' chains; preload a route chunk on intent; remove barrel files on hot paths; split vendor code only where it is shared; remove lazy boundaries that cost a hop and save nothing. Re-run the manifest chain after every change.
-- Remove the special cases the redesign makes unnecessary. Keep the ones the system still genuinely needs, and make them explicit and located in one place.
-- Don't micro-optimize. Measure each hop fix with the baseline; revert fixes that show no gain. Deleting a node with no job is always a gain.
+- Look for: a context value rebuilt every render; whole-store subscriptions; every row re-rendering on one tick; derived aggregates recomputed in render; heavy updates with no `useTransition` / `useDeferredValue`; long lists that are not virtualized.
+- Fixes, from the source outward: coalesce ticks into at most one commit per frame in the data layer; subscribe by selector (per row or per field); split contexts by update frequency and keep values stable; virtualize past a few hundred rows; use `memo` only on measured hot rows whose props are already stable. If the React Compiler is enabled, don't hand-memoize.
+- The data layer belongs to the feature that owns the data. Fix fan-out there, not by wrapping every consumer in `memo`.
 
-### If the user chose Guards
+**Waiting by guessing and layout thrash**
 
-Add only checks that are cheap and low-noise:
+- Look for: `setTimeout`, double `requestAnimationFrame` or polling used to wait for the DOM or another module; reads (`getBoundingClientRect`, `offsetHeight`) interleaved with writes; animation through layout properties.
+- Fix: wait on the real signal (`ref` callback, `ResizeObserver`, `transitionend`, a promise from the module), and batch reads before writes.
 
-- An AST test that fails on a single-child pass-through `div` or `span` without an annotated job, on JSX depth or class-count budgets, on `forwardRef`, and on `setTimeout` used to wait for the DOM.
-- A build-graph budget from the manifest: maximum sequential `dynamicImports` depth per route, and a rule that named heavy libraries are not reachable from the entry.
-- An import restriction (for example `dependency-cruiser`) for the same rule.
+### C. Nodes with no job (clean-up tier)
 
-### If the user chose Evidence
+Prioritize repeated structures (rows, cells, list items, menu items), where each wrapper is multiplied by N. Ignore a one-off page shell unless it carries a hack.
 
-Write the before/after table from the baseline numbers: nodes and depth per route, wrapper-only nodes, critical-path hops and bytes, commits per flow, gzip size of the entry and each route. Mark anything not measured as unverified, with the snippet that would measure it.
+- **Pass-through wrappers:** `div > div` with the same box; an outer element carrying only `w-full`, `flex-1`, `h-full` or `min-h-0`; a wrapper that only holds padding, margin or gap; a single child inside a flex or grid parent.
+- **Decoration siblings:** a `relative` wrapper plus an `absolute inset-0 -z-10` sibling that paints the background (two nodes paint one panel); a backdrop inside every popup. Fix: apply the material to the element itself, or use `::before`.
+- **Spacers:** empty `div`s with a height or width → `gap`, margin or padding on the parent.
+- **Key and conditional hosts:** a wrapper only to carry `key` (use `<Fragment key>`) or to host `{cond && …}`.
+- **Component wrappers:** `Row`, `Stack`, `PanelBody` that render a `div` plus a class; providers placed inside render for a static value; components that only forward props; `forwardRef` (React 19 passes `ref` as a prop).
+- **Slot-produced nodes:** a Base UI or Radix trigger wrapped in an extra element instead of the `render` / `asChild` slot; `span > svg` icon wrappers that only set size.
+- **Nesting ladders:** `ul > li > div > div`; `section > div > div` where the section could be the layout container; semantic elements wrapped in `div`s.
 
-## 6. Check, and repeat until done
+Out of scope for this skill (note them in the report if you see them): dead code and unused dependencies, removing error boundaries, adopting the React Compiler. Each is a separate decision with its own risk.
 
-After each round, sweep again with fresh eyes: spawn subagents (one per route, or one per kind: dead layers, slow hops, surplus, special cases) that have not seen your reasoning, and re-run the scripted checks (static and runtime wrapper scans, depth, manifest chain, profiler flows, geometry comparison). New problems often appear because earlier fixes exposed them. Add them to the log and repeat steps 3 to 5.
+### Special cases (collect, don't fix yet)
 
-**Done** means all of these hold:
+Grep and log every hit: `setTimeout|requestAnimationFrame` waiting for the DOM; effects whose only job is `setState`; index or random `key` on changing lists; `display: contents`; `isolate`, `-z-10`, `z-index` wars from wrapper stacking; `min-h-0`, `overflow-hidden` or `h-full` repeated on several levels of one chain (the flex chain is wrong, not missing a class); `relative` or `will-change` sprinkled around; refs forwarded through three layers; `@ts-ignore` near layout code.
 
-- Every remaining wrapper has a named job from the legitimate-jobs list; the runtime wrapper scan returns nothing unexplained.
-- Every route's sequential chain is as short as its real dependencies allow, and the first paint does not wait for code or data it does not use.
-- No effect-driven derived state, no timing guesses, and no repeated `min-h-0`/`overflow` fixes remain.
-- Geometry matches the baseline at all recorded viewports, apart from changes you intended and logged.
-- Fresh subagents find nothing left that is worth fixing.
-- Typecheck, lint, tests and build pass, and the profiler flows commit no more than the baseline.
+## 3. Decide (think before editing)
 
-Anything not worth fixing (high risk, low payoff, needs a product decision) is listed in the final report with a reason, not silently skipped.
+Cluster the problems by shared cause. For each cluster, write in the log:
+
+1. **The missing concept**, in one line (a Panel that is its own layout container; one scroller per region; "start at route match"; "coalesce ticks at the source").
+2. **The owner:** which component or layer should hold the fix, shared primitive or one specific feature. A cluster that spans both gets the primitive changed once, then callers adjusted mechanically.
+3. **The smallest change**, chosen from the ladder (principle 3), and why higher rungs did not work.
+4. **The old job and the new owner.** For every layer you remove or move: what job did it do, and who does it now?
+5. **What else depended on it.** Check: structural CSS (`>`, `:first-child`, Tailwind `space-y-*`, `divide-*`, `first:`/`last:`, `group-*`, `peer`, `:has()`), refs and measurement targets, keys, focus order, tests and selectors, StrictMode double effects.
+6. **How you will see it worked:** a measured number or a geometry match.
+
+For every touched route, also write the **target tree** (at most 12 lines) and the **target waterfall** (at most 5 hops, e.g. HTML → entry + route chunk + data in parallel → skeleton → content). If the plan needs more than that, the design is probably wrong.
+
+Reject any fix that looks tidier but adds a layer with no job, adds a hop, or moves domain logic into a shared component.
+
+## 4. Fix
+
+- Go cluster by cluster. After each: typecheck, lint, build, plus a geometry diff and the relevant measurement on the touched routes. Revert a cluster that changes geometry or behavior unintentionally. Commit per cluster only if the user allows commits; otherwise leave changes uncommitted and say so.
+- **Removing a wrapper means moving its job, not dropping its classes.** Padding goes to the parent or the child, `gap` to the parent, sizing and `min-h-0` to the element that actually owns the track, materials onto the element itself.
+- Use mechanical, scripted changes (`ast-grep`, codemods run from `/tmp`) for patterns that repeat, so every site changes the same way. Read the diff and run the formatter.
+- **React 19:** `ref` as a prop instead of `forwardRef`; `<Context>` as the provider; derive during render or reset with `key`; `use()`, `useOptimistic`, `useActionState` and async transitions where they remove effects; `Activity` for hidden tabs and `useEffectEvent` only if the installed version has them; `preload`, `preinit`, `preconnect` from `react-dom`; document metadata elements instead of `document.title` effects.
+- **Data:** start each request at the earliest point that knows its inputs (route match, link intent, the route module's top level). Run independent requests in parallel (`Promise.all`, `useSuspenseQueries`). Use the query cache so a prefetch and the component share one request.
+- **Chunks:** heavy non-critical libraries stay off the entry and off other routes' chains; preload route chunks on intent; drop barrel files on hot paths; remove lazy boundaries that cost a hop and save nothing. Re-run the manifest chain after each change.
+- Remove special cases the redesign makes unnecessary. Keep the ones the system really needs, explicit and in one place, with a one-line comment saying what job they do.
+- **Don't micro-optimize.** Re-measure after each hop or commit fix, and revert any that shows no gain, unless it also deleted code.
+
+## 5. Verify, then stop
+
+Run one fresh-eyes pass, not a loop:
+
+1. Re-run the scans and measurements from step 1 on the touched routes, plus typecheck, lint, tests, build.
+2. If the app has many routes, spawn one subagent per route or module that has not seen your reasoning. It returns only `file:line | kind | why`. Ask it to flag three things: logic moved across an ownership boundary, behavior that changed, and any new abstraction. Merge and judge the results yourself; machines find, you decide.
+3. Fix what the pass found, re-check once, and stop. New findings that are low-value go in the report, not into another round.
+
+**Done** means:
+
+- Measured hotspots improved, or the measurement showed they were not the bottleneck.
+- Every remaining wrapper in the scoped area has a named job from the list in principle 2; the runtime scan shows nothing unexplained there.
+- No effect-driven derived state, timing guesses, or repeated `min-h-0`/`overflow` fixes remain in touched files.
+- Geometry matches the baseline apart from changes you intended and logged.
+- Gates pass, and commits per flow are no higher than the baseline.
+
+## 6. Report
+
+Keep it short:
+
+- **Before/after table** from the baseline: nodes and depth, pass-through nodes, sequential hops and bytes, commits per flow, long-task time, gzip of entry and touched routes. Mark anything not measured _unverified_ with the snippet that would measure it.
+- **Net lines** added and removed, and any new shared component (with the three sites it replaced).
+- **Left alone, with a reason:** specialized components you couldn't fully explain, risky changes, items needing a product or API decision, out-of-scope findings.
+- **Optional follow-up (offer, don't build):** guard rails that stop regressions, kept to what is cheap and low-noise, such as one lint or AST rule against `forwardRef`, `setTimeout` used to wait for the DOM, and single-child pass-through `div`s without a job comment, and a build-graph check on sequential `dynamicImports` depth. Only add them if the user says yes.
 
 ## Decision log example
 
-The problems:
+Keep the log in `/tmp` or in the conversation, never in the repo.
 
 ```md
-- `features/trade/OrderbookWidget.tsx:154` wraps the panel in `div.relative` only to host an absolute `Surface` sibling; two nodes paint one panel.
-- `components/ui/Tooltip.tsx:52` renders a `-z-10` backdrop `Surface` inside every popup, so each tooltip is two layers.
-- `features/whales/WhaleTable.tsx:108` has `div.relative.flex-1.min-h-0 > div.overflow-auto > table`; the middle wrapper only forwards the scroll chain.
-- `pages/Portfolio.tsx:12` starts the summary request in `useEffect` after mount: HTML, entry, route chunk, render, then the request.
-- `features/portfolio/Chart.tsx:30` copies `props.period` into state in an effect, causing a second render per change.
-- `features/chart/IndicatorModal.tsx:8` imports KaTeX statically, so it ships on every route.
-- `components/ui/Button.tsx:5` uses `forwardRef` and adds a wrapper `span` for icon sizing.
-- `features/calendar/Grid.tsx:44` has `setTimeout(measure, 50)` to wait for the grid to lay out.
-- `features/settings/Shell.tsx:20` adds `overflow-hidden min-h-0 h-full` on four nested levels to stop one scroll bar from overflowing.
+Problems
+
+- features/trade/OrderbookWidget.tsx:154 | dead layer | `div.relative` only hosts an absolute Surface sibling; two nodes paint one panel.
+- components/ui/Tooltip.tsx:52 | dead layer | `-z-10` backdrop Surface inside every popup; each tooltip is two layers.
+- features/whales/WhaleTable.tsx:108 | dead layer ×N | `div.overflow-auto` between the flex track and `table` only forwards the scroll chain; once per region.
+- pages/Portfolio.tsx:12 | hop | summary request starts in useEffect after mount: HTML, entry, chunk, render, then request. Measured chain: 5 hops.
+- features/orderbook/Ladder.tsx:60 | commit | one store subscription re-renders all 200 rows per tick. Measured: 60 commits/s idle-to-load.
+- features/calendar/Grid.tsx:44 | special case | `setTimeout(measure, 50)` waits for grid layout.
+
+Clusters (owner → fix)
+
+1. Surface paints its own material (owner: shared Surface; no backdrop sibling) → fixes Orderbook:154, Tooltip:52.
+   Old job: stacking context for the -z-10 child. New owner: Surface itself via ::before. Depends on: `isolate` in two callers.
+2. One scroller per region, sized by the track that owns it (owner: WhaleTable) → fixes WhaleTable:108.
+3. Start data at route match, sharing the query cache (owner: Portfolio route) → fixes Portfolio:12. Target: HTML → entry + chunk + data → skeleton → content (4 hops).
+4. Coalesce ticks to one commit per frame and subscribe per row (owner: orderbook data layer, not the rows) → fixes Ladder:60. No `memo` sprinkled on consumers.
+5. Size by CSS, no measurement effect (owner: calendar Grid) → fixes Grid:44.
+
+Left alone
+
+- features/chart/CanvasLayer.tsx: wrappers are measurement targets for the canvas resize logic; I can't state its invariants in one sentence yet.
 ```
 
-Then with the fixes written above the problems they solve:
-
-```md
-- Make `Surface` the layout container and paint the material on the element itself, so no backdrop sibling exists.
-  - `features/trade/OrderbookWidget.tsx:154` wraps the panel in `div.relative` only to host an absolute `Surface` sibling; two nodes paint one panel.
-  - `components/ui/Tooltip.tsx:52` renders a `-z-10` backdrop `Surface` inside every popup, so each tooltip is two layers.
-- Give each scrolling region exactly one scroller and size it with the grid or flex track that owns it.
-  - `features/whales/WhaleTable.tsx:108` has `div.relative.flex-1.min-h-0 > div.overflow-auto > table`; the middle wrapper only forwards the scroll chain.
-  - `features/settings/Shell.tsx:20` adds `overflow-hidden min-h-0 h-full` on four nested levels to stop one scroll bar from overflowing.
-- Start data at route match and on link hover, sharing the query cache with the component, and load heavy code only on the routes that use it.
-  - `pages/Portfolio.tsx:12` starts the summary request in `useEffect` after mount: HTML, entry, route chunk, render, then the request.
-  - `features/chart/IndicatorModal.tsx:8` imports KaTeX statically, so it ships on every route.
-- Derive during render and size with CSS, so no effect has to run before the screen is right.
-  - `features/portfolio/Chart.tsx:30` copies `props.period` into state in an effect, causing a second render per change.
-  - `features/calendar/Grid.tsx:44` has `setTimeout(measure, 50)` to wait for the grid to lay out.
-- Adopt React 19 refs and slots: `ref` as a prop, the `render` slot instead of an extra element.
-  - `components/ui/Button.tsx:5` uses `forwardRef` and adds a wrapper `span` for icon sizing.
-```
-
-Notice the pattern: the fix names a missing concept (a layout container, one scroller, "start at the earliest known input"), and one fix absorbs problems of different kinds (a wrapper, a z-index sibling, a timeout, an effect, an import).
+Notice the pattern: each fix names a missing concept and an owner, uses the lowest rung of the ladder that works, and never moves domain logic into a shared component.
