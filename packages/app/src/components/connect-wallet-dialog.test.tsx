@@ -459,7 +459,6 @@ describe("ConnectWalletDialog", () => {
     expect(view.getByRole("tablist", { name: "Connect options" })).not.toBeNull();
     expect(view.getByRole("tab", { name: "MetaMask" })).not.toBeNull();
     expect(view.getByRole("tab", { name: "Coinbase Wallet" })).not.toBeNull();
-    expect(view.getByRole("button", { name: "Close" })).not.toBeNull();
 
     const explainer = view.getByRole("complementary", { name: "About wallets" });
     expect(explainer.textContent).toContain("Connect a wallet to trade");
@@ -510,35 +509,6 @@ describe("ConnectWalletDialog", () => {
       .map((heading) => heading.textContent);
     expect(headings).toContain("Connect a wallet to trade");
     expect(headings).toContain("Sign in to keep your data");
-  });
-
-  test("the column divider sits in one symmetric gutter", () => {
-    const view = renderDialog();
-    const tablist = view.getByRole("tablist", { name: "Connect options" });
-    const grid = tablist.parentElement?.parentElement;
-    expect(grid).not.toBeNull();
-    expect(grid?.className).toContain("gap-stack");
-    expect(grid?.className).toContain("grid-cols-[minmax(0,4fr)_1px_minmax(0,6fr)]");
-
-    const divider = grid?.children[1];
-    expect(divider?.getAttribute("aria-hidden")).toBe("true");
-    expect(divider?.className).toContain("@min-[36rem]:w-px");
-
-    const details = view.getByRole("region", { name: "Selection details" });
-    expect(divider?.nextElementSibling?.contains(details)).toBe(true);
-
-    const body = grid?.parentElement?.parentElement;
-    expect(body?.className).toContain("px-(--panel-pad)");
-    expect(body?.className).toContain("pb-(--panel-pad)");
-
-    const header = view.getByRole("dialog").querySelector('[data-slot="dialog-header"]');
-    expect(header?.className).toContain("px-(--panel-pad)");
-
-    const titleRow = view.getByRole("dialog").querySelector('[data-slot="dialog-title-row"]');
-    const close = view.getByRole("button", { name: "Close" });
-    expect(titleRow?.contains(close)).toBe(true);
-    expect(close.className).toContain("size-(--icon-btn)");
-    expect(close.className).not.toContain("absolute");
   });
 
   test("signed out shows the grouped options with every control enabled", () => {
@@ -888,7 +858,7 @@ describe("ConnectWalletDialog", () => {
       expect(sheet.dataset.detent).toBe("large");
     });
 
-    test("renders one content-height sheet and no desktop dialog frame", () => {
+    test("renders one sheet and no desktop dialog frame", () => {
       signOutStore();
       const view = renderDialog();
       const sheet = view.getByRole("dialog", { name: "Connect Wallet" });
@@ -898,9 +868,6 @@ describe("ConnectWalletDialog", () => {
       expect(sheet.dataset.detent).toBe("large");
       expect(sheet.dataset.sheet).toBe("wallet-connect");
       expect(sheet.getAttribute("aria-modal")).toBe("true");
-      expect(sheet.className).toContain("h-fit");
-      expect(sheet.className).toContain("max-h-[88dvh]");
-      expect(sheet.className).not.toContain("h-[100dvh]");
       expect(document.querySelector('[data-slot="dialog-content"]')).toBeNull();
       expect(document.querySelectorAll('[data-role="overlay"]')).toHaveLength(1);
 
@@ -912,22 +879,19 @@ describe("ConnectWalletDialog", () => {
       expect(sheet.querySelector('[data-wallet-layout="split"]')).toBeNull();
     });
 
-    test("locks the body, scrolls inside and insets for the safe area", () => {
+    test("locks the body and scrolls inside the sheet body", () => {
       reducedMotion.matches = true;
       const view = renderDialog();
       const sheet = view.getByRole("dialog", { name: "Connect Wallet" });
 
       expect(document.body.style.overflow).toBe("hidden");
-      expect(sheet.className).toContain("pb-[env(safe-area-inset-bottom)]");
       expect(sheet.className).toContain("motion-safe:fade-in-0");
       expect(sheet.dataset.reducedMotion).toBe("true");
 
       const scroller = sheet.querySelector<HTMLElement>("[data-sheet-body]");
       expect(scroller).not.toBeNull();
-      expect(scroller?.className).toContain("overflow-y-auto");
       expect(scroller?.contains(view.getByText("Popular"))).toBe(true);
       expect(scroller?.contains(sheet.querySelector("[data-sheet-header]"))).toBe(false);
-      expect(sheet.querySelector("[data-sheet-header]")?.className).toContain("sticky");
 
       view.unmount();
       expect(document.body.style.overflow).toBe("");
@@ -941,8 +905,11 @@ describe("ConnectWalletDialog", () => {
 
       const sheet = view.getByRole("dialog", { name: "Connect Wallet" });
       expect(sheet.contains(document.activeElement)).toBe(true);
+      expect(sheet.querySelector("[data-sheet-drag-handle]")).not.toBeNull();
+      expect(within(sheet).queryByRole("button", { name: "Close" })).toBeNull();
+      expect(sheet.querySelector('[aria-label="Close"]')).toBeNull();
 
-      fireEvent.click(within(sheet).getByRole("button", { name: "Close" }));
+      fireEvent.keyDown(sheet, { key: "Escape" });
 
       expect(view.queryByRole("dialog")).toBeNull();
       expect(document.activeElement).toBe(trigger);

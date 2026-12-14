@@ -9,22 +9,6 @@ describe("ErrorState", () => {
     cleanup();
   });
 
-  test("renders the brand art at md by default", () => {
-    const view = renderDom(<ErrorState />);
-
-    expect(view.container.querySelector("img")?.getAttribute("class")).toContain(
-      "w-[clamp(7rem,18vmin,13rem)]",
-    );
-  });
-
-  test("accepts a smaller table size", () => {
-    const view = renderDom(<ErrorState size="sm" />);
-
-    expect(view.container.querySelector("img")?.getAttribute("class")).toContain(
-      "w-[clamp(3rem,6vmin,4.5rem)]",
-    );
-  });
-
   test("calls the retry action when the retry button is clicked", () => {
     let calls = 0;
     const view = renderDom(

@@ -6,6 +6,8 @@ import { useLightRef } from "@/lib/light/use-light-ref";
 
 import { surfaceAttrs } from "@/components/surface/surface-attrs";
 
+// Ordinary buttons are content: the control role paints a solid fill and owns the light,
+// so no button variant carries a material or a backdrop of its own.
 const CONTROL_SURFACE = surfaceAttrs({ role: "control" });
 
 const buttonVariants = cva(
@@ -30,12 +32,6 @@ const buttonVariants = cva(
         auto: "h-auto rounded-none px-0",
       },
     },
-    compoundVariants: [
-      {
-        variant: ["outline", "secondary", "ghost", "dismiss"],
-        class: "[--surface-light:var(--l-control-light)]",
-      },
-    ],
     defaultVariants: {
       variant: "default",
       size: "md",
@@ -44,6 +40,9 @@ const buttonVariants = cva(
 );
 
 const FLAT_VARIANTS: ReadonlySet<string> = new Set(["destructive", "link"]);
+
+// The neutral solid button takes its fill from T3 content; every other solid variant keeps its tint.
+const OUTLINE_FILL = "bg-(--button-fill)";
 
 type ControlShape = "capsule" | "rect" | "circle";
 
@@ -83,13 +82,14 @@ const Button = memo(function Button({
   const resolvedVariant = variant ?? "default";
   const resolvedSize =
     size ?? (resolvedVariant === "cta" ? "cta" : resolvedVariant === "dismiss" ? "icon" : "md");
-  const isGlass = resolvedSize !== "auto" && !FLAT_VARIANTS.has(resolvedVariant);
+  const hasSurface = resolvedSize !== "auto" && !FLAT_VARIANTS.has(resolvedVariant);
   const resolvedShape = resolveShape(shape, resolvedSize, resolvedVariant);
-  const surface = isGlass ? CONTROL_SURFACE : undefined;
+  const surface = hasSurface ? CONTROL_SURFACE : undefined;
   const semanticFill =
     resolvedVariant === "default" || resolvedVariant === "cta" || resolvedVariant === "accent";
   const classes = cn(
     buttonVariants({ variant: resolvedVariant, size: resolvedSize }),
+    resolvedVariant === "outline" ? OUTLINE_FILL : undefined,
     "press focus-ring",
     className,
   );

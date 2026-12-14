@@ -3,7 +3,6 @@
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
 import { cn } from "cn";
 import { surfaceAttrs } from "@/components/surface/surface-attrs";
-import { CheckIcon } from "lucide-react";
 import { overlayHost, overlayZ } from "./overlay-layer";
 
 const MENU_SIDE_OFFSET = 6;
@@ -85,19 +84,12 @@ function DropdownMenuItem({
       data-selected={isSelected || undefined}
       aria-current={ariaCurrent}
       className={cn(
-        "group/dropdown-menu-item relative flex h-(--menu-row-h) cursor-default items-center gap-(--control-gap) rounded-(--r-inner) px-(--control-px) type-data focus-inset select-none data-[highlighted]:bg-(--state-hover-fill) data-[highlighted]:text-foreground data-selected:bg-(--selected-fill) data-selected:text-foreground not-data-[variant=destructive]:data-[highlighted]:**:text-foreground data-inset:pl-7 data-[variant=destructive]:text-destructive data-[variant=destructive]:data-[highlighted]:bg-(--danger-bg) data-[variant=destructive]:data-[highlighted]:text-destructive data-disabled:pointer-events-none data-disabled:opacity-(--state-disabled-opacity) [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-(--icon) data-[variant=destructive]:*:[svg]:text-destructive",
+        "group/dropdown-menu-item relative flex h-(--menu-row-h) cursor-default items-center gap-(--control-gap) rounded-(--r-inner) px-(--control-px) type-data focus-inset select-none data-[highlighted]:bg-(--state-hover-fill) data-[highlighted]:text-foreground data-selected:bg-(--selected-fill) data-selected:text-(--selected-ink) data-selected:shadow-(--selected-shadow) not-data-[variant=destructive]:data-[highlighted]:**:text-foreground data-inset:pl-7 data-[variant=destructive]:text-destructive data-[variant=destructive]:data-[highlighted]:bg-(--danger-bg) data-[variant=destructive]:data-[highlighted]:text-destructive data-disabled:pointer-events-none data-disabled:opacity-(--state-disabled-opacity) [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-(--icon) data-[variant=destructive]:*:[svg]:text-destructive",
         className,
       )}
       {...props}
     >
       {children}
-      {isSelected ? (
-        <CheckIcon
-          data-slot="dropdown-menu-item-indicator"
-          className="ml-auto size-icon"
-          aria-hidden="true"
-        />
-      ) : null}
     </MenuPrimitive.Item>
   );
 }
@@ -119,19 +111,11 @@ function DropdownMenuRadioItem({
       data-slot="dropdown-menu-radio-item"
       data-inset={inset}
       className={cn(
-        "relative flex h-(--menu-row-h) cursor-default items-center gap-(--control-gap) rounded-(--r-inner) py-0 pr-8 pl-(--control-px) type-data focus-inset select-none data-[highlighted]:bg-(--state-hover-fill) data-[highlighted]:text-foreground data-[highlighted]:**:text-foreground data-checked:bg-(--selected-fill) data-checked:text-foreground data-inset:pl-7 data-disabled:pointer-events-none data-disabled:opacity-(--state-disabled-opacity) [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-(--icon)",
+        "flex h-(--menu-row-h) cursor-default items-center gap-(--control-gap) rounded-(--r-inner) px-(--control-px) type-data focus-inset select-none data-[highlighted]:bg-(--state-hover-fill) data-[highlighted]:text-foreground data-[highlighted]:**:text-foreground data-checked:bg-(--selected-fill) data-checked:text-(--selected-ink) data-checked:shadow-(--selected-shadow) data-inset:pl-7 data-disabled:pointer-events-none data-disabled:opacity-(--state-disabled-opacity) [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-(--icon)",
         className,
       )}
       {...props}
     >
-      <span
-        className="pointer-events-none absolute right-(--control-px) flex items-center justify-center"
-        data-slot="dropdown-menu-radio-item-indicator"
-      >
-        <MenuPrimitive.RadioItemIndicator>
-          <CheckIcon aria-hidden="true" />
-        </MenuPrimitive.RadioItemIndicator>
-      </span>
       {children}
     </MenuPrimitive.RadioItem>
   );

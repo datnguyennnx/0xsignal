@@ -2,11 +2,9 @@ import * as React from "react";
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { cn } from "cn";
 
-import { Button } from "@/components/ui/button";
 import { surfaceAttrs } from "@/components/surface/surface-attrs";
 import { useLightRef } from "@/lib/light/use-light-ref";
 import { withViewTransition } from "@/lib/view-transition";
-import { XIcon } from "lucide-react";
 import { overlayHost, overlayZ } from "./overlay-layer";
 
 type DialogOpenChange = NonNullable<DialogPrimitive.Root.Props["onOpenChange"]>;
@@ -17,6 +15,8 @@ type DialogLayoutName = "form" | "dialog" | "split" | "workspace";
 type DialogRuntime = {
   /** 0 for the page's dialog, +1 per nested modal: it drives both layer and morph. */
   depth: number;
+  /** The element the dialog was opened from: the surface grows out of, and back into, it. */
+  origin: React.RefObject<Element | null>;
 };
 
 const DialogRuntimeContext = React.createContext<DialogRuntime | null>(null);
@@ -35,6 +35,12 @@ function withLayer<S>(style: LayeredStyle<S>, zIndex: number | string) {
   return { ...style, zIndex };
 }
 
+/** The trigger of a change, or the focused control when the change came from code. */
+function triggerOf(eventDetails: DialogPrimitive.Root.ChangeEventDetails): Element | null {
+  if (eventDetails.trigger !== undefined) return eventDetails.trigger;
+  return typeof document === "undefined" ? null : document.activeElement;
+}
+
 function Dialog({
   open,
   defaultOpen,
@@ -44,18 +50,24 @@ function Dialog({
 }: DialogPrimitive.Root.Props) {
   const parent = React.useContext(DialogRuntimeContext);
   const depth = parent === null ? 0 : parent.depth + 1;
+  const origin = React.useRef<Element | null>(null);
 
   const handleOpenChange = React.useCallback<DialogOpenChange>(
     (next, eventDetails) => {
       const apply = () => onOpenChange?.(next, eventDetails);
-      // Only opening morphs; closing keeps its exit animation so focus returns at once.
-      if (next && depth === 0) withViewTransition(apply);
-      else apply();
+      if (depth > 0) {
+        apply();
+        return;
+      }
+      // The opening trigger is remembered for the whole cycle: the close must
+      // return to the same point, and the trigger may be gone by then.
+      if (next) origin.current = triggerOf(eventDetails);
+      withViewTransition(apply, { scope: "surface" });
     },
     [depth, onOpenChange],
   );
 
-  const runtime = React.useMemo<DialogRuntime>(() => ({ depth }), [depth]);
+  const runtime = React.useMemo<DialogRuntime>(() => ({ depth, origin }), [depth, origin]);
 
   return (
     <DialogRuntimeContext.Provider value={runtime}>
@@ -153,17 +165,14 @@ function DialogContent({
   className,
   children,
   layout,
-  showCloseButton = true,
   style,
   ...props
 }: DialogPrimitive.Popup.Props & {
   /** Width ladder by content shape; every layout resolves the same glass frame. */
   layout: DialogLayoutName;
-  showCloseButton?: boolean;
 }) {
-  const depth = React.useContext(DialogRuntimeContext)?.depth ?? 0;
-  // A workspace lays out its own chrome edge-to-edge; a floating corner X would sit over that content.
-  const canClose = showCloseButton && layout !== "workspace";
+  const runtime = React.useContext(DialogRuntimeContext);
+  const depth = runtime?.depth ?? 0;
   // A nested modal must not reuse the `dialog` snapshot name: both would be captured into the top layer.
   const isNested = depth > 0;
   const lightRef = useLightRef();
@@ -176,6 +185,24 @@ function DialogContent({
     [lightRef],
   );
   const surface = surfaceAttrs({ role: "overlay" });
+
+  // The frame's own scale reads `--transform-origin`, so the surface leaves toward
+  // the control that opened it instead of the screen centre.
+  const origin = runtime?.origin;
+  React.useLayoutEffect(() => {
+    const popup = popupRef.current;
+    if (popup === null) return;
+    const trigger = origin?.current ?? null;
+    if (trigger === null || !trigger.isConnected) {
+      popup.style.removeProperty("--transform-origin");
+      return;
+    }
+    const frame = popup.getBoundingClientRect();
+    const source = trigger.getBoundingClientRect();
+    const x = Math.round(source.left + source.width / 2 - frame.left);
+    const y = Math.round(source.top + source.height / 2 - frame.top);
+    popup.style.setProperty("--transform-origin", `${x}px ${y}px`);
+  }, [origin]);
 
   return (
     <DialogPortal>
@@ -201,20 +228,6 @@ function DialogContent({
         {...props}
       >
         <DialogLayout layout={layout}>{children}</DialogLayout>
-        {canClose && (
-          <DialogClose
-            aria-label="Close"
-            render={
-              <Button
-                variant="dismiss"
-                className="absolute top-(--space-2) right-(--panel-pad)"
-                size="icon"
-              />
-            }
-          >
-            <XIcon />
-          </DialogClose>
-        )}
       </DialogPrimitive.Popup>
     </DialogPortal>
   );
@@ -296,7 +309,7 @@ function DialogDescription({ className, ...props }: DialogPrimitive.Description.
   );
 }
 
-/** The title line owns the close: in flow, so it can never sit over the description. */
+/** Keeps a header action in flow with the title, so neither can sit over the description. */
 function DialogTitleRow({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
@@ -307,19 +320,10 @@ function DialogTitleRow({ className, ...props }: React.ComponentProps<"div">) {
   );
 }
 
-function DialogCloseButton() {
-  return (
-    <DialogClose render={<Button variant="dismiss" size="icon" aria-label="Close" />}>
-      <XIcon />
-    </DialogClose>
-  );
-}
-
 export {
   Dialog,
   DialogBody,
   DialogClose,
-  DialogCloseButton,
   DialogContent,
   DialogDescription,
   DialogFooter,

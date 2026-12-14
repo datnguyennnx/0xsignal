@@ -8,8 +8,13 @@ import { observeResize } from "@/lib/resize-observer";
 
 import { surfaceAttrs } from "@/components/surface/surface-attrs";
 
-const WELL_SURFACE = surfaceAttrs({ role: "well" });
-const CONTROL_SURFACE = surfaceAttrs({ role: "control" });
+const TRACK_SURFACE = surfaceAttrs({ role: "well" });
+const CELL_SURFACE = surfaceAttrs({ role: "control" });
+// The one glass element in the control: a thin lit pill travelling over the recessed track.
+const PILL_GLASS = surfaceAttrs({ role: "pill" });
+// The indicator's own rule paints --state-selected-fill, so the T3 pill fill feeds that token:
+// the glass owns the paint, and the reduced-transparency fallback still wins the property.
+const INDICATOR_FILL = "[--state-selected-fill:var(--segmented-pill-fill)]";
 
 const subscribeClient = (): (() => void) => () => {};
 const readClient = (): boolean => true;
@@ -45,17 +50,25 @@ function Segmented<T extends string>({
 }: SegmentedProps<T>) {
   const name = React.useId();
   const isFill = sizing === "fill";
-  const wellRef = useLightRef();
+  const trackRef = useLightRef();
   const cellRef = useLightRef();
+  const indicatorLightRef = useLightRef();
   const rootRef = React.useRef<HTMLDivElement | null>(null);
   const indicatorRef = React.useRef<HTMLSpanElement | null>(null);
   const isClient = React.useSyncExternalStore(subscribeClient, readClient, readServer);
   const groupRef = React.useCallback(
     (node: HTMLDivElement | null) => {
       rootRef.current = node;
-      wellRef(node);
+      trackRef(node);
     },
-    [wellRef],
+    [trackRef],
+  );
+  const indicatorAttachRef = React.useCallback(
+    (node: HTMLSpanElement | null) => {
+      indicatorRef.current = node;
+      return indicatorLightRef(node);
+    },
+    [indicatorLightRef],
   );
 
   React.useLayoutEffect(() => {
@@ -108,20 +121,21 @@ function Segmented<T extends string>({
       data-slot="segmented"
       data-sizing={sizing}
       data-shape="capsule"
-      {...WELL_SURFACE}
+      {...TRACK_SURFACE}
       ref={groupRef}
       className={cn(
-        "relative inline-flex h-control min-w-0 max-w-full items-center type-control text-muted-foreground",
+        "relative inline-flex h-control min-w-0 max-w-full items-center bg-(--segmented-track-fill) type-control text-muted-foreground",
         isFill ? "w-full" : "w-fit",
         className,
       )}
     >
       {isClient && (
         <span
-          ref={indicatorRef}
+          ref={indicatorAttachRef}
           data-slot="segmented-indicator"
           aria-hidden="true"
-          className="segmented-indicator"
+          {...PILL_GLASS}
+          className={cn("segmented-indicator", INDICATOR_FILL)}
         />
       )}
       {options.map((option) => {
@@ -133,10 +147,10 @@ function Segmented<T extends string>({
             key={option.value}
             data-segmented-value={option.value}
             data-active={isSelected || undefined}
-            {...CONTROL_SURFACE}
+            {...CELL_SURFACE}
             ref={cellRef}
             className={cn(
-              "motion-control hit-area relative inline-flex h-full min-w-0 cursor-pointer items-center justify-center gap-(--control-gap) px-(--control-px) font-medium select-none",
+              "motion-control hit-area relative inline-flex h-full min-w-0 cursor-pointer items-center justify-center gap-(--control-gap) data-active:bg-transparent px-(--control-px) font-medium select-none",
               isFill ? "flex-1" : "flex-none",
               "focus-has",
               isDisabled ? "pointer-events-none opacity-(--state-disabled-opacity)" : undefined,

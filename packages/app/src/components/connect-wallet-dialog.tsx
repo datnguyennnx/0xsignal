@@ -3,7 +3,6 @@ import { ConnectWalletSheet } from "@/components/connect-wallet-sheet";
 import {
   Dialog,
   DialogBody,
-  DialogCloseButton,
   DialogContent,
   DialogDescription,
   DialogHeader,
@@ -49,11 +48,10 @@ function ConnectWalletDialogContent({ open, onOpenChange }: ConnectWalletDialogP
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent layout="split" className="gap-(--panel-pad)" showCloseButton={false}>
+      <DialogContent layout="split" className="gap-(--panel-pad)">
         <DialogHeader>
           <DialogTitleRow>
             <DialogTitle className="text-balance">{CONNECT_WALLET_TITLE}</DialogTitle>
-            <DialogCloseButton />
           </DialogTitleRow>
           <DialogDescription>{CONNECT_WALLET_DESCRIPTION}</DialogDescription>
         </DialogHeader>

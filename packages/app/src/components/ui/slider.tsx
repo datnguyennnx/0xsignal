@@ -1,5 +1,8 @@
 import { Slider as SliderPrimitive, type SliderRootChangeEventReason } from "@base-ui/react/slider";
 import { cn } from "cn";
+import { useLightRef } from "@/lib/light/use-light-ref";
+
+import { surfaceAttrs } from "@/components/surface/surface-attrs";
 
 const USER_CHANGE_REASONS: ReadonlySet<SliderRootChangeEventReason> = new Set([
   "drag",
@@ -7,6 +10,9 @@ const USER_CHANGE_REASONS: ReadonlySet<SliderRootChangeEventReason> = new Set([
   "input-change",
   "track-press",
 ]);
+
+// The thumb is a glass bead floating over the brand range, so the fill reads through; the track stays content.
+const THUMB_GLASS = surfaceAttrs({ role: "pill" });
 
 /** Edge-aligned thumbs stay hidden until Base UI measures layout; zero-layout hosts never measure. */
 function prepareThumbInput(input: HTMLInputElement | null): void {
@@ -26,8 +32,11 @@ function Slider({
   onValueChange,
   "aria-label": ariaLabel,
   "aria-labelledby": ariaLabelledBy,
+  "aria-valuetext": ariaValueText,
   ...props
 }: SliderPrimitive.Root.Props) {
+  const thumbRef = useLightRef();
+
   // Group-scoped queries name the root; `role=slider` is what assistive tech focuses,
   // so the thumb input carries the same name.
   return (
@@ -57,7 +66,7 @@ function Slider({
       >
         <SliderPrimitive.Track
           data-slot="slider-track"
-          className="relative grow overflow-hidden rounded-full bg-(--well-fill) shadow-(--well-shadow) select-none data-horizontal:h-1 data-horizontal:w-full data-vertical:h-full data-vertical:w-1"
+          className="relative grow overflow-hidden rounded-full bg-(--slider-track-fill) shadow-(--well-shadow) select-none data-horizontal:h-1 data-horizontal:w-full data-vertical:h-full data-vertical:w-1"
         >
           <SliderPrimitive.Indicator
             data-slot="slider-range"
@@ -66,10 +75,14 @@ function Slider({
         </SliderPrimitive.Track>
         <SliderPrimitive.Thumb
           data-slot="slider-thumb"
+          data-shape="circle"
+          {...THUMB_GLASS}
+          ref={thumbRef}
           aria-label={ariaLabel}
           aria-labelledby={ariaLabelledBy}
+          aria-valuetext={ariaValueText}
           inputRef={prepareThumbInput}
-          className="motion-control hit-area relative block size-icon shrink-0 rounded-full bg-primary shadow-(--material-chrome-edge) select-none focus-has disabled:pointer-events-none"
+          className="hit-area relative block size-icon shrink-0 [--surface-fill:var(--slider-thumb-fill)] select-none focus-has disabled:pointer-events-none"
         />
       </SliderPrimitive.Control>
     </SliderPrimitive.Root>

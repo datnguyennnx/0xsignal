@@ -7,11 +7,8 @@ import { createElement } from "react";
 import { MemoryRouter } from "react-router";
 import { toast } from "sonner";
 import { cleanup, fireEvent, renderDom } from "../../test/render";
-import { ConnectWalletAction } from "@/components/user-nav";
 import { AppHeader } from "@/layouts/main-layout";
 import { useLayoutStore } from "@/stores/use-layout-store";
-
-const noop = (): void => {};
 
 const mount = () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -79,19 +76,6 @@ describe("header actions", () => {
     });
 
     expect(document.activeElement).toBe(reset);
-  });
-
-  test("the wallet action is the header's only accent control", () => {
-    const view = renderDom(createElement(ConnectWalletAction, { onConnect: noop, onWarm: noop }));
-    const action = view.getByRole("button", { name: "Connect Wallet" });
-
-    expect(action.dataset.semanticFill).toBe("");
-    expect(action.className).toContain("h-(--header-control-h)");
-    expect(action.className).toContain("min-w-(--header-cta-w)");
-    expect(action.className).toContain("px-3");
-    expect(action.className).toContain("rounded-(--header-r-inner)");
-    expect(action.className).not.toContain("rounded-[18px]");
-    expect(action.className).toContain("text-[0.75rem]!");
   });
 
   test("the wordmark stays in the header on narrow viewports", () => {

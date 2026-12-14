@@ -6,7 +6,6 @@ import { cleanup, renderDom } from "../../../test/render";
 import {
   Dialog,
   DialogBody,
-  DialogCloseButton,
   DialogContent,
   DialogDescription,
   DialogHeader,
@@ -21,11 +20,10 @@ describe("dialog open focus", () => {
   test("the surface takes the open focus and no field is focused", async () => {
     renderDom(
       <Dialog open onOpenChange={() => {}}>
-        <DialogContent layout="form" showCloseButton={false}>
+        <DialogContent layout="form">
           <DialogHeader>
             <DialogTitleRow>
               <DialogTitle>Adjust Leverage</DialogTitle>
-              <DialogCloseButton />
             </DialogTitleRow>
             <DialogDescription>BTC · Cross · currently 20x</DialogDescription>
           </DialogHeader>

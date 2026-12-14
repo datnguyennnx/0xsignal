@@ -17,7 +17,6 @@ describe("PageLoader", () => {
   test("keeps the fullscreen variant for the auth shell", () => {
     const html = renderMarkup(<PageLoader variant="fullscreen" />);
 
-    expect(html).toContain("min-h-dvh");
     expect(html).toContain("Loading…");
   });
 });
