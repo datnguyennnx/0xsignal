@@ -1,6 +1,6 @@
 import { WS_MAINNET_URL, WsClient } from "@0xsignal/sdk-hyperliquid";
 import type { WsActiveAssetCtx, WsTrade } from "@0xsignal/sdk-hyperliquid/subscription";
-import type { DirectMarketSink } from "./hl-market-stream";
+import type { DirectMarketSink } from "./hl-stream-types";
 import type { DirectHandle } from "./direct-stream-failure";
 import { createBookStream } from "./l2-book-stream";
 
@@ -62,7 +62,8 @@ type HyperliquidSink = DirectMarketSink & {
 
 export function createHyperliquidSink(): HyperliquidSink {
   const client = sharedMarketClient();
-  const books = createBookStream({ url: WS_MAINNET_URL });
+  // Both book legs share the sink's one socket: a coin never costs two.
+  const books = createBookStream({ url: WS_MAINNET_URL, client });
 
   return {
     allMids: (listener, onError) =>

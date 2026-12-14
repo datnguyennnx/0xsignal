@@ -6,8 +6,8 @@ import {
   formatSignedPercent,
   formatSize,
 } from "@/core/utils/formatters";
-import type { LiveCells } from "../lib/format-trade-rows";
 import type { MarketRowData } from "../lib/market-row-data";
+import type { LiveCells } from "../lib/trade-row-types";
 import type { CategoryTab } from "./trade-dropdown";
 
 type MarketKind = MarketRowData["marketType"];

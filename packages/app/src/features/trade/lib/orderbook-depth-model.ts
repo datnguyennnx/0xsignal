@@ -141,9 +141,3 @@ export function popupPlacement(
 export function depthPercent(total: number, maxTotal: number): number {
   return maxTotal > 0 ? Math.round((total / maxTotal) * 1000) / 10 : 0;
 }
-
-export function orderbookMid(book: OrderbookBook): number {
-  const bestBid = book.bids[0]?.price ?? 0;
-  const bestAsk = book.asks[0]?.price ?? 0;
-  return bestBid > 0 && bestAsk > 0 ? (bestBid + bestAsk) / 2 : 0;
-}

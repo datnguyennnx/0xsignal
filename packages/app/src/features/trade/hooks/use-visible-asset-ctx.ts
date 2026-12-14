@@ -1,12 +1,9 @@
 import { useEffect, useRef } from "react";
-import { createAssetCtxStream, type AssetCtxStream } from "../lib/asset-ctx-stream";
-import { parseAssetCtx, type AssetCtxSnapshot } from "../lib/asset-ctx";
-import { subscribeAssetCtx } from "../lib/hyperliquid-sink";
-import { useMarketDataStore } from "@/stores/use-market-data-store";
+import type { AssetCtxStream } from "../lib/asset-ctx-stream";
+import type { AssetCtxSnapshot } from "../lib/asset-ctx";
+import { retainAssetCtx } from "./use-live-asset-ctx";
 
 const COIN_SEPARATOR = "\u0000";
-
-const ignoreError = (): void => undefined;
 
 type CtxBatchUpdate = readonly [string, AssetCtxSnapshot];
 
@@ -61,68 +58,44 @@ export function createVisibleCoinsSync(stream: AssetCtxStream): VisibleCoinsSync
   };
 }
 
-type VisibleRuntime = {
-  readonly stream: AssetCtxStream;
-  readonly sync: VisibleCoinsSync;
-};
-
+/**
+ * Keep the visible markets' ctx live. This holds refcounted retains on the one
+ * shared pipeline instead of opening a second stream, so a coin that is also on
+ * the active-symbol screen is subscribed and parsed once, not twice. Coins that
+ * stay visible across a window move keep their retain, so scrolling never churns
+ * subscriptions.
+ */
 export function useVisibleAssetCtx(coins: readonly string[]): void {
-  const runtimeRef = useRef<VisibleRuntime | null>(null);
+  const retainedRef = useRef<Map<string, () => void> | null>(null);
   const key = visibleCoinsKey(coins);
 
   useEffect(() => {
-    const buffer = createCtxBuffer((updates) => {
-      useMarketDataStore.getState().applyAssetCtxBatch(updates);
-    });
-    let cancelPending: (() => void) | null = null;
+    const retained = retainedRef.current ?? new Map<string, () => void>();
+    retainedRef.current = retained;
 
-    const scheduleFlush = (): void => {
-      if (cancelPending !== null) return;
-      if (typeof requestAnimationFrame === "function") {
-        const frame = requestAnimationFrame(() => {
-          cancelPending = null;
-          buffer.flush();
-        });
-        cancelPending = () => {
-          cancelAnimationFrame(frame);
-          cancelPending = null;
-        };
-        return;
-      }
-      let cancelled = false;
-      cancelPending = () => {
-        cancelled = true;
-        cancelPending = null;
-      };
-      queueMicrotask(() => {
-        if (cancelled) return;
-        cancelPending = null;
-        buffer.flush();
-      });
-    };
+    const desired = new Set(key === "" ? [] : key.split(COIN_SEPARATOR));
+    for (const coin of desired) {
+      if (retained.has(coin)) continue;
+      retained.set(coin, retainAssetCtx(coin));
+    }
 
-    const stream = createAssetCtxStream({
-      subscribe: subscribeAssetCtx,
-      onCtx: (coin, ctx) => {
-        const parsed = parseAssetCtx(ctx);
-        if (parsed === null) return;
-        buffer.push(coin, parsed);
-        scheduleFlush();
-      },
-      onError: ignoreError,
-    });
-    const sync = createVisibleCoinsSync(stream);
-    runtimeRef.current = { stream, sync };
-    return () => {
-      cancelPending?.();
-      cancelPending = null;
-      sync.dispose();
-      runtimeRef.current = null;
-    };
-  }, []);
+    const dropped: string[] = [];
+    for (const coin of retained.keys()) {
+      if (!desired.has(coin)) dropped.push(coin);
+    }
+    for (const coin of dropped) {
+      retained.get(coin)?.();
+      retained.delete(coin);
+    }
+  }, [key]);
 
   useEffect(() => {
-    const visible = key === "" ? [] : key.split(COIN_SEPARATOR);
-    runtimeRef.current?.sync.apply(visible);
-  }, [key]);
+    return () => {
+      const retained = retainedRef.current;
+      retainedRef.current = null;
+      if (retained === null) return;
+      for (const release of retained.values()) release();
+      retained.clear();
+    };
+  }, []);
 }

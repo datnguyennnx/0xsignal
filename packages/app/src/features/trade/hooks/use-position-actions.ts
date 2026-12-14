@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useRef } from "react";
 import { useOpenOrders } from "./use-user-data";
 import { useCancelOrdersMutation } from "./use-cancel-orders-mutation";
 import { usePlaceOrder } from "./use-place-order";
@@ -22,6 +22,7 @@ export function usePositionActions({ signingDisabled }: UsePositionActionsParams
     toast.error(err.message);
   }, []);
   const placeOrderMutation = usePlaceOrder(handlePlaceOrderError);
+  const closeMarketInFlight = useRef(false);
 
   const handleCancelOrder = useCallback(
     (coin: string, oid: number) => {
@@ -55,23 +56,31 @@ export function usePositionActions({ signingDisabled }: UsePositionActionsParams
 
   const handleCloseMarket = useCallback(
     (coin: string, size: string, isLong: boolean) => {
-      if (signingDisabled) return;
+      if (signingDisabled || closeMarketInFlight.current || placeOrderMutation.isPending) return;
       const { szDecimals } = getPrecision(coin);
       const absSz = Math.abs(Number(size));
       const formattedSz = formatOrderSize(absSz, szDecimals);
-      placeOrderMutation.mutate({
-        orders: [
-          {
-            symbol: coin,
-            side: isLong ? "sell" : "buy",
-            quantity: formattedSz,
-            price: "0",
-            reduceOnly: true,
-            orderType: { kind: "limit", timeInForce: "FrontendMarket" },
+      closeMarketInFlight.current = true;
+      placeOrderMutation.mutate(
+        {
+          orders: [
+            {
+              symbol: coin,
+              side: isLong ? "sell" : "buy",
+              quantity: formattedSz,
+              price: "0",
+              reduceOnly: true,
+              orderType: { kind: "limit", timeInForce: "FrontendMarket" },
+            },
+          ],
+          grouping: "na",
+        },
+        {
+          onSettled: () => {
+            closeMarketInFlight.current = false;
           },
-        ],
-        grouping: "na",
-      });
+        },
+      );
     },
     [getPrecision, placeOrderMutation, signingDisabled],
   );

@@ -13,21 +13,51 @@ interface AssetCtxSubscription {
   readonly unsubscribe: () => void;
 }
 
+/**
+ * The only asset-ctx pipeline: one socket subscription per coin, one parse per
+ * frame's worth of ctx frames, shared by every consumer of that coin. The
+ * visible-market list and the active-symbol hooks all retain from here, so a coin
+ * on screen is never parsed or stored twice.
+ */
 const assetCtxSubscriptions = new Map<string, AssetCtxSubscription>();
+
+/** Newest snapshot per coin waiting for the next paint; one store write per frame. */
+const pendingAssetCtx = new Map<string, AssetCtxSnapshot>();
+let ctxFrameId = 0;
+
+const flushAssetCtx = (): void => {
+  ctxFrameId = 0;
+  if (pendingAssetCtx.size === 0) return;
+  const updates: (readonly [string, AssetCtxSnapshot])[] = [];
+  for (const [coin, snapshot] of pendingAssetCtx) updates.push([coin, snapshot]);
+  pendingAssetCtx.clear();
+  useMarketDataStore.getState().applyAssetCtxBatch(updates);
+};
+
+const scheduleAssetCtxFlush = (): void => {
+  if (ctxFrameId !== 0) return;
+  if (typeof requestAnimationFrame !== "function") {
+    flushAssetCtx();
+    return;
+  }
+  ctxFrameId = requestAnimationFrame(flushAssetCtx);
+};
 
 function openAssetCtx(coin: string): (() => void) | null {
   try {
     return subscribeAssetCtx(coin, (raw) => {
       const snapshot = parseAssetCtx(raw);
       if (snapshot === null) return;
-      useMarketDataStore.getState().applyAssetCtx(coin, snapshot);
+      pendingAssetCtx.set(coin, snapshot);
+      scheduleAssetCtxFlush();
     });
   } catch {
     return null;
   }
 }
 
-function retainAssetCtx(coin: string): () => void {
+/** Hold one subscription on a coin until the returned release runs. */
+export function retainAssetCtx(coin: string): () => void {
   if (coin === "") return noop;
 
   const existing = assetCtxSubscriptions.get(coin);
@@ -49,6 +79,7 @@ function retainAssetCtx(coin: string): () => void {
     subscription.consumers -= 1;
     if (subscription.consumers > 0) return;
     assetCtxSubscriptions.delete(coin);
+    pendingAssetCtx.delete(coin);
     subscription.unsubscribe();
   };
 }

@@ -18,17 +18,15 @@ import {
   type DirectHooks,
   type MarketStreamCallbacks,
 } from "./stream-identity";
-import { createHyperliquidSink } from "./hyperliquid-sink";
+import type { DirectMarketSink, DirectMarketSinkFactory } from "./hl-stream-types";
 import {
   decodeBookFrame,
   toCandleParams,
   toL2BookParams,
   toMarketFrame,
   toTradesParams,
-  type DirectCandleParams,
-  type DirectL2BookParams,
-  type DirectTradesParams,
 } from "./hl-wire";
+export type { DirectMarketSink } from "./hl-stream-types";
 export type { MarketStreamCallbacks };
 
 export const useMarketStreamStatus = create<MarketStreamStatus>(() => ({
@@ -40,28 +38,6 @@ export const useMarketStreamStatus = create<MarketStreamStatus>(() => ({
 const updateStatus = (status: MarketStreamStatus): void => {
   useMarketStreamStatus.setState(status);
 };
-
-export interface DirectMarketSink {
-  allMids(
-    listener: (event: unknown) => void,
-    onError: (error: Error) => void,
-  ): Promise<DirectHandle>;
-  l2Book(
-    params: DirectL2BookParams,
-    listener: (event: unknown) => void,
-    onError: (error: Error) => void,
-  ): Promise<DirectHandle>;
-  candle(
-    params: DirectCandleParams,
-    listener: (event: unknown) => void,
-    onError: (error: Error) => void,
-  ): Promise<DirectHandle>;
-  trades(
-    params: DirectTradesParams,
-    listener: (event: unknown) => void,
-    onError: (error: Error) => void,
-  ): Promise<DirectHandle>;
-}
 
 const toError = (error: unknown): Error =>
   error instanceof Error ? error : new Error(String(error));
@@ -338,6 +314,8 @@ export function createDirectMarketStream(
 
 export interface BrowserMarketStreamOptions {
   readonly sink?: DirectMarketSink;
+  /** Built only when a direct subscription first needs it. */
+  readonly sinkFactory?: DirectMarketSinkFactory;
   readonly backend?: MarketStreamClient;
   readonly resolveCoin?: (symbol: string) => Promise<string | null>;
 }
@@ -382,10 +360,20 @@ export function createBrowserMarketStreamClient(
     return backend.subscribe(subscription, wrapBackendCallbacks(callbacks));
   };
 
+  const resolveSink = (): DirectMarketSink => {
+    if (sink !== null) return sink;
+    const createSink = options.sinkFactory;
+    if (createSink === undefined) {
+      throw new Error("direct market stream: no sink and no sinkFactory");
+    }
+    const created = createSink();
+    sink = created;
+    return created;
+  };
+
   const getDirect = (): DirectMarketStream => {
     if (direct !== null) return direct;
-    sink ??= createHyperliquidSink();
-    direct = createDirectMarketStream(sink, {
+    direct = createDirectMarketStream(resolveSink(), {
       onOpen: () => {
         updateStatus({ source: "direct", state: "connected", reason: null });
       },

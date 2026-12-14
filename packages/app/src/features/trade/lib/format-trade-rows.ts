@@ -10,16 +10,10 @@ import { isSpot } from "@/core/utils/instrument";
 import { CACHED_COLUMN_IDS, formatMarketCell } from "../utils/trade-dropdown-columns";
 import type { AssetCtxSnapshot } from "./asset-ctx";
 import type { MarketRowData } from "./market-row-data";
+import type { LiveCells } from "./trade-row-types";
 
 export { formatMarketCell };
-
-export interface LiveCells {
-  readonly price: string;
-  readonly change: string;
-  readonly funding: string;
-  readonly volume: string;
-  readonly openInterest: string;
-}
+export type { LiveCells } from "./trade-row-types";
 
 export function computeLiveCells(input: {
   row: MarketRowData;

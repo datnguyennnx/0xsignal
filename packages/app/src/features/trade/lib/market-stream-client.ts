@@ -2,6 +2,7 @@ import type { MarketStreamPort } from "@/core/market-stream-port";
 
 export type { MarketStreamStatus } from "@/core/market-stream-port";
 import { mapToHLInterval } from "@/core/utils/hyperliquid";
+import { isRecord } from "@/core/utils/identity";
 import { API_BASE } from "@/lib/api-base";
 import { isPageHidden, onPageResume, onPageVisibilityChange } from "@/lib/page-visibility";
 import { MARKET_STALE_MS, nextReconnectDelay } from "@/lib/timing";
@@ -140,6 +141,7 @@ const sendSubscriptionFrame = (
 };
 
 type DecodedMarketMessage = Extract<ReturnType<typeof decodeMarketWsMessage>, { kind: "market" }>;
+type DecodedFrame = ReturnType<typeof decodeMarketWsMessage>;
 
 const matchesSubscription = (
   subscription: WsMarketSubscription,
@@ -216,16 +218,61 @@ const ensureVisibilityWatcher = (): void => {
   });
 };
 
+/**
+ * The channel a frame declares on the wire, read without decoding. Pooled
+ * subscriptions differ only in channel and meta, so this one read decides
+ * which decoder inputs are even reachable.
+ */
+const declaredChannelOf = (parsed: unknown): string | null => {
+  if (!isRecord(parsed)) return null;
+  const channel = parsed.channel;
+  if (typeof channel === "string") return channel;
+  const nested = parsed.payload;
+  if (isRecord(nested) && typeof nested.channel === "string") return nested.channel;
+  return null;
+};
+
+/**
+ * Decode a frame once, then route it by the decoded channel and meta to every
+ * pooled subscription it matches. A frame that declares no channel (legacy
+ * direct shape) keeps the old attribution: one decode per distinct subscribed
+ * channel, never one per registration.
+ */
 const dispatchMarketMessage = (entry: SharedConnection, parsed: unknown): void => {
   ensureVisibilityWatcher();
+  const declared = declaredChannelOf(parsed);
+  const decodedByChannel = new Map<string, DecodedFrame>();
 
   for (const shared of entry.subscriptions.values()) {
-    const decoded = decodeMarketWsMessage(parsed, shared.subscription.channel);
+    const channel = shared.subscription.channel;
+    if (declared !== null && declared !== channel) continue;
+
+    let decoded = decodedByChannel.get(channel);
+    if (decoded === undefined) {
+      decoded = decodeMarketWsMessage(parsed, channel);
+      decodedByChannel.set(channel, decoded);
+    }
     if (decoded.kind !== "market") continue;
     if (!matchesSubscription(shared.subscription, decoded.meta)) continue;
     for (const registration of shared.registrations) {
       deliverOrCoalesce(decoded, registration);
     }
+  }
+};
+
+type ControlType = "ready" | "pong" | "reconnecting" | "error";
+
+/** Control frames carry no channel, so they are recognised on the envelope. */
+const controlTypeOf = (parsed: unknown): ControlType | null => {
+  if (!isRecord(parsed)) return null;
+  switch (parsed.type) {
+    case "ready":
+    case "pong":
+    case "reconnecting":
+    case "error":
+      return parsed.type;
+    default:
+      return null;
   }
 };
 
@@ -237,17 +284,19 @@ const dispatchMessage = (entry: SharedConnection, raw: string): void => {
     parsed = raw;
   }
 
-  const control = decodeMarketWsMessage(parsed, "allMids");
-  if (control.kind === "control") {
-    if (control.type === "ready") {
+  const control = controlTypeOf(parsed);
+  if (control !== null) {
+    if (control === "ready") {
       forEachRegistration(entry, (callbacks) => callbacks.onConnectionChange?.(true));
-    } else if (control.type === "error") {
-      const message = control.message ?? "Market stream reported an error";
+    } else if (control === "error") {
+      const reported =
+        isRecord(parsed) && typeof parsed.message === "string" ? parsed.message : null;
+      const message = reported ?? "Market stream reported an error";
       forEachRegistration(entry, (callbacks) => {
         callbacks.onConnectionChange?.(false);
         callbacks.onError?.(new Error(message));
       });
-    } else if (control.type === "reconnecting") {
+    } else if (control === "reconnecting") {
       forEachRegistration(entry, (callbacks) => callbacks.onConnectionChange?.(false));
     }
     return;

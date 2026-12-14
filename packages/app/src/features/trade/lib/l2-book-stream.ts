@@ -42,6 +42,8 @@ interface BookStreamOptions {
   readonly depth?: number;
   readonly now?: () => number;
   readonly settleMs?: number;
+  /** Borrowed client both legs share; the stream never closes it. */
+  readonly client?: BookClient;
   readonly createClient?: (url: string) => BookClient;
 }
 
@@ -57,6 +59,7 @@ interface BookListener {
 interface BookEntry {
   readonly fast: BookClient;
   readonly slow: BookClient;
+  readonly ownsClients: boolean;
   readonly createdAt: number;
   fastHandle: BookLegHandle | null;
   slowHandle: BookLegHandle | null;
@@ -131,8 +134,9 @@ const teardown = (entry: BookEntry): void => {
   clearPending(entry);
   entry.fastHandle?.unsubscribe();
   entry.slowHandle?.unsubscribe();
+  if (!entry.ownsClients) return;
   entry.fast.close();
-  entry.slow.close();
+  if (entry.slow !== entry.fast) entry.slow.close();
 };
 
 const sideUnchanged = (
@@ -168,6 +172,7 @@ export function createBookStream(options: BookStreamOptions = {}): BookStream {
   const now = options.now ?? Date.now;
   const settleMs = options.settleMs ?? BOOK_SETTLE_MS;
   const createClient = options.createClient ?? defaultCreateClient;
+  const borrowedClient = options.client ?? null;
   const books = new Map<string, BookEntry>();
   let closed = false;
 
@@ -248,11 +253,12 @@ export function createBookStream(options: BookStreamOptions = {}): BookStream {
       ...(params.nSigFigs !== undefined && { nSigFigs: params.nSigFigs }),
       fast,
     });
-    const fast = createClient(url);
-    const slow = createClient(url);
+    const fast = borrowedClient ?? createClient(url);
+    const slow = borrowedClient ?? createClient(url);
     const entry: BookEntry = {
       fast,
       slow,
+      ownsClients: borrowedClient === null,
       createdAt: now(),
       fastHandle: null,
       slowHandle: null,
