@@ -16,11 +16,11 @@ describe("emptySideNotice", () => {
 });
 
 describe("depth transition", () => {
-  test("depth transition is added without mutating the cached base style", () => {
+  test("passes the live depth style through without mutating the base or adding a tween", () => {
     const base = { transform: "scaleX(0.5)", transformOrigin: "right center" };
     const styled = withDepthTransition(base);
     expect(styled).toMatchObject(base);
-    expect(styled.transition).toContain("transform");
+    expect(styled.transition).toBeUndefined();
     expect(base).not.toHaveProperty("transition");
   });
 });

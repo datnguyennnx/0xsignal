@@ -70,6 +70,11 @@ export function resolveBookDisplayNSigFigs(effectiveNSigFigs: number | null): nu
 // Module-level depth style cache to avoid object allocation per row per tick
 const depthStyleCache = new Map<string, CSSProperties>();
 
+/**
+ * Depth is a live value, so the bar carries no transition: its width must equal
+ * the current depth on every render. Motion belongs to static UI only (see the
+ * cadence rule on `BOOK_SETTLE_MS` in `@/lib/timing`).
+ */
 export function getDepthStyle(percent: number, side: "bid" | "ask"): CSSProperties {
   const key = `${percent.toFixed(1)}-${side}`;
   let style = depthStyleCache.get(key);
@@ -78,6 +83,7 @@ export function getDepthStyle(percent: number, side: "bid" | "ask"): CSSProperti
       width: "100%",
       transform: `scaleX(${Math.min(percent, 100) / 100})`,
       transformOrigin: "right center",
+      transition: "none",
     };
     // Evict oldest entry if cache grows large (prevents memory leak over hours)
     if (depthStyleCache.size > 200) {
