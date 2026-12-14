@@ -4,6 +4,7 @@ import { cn } from "cn";
 import { CONNECT_WALLET_KEYS, openConnectWallet } from "@/components/connect-wallet-loader";
 import { EmptyState } from "@/components/empty-state";
 import { ErrorState } from "@/components/error-state";
+import { Surface } from "@/components/surface/surface";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatCompactUsd, formatSignedPercent, formatSize } from "@/core/utils/formatters";
@@ -16,40 +17,60 @@ import type { MobileAccountGate } from "./mobile-positions-tabs";
 
 export type TpSlByCoin = Record<string, { tp: string | null; sl: string | null }>;
 
-const SUMMARY_HEADING_CLASS =
-  "type-label font-medium uppercase tracking-(--tracking-label) text-muted-foreground";
+/** A label-left/value-right stack: hairlines separate rows, never a container. */
+export const ACCOUNT_ROWS_CLASS = "flex w-full min-w-0 flex-col divide-y divide-border/30";
 
 const SUMMARY_PLACEMENT = {
   inline: { label: "Info", section: "info" },
   detail: { label: "Unified Account", section: undefined },
 } as const;
 
+export function AccountSectionHeader({
+  label,
+  count,
+  action,
+}: {
+  label: string;
+  count?: number | undefined;
+  action?: ReactNode;
+}) {
+  return (
+    <div className="flex min-h-(--control-h) items-center justify-between gap-inline">
+      <h3 className="type-label font-medium uppercase tracking-(--tracking-label) text-muted-foreground">
+        {label}
+        {count !== undefined && <span className="ml-1 tabular-nums">({count})</span>}
+      </h3>
+      {action}
+    </div>
+  );
+}
+
 export function AccountGateNotice({ gate }: { gate: MobileAccountGate }) {
   const needsWallet = gate === "connect";
 
   return (
-    <div
+    <Surface
       data-account-gate=""
       data-account-part="gate"
-      className="flex max-h-[4.5rem] min-w-0 items-center gap-2 overflow-hidden py-2"
+      surfaceRole="pane"
+      className="flex flex-col gap-2 p-(--panel-pad)"
     >
-      <p className="min-w-0 flex-1 truncate type-label text-muted-foreground">
+      <p className="type-label leading-snug text-muted-foreground">
         {needsWallet
           ? "Connect a wallet to see balances, positions, and open orders."
           : "Sign in to view your positions, balances, and open orders."}
       </p>
       <Button
         type="button"
-        variant="outline"
-        aria-label={needsWallet ? "Connect Wallet" : "Sign In"}
-        className="hit-area h-[2.125rem] w-[4.5rem] shrink-0 px-0 type-label"
+        variant="cta"
+        className="w-full"
         onClick={() => {
           openConnectWallet(CONNECT_WALLET_KEYS.tradePositionManagement);
         }}
       >
-        {needsWallet ? "Connect" : "Sign In"}
+        {needsWallet ? "Connect Wallet" : "Sign In"}
       </Button>
-    </div>
+    </Surface>
   );
 }
 
@@ -63,9 +84,9 @@ function AccountStat({
   valueClassName?: string | undefined;
 }) {
   return (
-    <div className="flex min-w-0 flex-col gap-0.5">
+    <div className="flex items-baseline justify-between gap-inline py-1.5">
       <dt className="type-label text-muted-foreground">{label}</dt>
-      <dd className={cn("type-data tabular-nums", valueClassName)}>{value}</dd>
+      <dd className={cn("type-data font-medium tabular-nums", valueClassName)}>{value}</dd>
     </div>
   );
 }
@@ -92,16 +113,13 @@ export function AccountSummary({
       aria-label={label}
       data-account-section={section}
       data-account-part="summary"
-      className={cn(
-        "flex flex-col gap-2",
-        placement === "detail" && "border-b border-border/60 py-3",
-      )}
+      className="flex w-full min-w-0 flex-col gap-1"
     >
-      <h3 className={SUMMARY_HEADING_CLASS}>{label}</h3>
+      <AccountSectionHeader label={label} />
       {marginSummary === undefined ? (
         <Skeleton className="h-[1em] w-32" />
       ) : (
-        <dl className="grid grid-cols-2 gap-x-4 gap-y-2">
+        <dl className={ACCOUNT_ROWS_CLASS}>
           <AccountStat
             label="Portfolio Value"
             value={formatCompactUsd(accountValue)}
@@ -130,15 +148,12 @@ export function AccountSummary({
 
 function AccountPositionSkeleton() {
   return (
-    <div
-      data-mobile-position
-      className="flex flex-col gap-1 border-b border-border/40 py-2 last:border-0"
-    >
+    <div data-mobile-position className="flex flex-col gap-1.5 py-2 first:pt-0 last:pb-0">
       <div className="flex items-center justify-between gap-inline">
         <Skeleton className="h-[1em] w-12" />
         <Skeleton className="h-[1em] w-8" />
       </div>
-      <div className="flex flex-col gap-0.5">
+      <div className="flex flex-col gap-1">
         {[0, 1, 2, 3].map((row) => (
           <div key={row} className="flex items-center justify-between gap-inline">
             <Skeleton className="h-[0.75em] w-10" />
@@ -194,11 +209,17 @@ export function AccountPositionList({
         description="The positions request failed. Check your connection and try again."
         retryAction={onRetry}
         size="sm"
-        className="py-6"
+        className="py-4"
       />
     );
   } else if (state === "empty") {
-    body = <EmptyState title="No open positions" description="Open a position to see it here." />;
+    body = (
+      <EmptyState
+        title="No open positions"
+        description="Open a position to see it here."
+        className="min-h-0 py-4"
+      />
+    );
   } else {
     body = positions.map(({ position }) => (
       <MobilePositionCard
@@ -213,7 +234,7 @@ export function AccountPositionList({
   }
 
   return (
-    <div data-account-part="positions" className="flex flex-col">
+    <div data-account-part="positions" className={ACCOUNT_ROWS_CLASS}>
       {body}
     </div>
   );

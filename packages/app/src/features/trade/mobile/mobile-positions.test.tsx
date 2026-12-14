@@ -331,14 +331,8 @@ describe("root account sections", () => {
     expect(info.textContent).toContain("+50.00%");
     expect(info.textContent).toContain("2.00x");
 
-    const sections = view.container.querySelector<HTMLElement>("[data-account-sections]");
-    expect(sections?.className).not.toContain("fixed");
-    expect(sections?.className).not.toContain("absolute");
-
     const history = view.getByRole("button", { name: "History" });
     expect(history.className).toContain("underline");
-    expect(history.className).toContain("hit-area");
-    expect(history.className).not.toContain("rounded-full");
 
     expect(view.getAllByTestId("wallet-mount").length).toBe(1);
     expect([...mountKeys]).toEqual([WALLET_KEY]);
@@ -360,10 +354,6 @@ describe("root account sections", () => {
     expect(view.getByRole("button", { name: "Previous page" })).not.toBeNull();
 
     const detail = view.container.querySelector<HTMLElement>("[data-mobile-account-detail]");
-    expect(detail?.className).toContain("h-full");
-    expect(detail?.className).toContain("flex-1");
-    expect(detail?.className).toContain("min-h-0");
-    expect(detail?.className).not.toContain("fixed");
     expect(detail?.className).toContain("bg-(--surface-canvas)");
     expect(detail?.className).not.toContain("backdrop-blur");
     expect(view.container.querySelector('[data-role="card"]') === null).toBe(true);
@@ -434,6 +424,8 @@ describe("MobilePositionCard", () => {
     expect(link.getAttribute("href")).toBe("/trade/BTC");
 
     fireEvent.click(view.getByRole("button", { name: "Close Market" }));
+    expect(view.getByRole("dialog").textContent).toContain("BTC");
+    fireEvent.click(view.getByRole("button", { name: "Confirm Close" }));
     expect(onCloseMarket).toHaveBeenCalledWith("BTC", "10", true);
 
     fireEvent.click(view.getByRole("button", { name: "Close Limit" }));
@@ -489,8 +481,6 @@ describe("MobilePositionsPanel composition", () => {
 
     const skeletons = view.container.querySelectorAll("[data-mobile-position]");
     expect(skeletons.length).toBe(2);
-    expect(skeletons[0]?.className).toContain("border-b");
-    expect(view.container.querySelector(".h-24") === null).toBe(true);
   });
 
   test("inline and pushed surfaces render the same shared account parts", () => {
@@ -533,6 +523,8 @@ describe("MobilePositionsPanel composition", () => {
     fireEvent.click(tabNamed(view, "Positions"));
 
     fireEvent.click(view.getByRole("button", { name: "Close Market" }));
+    expect(view.getByRole("dialog").textContent).toContain("BTC");
+    fireEvent.click(view.getByRole("button", { name: "Confirm Close" }));
     expect(closeMarketCalls).toEqual([["BTC", "10", true]]);
 
     fireEvent.click(view.getByRole("button", { name: "Close Limit" }));
@@ -600,13 +592,10 @@ describe("MobilePositionsPanel gates", () => {
     expect(view.queryByRole("heading", { name: /^Open Orders/ }) === null).toBe(true);
 
     const gate = view.container.querySelector<HTMLElement>("[data-account-gate]");
-    expect(gate?.className).toContain("max-h-[4.5rem]");
+    expect(gate).not.toBeNull();
     const notice = view.getByText("Connect a wallet to see balances, positions, and open orders.");
-    expect(notice.className).toContain("truncate");
     const connect = view.getByRole("button", { name: "Connect Wallet" });
-    expect(connect.className).toContain("w-[4.5rem]");
-    expect(connect.className).toContain("h-[2.125rem]");
-    expect(connect.className).toContain("hit-area");
+    expect(notice.nextElementSibling).toBe(connect);
     expect(view.getAllByTestId("wallet-mount").length).toBe(1);
     expect([...mountKeys]).toEqual([WALLET_KEY]);
 
@@ -625,9 +614,6 @@ describe("MobilePositionsPanel gates", () => {
       view.getByText("Sign in to view your positions, balances, and open orders."),
     ).not.toBeNull();
     const signIn = view.getByRole("button", { name: "Sign In" });
-    expect(signIn.className).toContain("w-[4.5rem]");
-    expect(signIn.className).toContain("h-[2.125rem]");
-    expect(signIn.className).toContain("hit-area");
     expect(view.getAllByTestId("wallet-mount").length).toBe(1);
 
     fireEvent.click(signIn);

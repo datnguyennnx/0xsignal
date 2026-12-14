@@ -33,7 +33,10 @@ const MOBILE_POSITION_TABS: readonly MobilePositionTabDefinition[] = [
 
 export function MobilePositionsTabs({ counts }: { counts?: PositionTabCounts | undefined }) {
   return (
-    <div className="w-full shrink-0 overflow-x-auto">
+    <div
+      data-mobile-tab-strip=""
+      className="scrollbar-none w-full shrink-0 overflow-x-auto overscroll-x-contain"
+    >
       <TabsList
         aria-label="Account views"
         variant="line"
@@ -47,7 +50,7 @@ export function MobilePositionsTabs({ counts }: { counts?: PositionTabCounts | u
               key={tab.value}
               value={tab.value}
               variant="text"
-              className="hit-area relative"
+              className="hit-area relative [--control-px:0.625rem]"
             >
               {tab.label}
               {count !== undefined && (

@@ -1,10 +1,11 @@
 import { useMemo } from "react";
+import { ChevronRight } from "lucide-react";
 import type { OpenOrder } from "@0xsignal/shared";
 
 import { CONNECT_WALLET_KEYS, ConnectWalletMount } from "@/components/connect-wallet-loader";
 import { ErrorState } from "@/components/error-state";
+import { Surface } from "@/components/surface/surface";
 import { Skeleton } from "@/components/ui/skeleton";
-import { formatPrice, formatSize } from "@/core/utils/formatters";
 import { useOwnAddress } from "@/hooks/use-effective-address";
 import { useWhaleOpenOrders } from "@/features/portfolio/hooks/use-portfolio-data";
 import { useAuthStore } from "@/stores/use-auth-store";
@@ -15,36 +16,36 @@ import { useOpenOrders } from "../hooks/use-user-data";
 import { buildTpSlByCoinMap } from "../utils/trigger-utils";
 
 import {
+  ACCOUNT_ROWS_CLASS,
   AccountGateNotice,
   AccountPositionList,
+  AccountSectionHeader,
   AccountSummary,
   type TpSlByCoin,
 } from "./account-parts";
 import { MobileAccountDetail } from "./mobile-account-detail";
 import { resolveMobileAccountGate } from "./mobile-account-model";
+import { OpenOrderColumnHeader, OpenOrderSideCell } from "./mobile-open-orders-list";
+import {
+  OPEN_ORDER_GRID_CLASS,
+  OPEN_ORDER_NUMERIC_CELL_CLASS,
+  deriveOpenOrderAmounts,
+} from "./open-order-rows";
 import type { MobileAccountEntry } from "./mobile-positions-tabs";
 import { useAccountView } from "./use-account-view";
 
-const SECTION_CLASS = "flex w-full min-w-0 flex-col gap-1.5";
-const SECTION_HEADING_CLASS =
-  "type-label font-medium uppercase tracking-(--tracking-label) text-muted-foreground";
-const ROW_CLASS =
-  "flex items-center justify-between gap-inline border-b border-border/40 py-1.5 last:border-0";
+const SECTIONS_CLASS = "flex w-full min-w-0 flex-col gap-3 pb-4";
+// One content block owns the whole stack: the pane supplies fill, edge light and lift, so no
+// section needs a border of its own.
+const PANEL_CLASS = "flex w-full min-w-0 flex-col gap-4 p-(--panel-pad)";
+const SECTION_CLASS = "flex w-full min-w-0 flex-col gap-1";
+const ROW_CLASS = "flex w-full min-w-0 items-baseline justify-between gap-inline py-1.5";
 const HISTORY_CLASS =
-  "hit-area focus-ring press self-start type-label font-medium text-muted-foreground underline underline-offset-4";
-
-function SectionHeading({ label, count }: { label: string; count?: number | undefined }) {
-  return (
-    <h3 className={SECTION_HEADING_CLASS}>
-      {label}
-      {count !== undefined && <span className="ml-1 tabular-nums">({count})</span>}
-    </h3>
-  );
-}
+  "hit-area focus-ring press inline-flex self-start items-center gap-0.5 type-label font-medium text-muted-foreground underline underline-offset-4";
 
 function RowSkeleton({ rows }: { rows: number }) {
   return (
-    <div className="flex flex-col">
+    <div className={ACCOUNT_ROWS_CLASS}>
       {Array.from({ length: rows }, (_, index) => (
         <div key={index} className={ROW_CLASS}>
           <Skeleton className="h-[1em] w-12" />
@@ -70,7 +71,7 @@ function OpenOrdersSection({
 }) {
   return (
     <section data-account-section="open-orders" aria-label="Open Orders" className={SECTION_CLASS}>
-      <SectionHeading label="Open Orders" count={count} />
+      <AccountSectionHeader label="Open Orders" count={count} />
       {isLoading ? (
         <RowSkeleton rows={2} />
       ) : isError ? (
@@ -79,22 +80,32 @@ function OpenOrdersSection({
           description="The open orders request failed. Check your connection and try again."
           retryAction={onRetry}
           size="sm"
-          className="py-6"
+          className="py-4"
         />
       ) : orders.length === 0 ? (
         <p className="type-label text-muted-foreground">No open orders.</p>
       ) : (
-        <ul className="flex flex-col">
-          {orders.map((order) => (
-            <li key={`${order.oid}-${order.coin}`} className={ROW_CLASS}>
-              <span className="type-data font-medium">{order.coin}</span>
-              <span className="type-label text-muted-foreground">
-                {order.side === "B" ? "Buy" : "Sell"} {formatSize(Number(order.sz))}
-              </span>
-              <span className="type-data tabular-nums">{formatPrice(Number(order.limitPx))}</span>
-            </li>
-          ))}
-        </ul>
+        <div className="flex w-full min-w-0 flex-col gap-1">
+          <OpenOrderColumnHeader />
+          <div className={ACCOUNT_ROWS_CLASS}>
+            {orders.map((order) => {
+              const { sizeText, priceText } = deriveOpenOrderAmounts(order);
+              return (
+                <div
+                  key={`${order.oid}-${order.coin}`}
+                  className={`${OPEN_ORDER_GRID_CLASS} py-1.5`}
+                >
+                  <span className="truncate type-data font-medium text-foreground">
+                    {order.coin}
+                  </span>
+                  <OpenOrderSideCell side={order.side} />
+                  <span className={OPEN_ORDER_NUMERIC_CELL_CLASS}>{sizeText}</span>
+                  <span className={OPEN_ORDER_NUMERIC_CELL_CLASS}>{priceText}</span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
       )}
     </section>
   );
@@ -117,7 +128,7 @@ function AssetsSection({
 }) {
   return (
     <section data-account-section="assets" aria-label="Assets" className={SECTION_CLASS}>
-      <SectionHeading label="Assets" count={count} />
+      <AccountSectionHeader label="Assets" count={count} />
       <AccountPositionList
         positions={positions}
         tpSlByCoin={tpSlByCoin}
@@ -146,7 +157,13 @@ function AccountSections({
   const tpSlByCoin = useMemo(() => buildTpSlByCoinMap(openOrders), [openOrders]);
 
   return (
-    <>
+    <Surface
+      as="section"
+      surfaceRole="pane"
+      aria-label="Account"
+      data-account-block=""
+      className={PANEL_CLASS}
+    >
       <OpenOrdersSection
         orders={openOrders}
         isLoading={orders.isLoading}
@@ -175,8 +192,9 @@ function AccountSections({
         }}
       >
         History
+        <ChevronRight aria-hidden="true" className="size-3.5" />
       </button>
-    </>
+    </Surface>
   );
 }
 
@@ -193,7 +211,7 @@ export function MobileAccountSections({
   const account = useAccountView({ onOpen });
 
   return (
-    <div data-account-sections="" className="flex w-full min-w-0 flex-col gap-4">
+    <div data-account-sections="" className={SECTIONS_CLASS}>
       {gate === null ? (
         <AccountSections
           readOnlyAddress={readOnlyAddress}
