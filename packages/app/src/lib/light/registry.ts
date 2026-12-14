@@ -50,6 +50,8 @@ let sunFrameAt = 0;
 let lastTick = 0;
 let listening = false;
 let focused = true;
+let dialDirty = true;
+let frozen = false;
 let pointer: PointerOffset | null = null;
 let visibility: IntersectionObserver | null = null;
 let themeObserver: MutationObserver | null = null;
@@ -90,11 +92,12 @@ function isSunRole(value: string): value is SunRole {
 
 function roleOf(node: HTMLElement): SunRole {
   const value = node.dataset.role ?? "";
+  if (value === "chrome" || value === "pill") return "control";
   return isSunRole(value) ? value : "pane";
 }
 
 function readHeight(node: HTMLElement): number | null {
-  if (!node.matches("[data-material]")) return null;
+  if (!node.matches("[data-light], [data-material]")) return null;
   const style = getComputedStyle(node);
   if (style.getPropertyValue("--surface-light").trim() === "none") return null;
   return toNumber(style.getPropertyValue("--l-h0"), DEFAULT_HEIGHT);
@@ -155,6 +158,8 @@ function readDial(): { tokens: SunTokens; amp: SunAmp; gains: Record<SunRole, nu
 }
 
 function refresh(): void {
+  if (!dialDirty && sun !== null) return;
+  dialDirty = false;
   const dial = readDial();
   const next = [
     dial.tokens.bearing,
@@ -205,7 +210,18 @@ function entrySample(
   );
   const tight = quantizeTight(lit);
   if (tight.i * tight.z <= cap) return tight;
-  return { ...tight, i: Math.floor(cap / tight.z / WRITE_STEP) * WRITE_STEP };
+  tight.i = Math.floor(cap / tight.z / WRITE_STEP) * WRITE_STEP;
+  return tight;
+}
+
+function syncRect(entry: Entry, box: Rect): Rect {
+  const rect = entry.rect;
+  if (rect === null) return { left: box.left, top: box.top, width: box.width, height: box.height };
+  rect.left = box.left;
+  rect.top = box.top;
+  rect.width = box.width;
+  rect.height = box.height;
+  return rect;
 }
 
 function schedule(kind: "layout" | "sun" = "sun"): void {
@@ -220,13 +236,11 @@ function layoutPass(): void {
   const started = performance.now();
   const viewport = { width: window.innerWidth, height: window.innerHeight };
   const baseSun = resolveSun(tokens, viewport);
-  const visible: { entry: Entry; rect: Rect }[] = [];
 
   for (const entry of entries.values()) {
+    if (!entry.visible) continue;
     const box = entry.node.getBoundingClientRect();
     if (box.width === 0 || box.height === 0) continue;
-    const rect = { left: box.left, top: box.top, width: box.width, height: box.height };
-    entry.rect = rect;
     if (
       box.bottom < -MARGIN ||
       box.top > viewport.height + MARGIN ||
@@ -235,10 +249,8 @@ function layoutPass(): void {
     ) {
       continue;
     }
-    visible.push({ entry, rect });
-  }
-
-  for (const { entry, rect } of visible) {
+    const rect = syncRect(entry, box);
+    entry.rect = rect;
     write(entry, quantizeSample(sampleLight(baseSun, rect, entry.height)));
   }
 
@@ -255,8 +267,7 @@ function sunPass(now: number): void {
   }
   sunFrameAt = now;
 
-  if (document.hidden || !focused) return;
-  if (document.querySelector("[data-dragging]") !== null) return;
+  if (document.hidden || !focused || frozen) return;
 
   const started = performance.now();
   const viewport = { width: window.innerWidth, height: window.innerHeight };
@@ -290,19 +301,37 @@ function pass(now: number): void {
   else sunPass(now);
 }
 
+const onIntersect = (records: IntersectionObserverEntry[]): void => {
+  const revealed: Entry[] = [];
+  for (const record of records) {
+    const node = record.target;
+    if (!(node instanceof HTMLElement)) continue;
+    const entry = entries.get(node);
+    if (entry === undefined) continue;
+    const box = record.boundingClientRect;
+    const shown = record.isIntersecting && box.width > 0 && box.height > 0;
+    if (box.width > 0 && box.height > 0) {
+      entry.rect = { left: box.left, top: box.top, width: box.width, height: box.height };
+    }
+    if (shown === entry.visible) continue;
+    entry.visible = shown;
+    if (shown) revealed.push(entry);
+  }
+  if (revealed.length === 0) return;
+
+  refresh();
+  const viewport = { width: window.innerWidth, height: window.innerHeight };
+  const baseSun = resolveSun(tokens, viewport);
+  for (const entry of revealed) {
+    if (entry.rect === null) continue;
+    write(entry, quantizeSample(sampleLight(baseSun, entry.rect, entry.height)));
+  }
+  schedule("layout");
+};
+
 function trackVisibility(entry: Entry): () => void {
   if (typeof IntersectionObserver !== "function") return () => {};
-  visibility ??= new IntersectionObserver(
-    (records) => {
-      for (const record of records) {
-        const node = record.target;
-        if (!(node instanceof HTMLElement)) continue;
-        const hit = entries.get(node);
-        if (hit !== undefined) hit.visible = record.isIntersecting;
-      }
-    },
-    { rootMargin: `${MARGIN}px` },
-  );
+  visibility ??= new IntersectionObserver(onIntersect, { rootMargin: `${MARGIN}px` });
   visibility.observe(entry.node);
   return () => {
     visibility?.unobserve(entry.node);
@@ -318,17 +347,16 @@ const onLayout = (): void => {
   schedule("layout");
 };
 
-const onRootAttribute = (records: MutationRecord[]): void => {
-  if (records.some((record) => record.attributeName !== "style")) {
-    lightStyle = lightStyleKey();
-    onLayout();
-    return;
-  }
+const onDial = (): void => {
+  dialDirty = true;
+  schedule("layout");
+};
 
+const onRootAttribute = (records: MutationRecord[]): void => {
   const next = lightStyleKey();
-  if (next === lightStyle) return;
+  if (records.every((record) => record.attributeName === "style") && next === lightStyle) return;
   lightStyle = next;
-  onLayout();
+  onDial();
 };
 
 function trackSize(node: HTMLElement): () => void {
@@ -384,9 +412,9 @@ function listen(): void {
   window.addEventListener("blur", onBlur);
   window.addEventListener("focus", onFocus);
   document.addEventListener("visibilitychange", onVisibility);
-  reduced?.addEventListener("change", onLayout);
-  transparency?.addEventListener("change", onLayout);
-  coarse?.addEventListener("change", onLayout);
+  reduced?.addEventListener("change", onDial);
+  transparency?.addEventListener("change", onDial);
+  coarse?.addEventListener("change", onDial);
   if (typeof MutationObserver === "function") {
     lightStyle = lightStyleKey();
     themeObserver = new MutationObserver(onRootAttribute);
@@ -407,9 +435,9 @@ function unlisten(): void {
   window.removeEventListener("blur", onBlur);
   window.removeEventListener("focus", onFocus);
   document.removeEventListener("visibilitychange", onVisibility);
-  reduced?.removeEventListener("change", onLayout);
-  transparency?.removeEventListener("change", onLayout);
-  coarse?.removeEventListener("change", onLayout);
+  reduced?.removeEventListener("change", onDial);
+  transparency?.removeEventListener("change", onDial);
+  coarse?.removeEventListener("change", onDial);
   themeObserver?.disconnect();
   themeObserver = null;
   visibility?.disconnect();
@@ -422,7 +450,15 @@ function unlisten(): void {
   sunFrameAt = 0;
   signature = "";
   lightStyle = "";
+  dialDirty = true;
   sun = null;
+}
+
+/** Drag owners hold the sun still while a surface is moving under the pointer. */
+export function setLightFrozen(active: boolean): void {
+  if (frozen === active) return;
+  frozen = active;
+  if (!active) schedule("sun");
 }
 
 export interface LightOptions {
@@ -435,7 +471,7 @@ function prime(entry: Entry): void {
   const viewport = { width: window.innerWidth, height: window.innerHeight };
   const box = entry.node.getBoundingClientRect();
   if (box.width === 0 || box.height === 0) return;
-  const rect = { left: box.left, top: box.top, width: box.width, height: box.height };
+  const rect = syncRect(entry, box);
   entry.rect = rect;
   write(entry, quantizeSample(sampleLight(resolveSun(tokens, viewport), rect, entry.height)));
 }

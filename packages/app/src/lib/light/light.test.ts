@@ -7,6 +7,7 @@ import "../../../test/setup";
 import { cleanup, renderDom } from "../../../test/render";
 import { Dialog, DialogContent, DialogTitle } from "../../components/ui/dialog";
 import { SURFACE_ROLES } from "../../components/surface/role";
+import { surfaceAttrs } from "../../components/surface/surface-attrs";
 import { DEG, LAYERS, dropOffset, resolveSun, rimOffset, shadeOffset, SUN } from "./rig";
 import { quantizeSample, sampleLight, type Rect } from "./sample";
 import {
@@ -383,5 +384,19 @@ describe("initial light", () => {
     expect(registry).toContain('getPropertyValue("--surface-light")');
     expect(registry).toContain('"none"');
     expect(registry).toContain("return null");
+    expect(registry).toContain('"[data-light], [data-material]"');
+  });
+
+  test("lights content and glass but never the page canvas", () => {
+    expect(surfaceAttrs({ role: "pane" })).toEqual({ "data-role": "pane", "data-light": "true" });
+    expect(surfaceAttrs({ role: "control" })).toEqual({
+      "data-role": "control",
+      "data-light": "true",
+    });
+    expect(surfaceAttrs({ role: "page" })).toEqual({ "data-role": "page" });
+    for (const role of ["overlay", "chrome", "pill"] as const) {
+      expect(surfaceAttrs({ role })["data-light"]).toBe("true");
+      expect(surfaceAttrs({ role })["data-material"]).toBeDefined();
+    }
   });
 });

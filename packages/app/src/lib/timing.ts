@@ -1,4 +1,11 @@
 export const REST_GRACE_MS = 800;
+/**
+ * The book stream settles on this cadence. A transition that lasts at least half
+ * of it is still in flight when the next value lands, so the screen would show a
+ * value that is not current. Rule: no transition when the source cadence is ≤ 2×
+ * the transition duration; live values (depth bars, book numbers) update
+ * instantly. `--dur-fast` is 120ms, so this cadence forbids a 120ms tween outright.
+ */
 export const BOOK_SETTLE_MS = 120;
 
 /** @public */
