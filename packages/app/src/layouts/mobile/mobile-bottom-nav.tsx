@@ -30,7 +30,7 @@ const CAPSULE_CLASS = "h-full min-w-0 flex-1 rounded-(--nav-r)!";
 const TRACK_CLASS = "grid h-full grid-cols-4 items-stretch px-(--nav-pad) py-(--nav-pad)";
 
 const SLOT_CLASS =
-  "focus-ring motion-control press flex h-full min-h-(--nav-slot-h) flex-col items-center justify-center gap-0.5 rounded-(--row-r) px-1 text-(length:--nav-label) font-medium leading-none text-muted-foreground aria-[current=page]:text-brand";
+  "focus-ring motion-control press select-none flex h-full min-h-(--nav-slot-h) flex-col items-center justify-center gap-0.5 rounded-(--row-r) px-1 text-(length:--nav-label) font-medium leading-none text-muted-foreground aria-[current=page]:bg-(--nav-slot-selected-fill) aria-[current=page]:text-(--selected-ink) aria-[current=page]:shadow-(--selected-shadow)";
 
 interface MobileBottomNavProps {
   readonly hidden?: boolean | undefined;
@@ -53,7 +53,7 @@ export function MobileBottomNav({ hidden = false }: MobileBottomNavProps = {}) {
       className={ROOT_CLASS}
     >
       <nav aria-label="Primary" data-mobile-nav="" hidden={hidden} className={NAV_CLASS}>
-        <Surface surfaceRole="pane" className={CAPSULE_CLASS}>
+        <Surface surfaceRole="chrome" className={CAPSULE_CLASS}>
           <div className={TRACK_CLASS}>
             <button
               type="button"

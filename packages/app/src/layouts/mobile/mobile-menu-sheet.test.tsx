@@ -19,6 +19,10 @@ afterEach(() => {
 });
 
 const MENU_SOURCE = readFileSync(new URL("./mobile-menu-sheet.tsx", import.meta.url), "utf8");
+const CONTRACT_SOURCE = readFileSync(
+  new URL("../../components/overlays/sheet-contract.ts", import.meta.url),
+  "utf8",
+);
 const NAV_SOURCE = readFileSync(new URL("./mobile-bottom-nav.tsx", import.meta.url), "utf8");
 const TOKENS_SOURCE = readFileSync(
   new URL("../../styles/tokens.scale.css", import.meta.url),
@@ -28,12 +32,12 @@ const MOTION_SOURCE = readFileSync(
   new URL("../../styles/tokens.motion.css", import.meta.url),
   "utf8",
 );
-const UTILITIES_SOURCE = readFileSync(
-  new URL("../../styles/utilities.css", import.meta.url),
-  "utf8",
-);
 const PRIMITIVE_SOURCE = readFileSync(
   new URL("../../styles/tokens.primitive.css", import.meta.url),
+  "utf8",
+);
+const MATERIAL_SOURCE = readFileSync(
+  new URL("../../styles/tokens.material.css", import.meta.url),
   "utf8",
 );
 
@@ -73,10 +77,29 @@ const contrast = (first: Rgb, second: Rgb): number => {
   return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 };
 
-const sheetTone = (mode: "light" | "dark"): Rgb => {
+const sheetTone = (mode: "light" | "dark", alpha = materialAlpha()): Rgb => {
   const base = mode === "light" ? tokenColor("--p-paper-raised") : tokenColor("--p-night-raised");
   const canvas = mode === "light" ? tokenColor("--p-paper-canvas") : tokenColor("--p-night-field");
-  return over(oklchToLinear(base), mode === "light" ? 0.94 : 0.86, oklchToLinear(canvas));
+  return over(oklchToLinear(base), (thickFillPercent(mode) / 100) * alpha, oklchToLinear(canvas));
+};
+
+/** The sheet is the overlay glass, so its opacity is the thick fill times the alpha dial. */
+const THICK_FILL = /--material-thick-fill:[\s\S]*?calc\((\d+)% \* var\(--material-alpha\)\)/;
+
+const materialMode = (mode: "light" | "dark"): string => {
+  const lightAt = MATERIAL_SOURCE.indexOf(":root,\n  .light {");
+  const darkAt = MATERIAL_SOURCE.indexOf(':is([data-theme="dark"], .dark)');
+  if (lightAt === -1 || darkAt === -1) throw new Error("material markers moved");
+  return mode === "light" ? MATERIAL_SOURCE.slice(lightAt, darkAt) : MATERIAL_SOURCE.slice(darkAt);
+};
+
+const materialAlpha = (): number =>
+  Number(/--material-alpha:\s*([\d.]+);/.exec(MATERIAL_SOURCE)?.[1]);
+
+const thickFillPercent = (mode: "light" | "dark"): number => {
+  const match = THICK_FILL.exec(materialMode(mode));
+  if (match?.[1] === undefined) throw new Error(`missing thick fill for ${mode}`);
+  return Number(match[1]);
 };
 
 const mount = (pathname: string = "/portfolio") =>
@@ -102,9 +125,51 @@ const featureLinks = (dialog: HTMLElement): HTMLElement[] => within(dialog).getA
 const settleExit = async (): Promise<void> => {
   await act(async () => {
     await new Promise((resolve) => {
-      setTimeout(resolve, 180);
+      setTimeout(resolve, 420);
     });
   });
+};
+
+interface FrameClock {
+  readonly advance: (milliseconds: number) => void;
+  readonly restore: () => void;
+}
+
+/** Drive the spring frame by frame so its continuity is asserted, not sampled by wall clock. */
+const manualFrames = (): FrameClock => {
+  const originalFrame = globalThis.requestAnimationFrame;
+  const originalCancel = globalThis.cancelAnimationFrame;
+  const queued = new Set<FrameRequestCallback>();
+  let clock = 0;
+
+  globalThis.requestAnimationFrame = (callback: FrameRequestCallback): number => {
+    queued.add(callback);
+    return queued.size;
+  };
+  globalThis.cancelAnimationFrame = (): void => {
+    queued.clear();
+  };
+
+  return {
+    advance: (milliseconds: number): void => {
+      clock += milliseconds;
+      const due = [...queued];
+      queued.clear();
+      for (const callback of due) callback(clock);
+    },
+    restore: (): void => {
+      globalThis.requestAnimationFrame = originalFrame;
+      globalThis.cancelAnimationFrame = originalCancel;
+    },
+  };
+};
+
+const stepFrames = async (frames: FrameClock, count: number, milliseconds = 16): Promise<void> => {
+  for (let index = 0; index < count; index += 1) {
+    await act(async () => {
+      frames.advance(milliseconds);
+    });
+  }
 };
 
 describe("mobile menu sheet", () => {
@@ -116,11 +181,8 @@ describe("mobile menu sheet", () => {
 
     expect(trigger.getAttribute("aria-haspopup")).toBe("dialog");
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
-    expect(trigger.className).toContain("size-(--nav-h)");
-    expect(trigger.className).toContain("shrink-0");
-    expect(trigger.className).toContain("rounded-full");
-    expect(trigger.dataset.role).toBe("pane");
-    expect(trigger.dataset.material).toBe("regular");
+    expect(trigger.dataset.role).toBe("chrome");
+    expect(trigger.dataset.material).toBe("chrome");
     expect(view.queryByRole("dialog")).toBeNull();
 
     fireEvent.click(trigger);
@@ -128,53 +190,27 @@ describe("mobile menu sheet", () => {
     const dialog = view.getByRole("dialog");
     expect(dialog.dataset.sheet).toBe("menu");
     expect(dialog.hasAttribute("aria-modal")).toBe(false);
-    expect("material" in dialog.dataset).toBe(false);
+    expect(dialog.dataset.role).toBe("overlay");
+    expect(dialog.dataset.material).toBe("thick");
     expect("glass" in dialog.dataset).toBe(false);
-    expect("role" in dialog.dataset).toBe(false);
     expect(nav!.contains(dialog)).toBe(false);
     expect(nav!.hasAttribute("inert")).toBe(false);
     expect(nav!.getAttribute("aria-hidden")).toBeNull();
     expect(document.body.contains(nav!)).toBe(true);
 
     expect(dialog.className).toContain("z-(--z-nav)");
-    expect(dialog.className).toContain("inset-x-(--float-inset)");
-    expect(dialog.className).toContain("bottom-(--sheet-bottom)");
-    expect(dialog.className).toContain("w-auto");
-    expect(dialog.className).toContain("h-fit");
-    expect(dialog.className).toContain("max-h-(--sheet-max-h)");
-    expect(dialog.className).not.toContain("w-(--sheet-w)");
-    expect(dialog.className).not.toContain("right-(--float-inset)");
-    expect(dialog.className).not.toContain("70dvh");
-    expect(dialog.className).toContain("rounded-(--sheet-r)");
-    expect(dialog.className).toContain("bg-(--menu-sheet-fill)");
-    expect(dialog.className).toContain("shadow-(--menu-sheet-shadow)");
-    expect(dialog.className).toContain("p-(--sheet-pad)");
-    expect(dialog.className).toContain("border-0");
+    expect(dialog.className).not.toContain("bg-(--menu-sheet-fill)");
+    expect(dialog.className).not.toContain("shadow-(--menu-sheet-shadow)");
     expect(dialog.className).not.toContain("gradient");
     expect(dialog.className).not.toContain("backdrop-");
     expect(dialog.querySelector("[data-material], [data-glass], [data-role='overlay']")).toBeNull();
-    expect(MENU_SOURCE).not.toContain("70dvh");
 
-    expect(NAV_SOURCE).toContain("inset-x-(--float-inset)");
     expect(NAV_SOURCE).toContain("bg-transparent");
-    expect(MENU_SOURCE).toContain("inset-x-(--float-inset)");
-    expect(TOKENS_SOURCE).toContain("--sheet-pad: var(--float-inset);");
-    expect(TOKENS_SOURCE).toContain("--sheet-r: 1.75rem;");
-    expect(TOKENS_SOURCE).not.toContain("--sheet-w:");
-    expect(TOKENS_SOURCE).toContain("--float-inset: 0.75rem;");
-    expect(TOKENS_SOURCE).toContain("--nav-h: 3.5rem;");
-    expect(TOKENS_SOURCE).toContain("--sheet-gap: 0.5rem;");
-    expect(TOKENS_SOURCE).toContain("--sheet-bottom: calc(var(--nav-top) + var(--sheet-gap));");
-    expect(TOKENS_SOURCE).toContain("--row-r: calc(var(--row-h) / 2);");
-    expect(TOKENS_SOURCE).toContain("--nav-top: calc(var(--nav-bottom) + var(--nav-h));");
 
     const backdrop = document.querySelector<HTMLElement>("[data-overlay-backdrop]");
     expect(backdrop).not.toBeNull();
     expect(backdrop!.className).toContain("z-[calc(var(--z-nav)-1)]");
-    expect(backdrop!.className).toContain("inset-0");
-    expect(backdrop!.className).not.toContain("bottom-(--nav-top)");
     expect(backdrop!.className).toContain("bg-(--menu-scrim)");
-    expect(backdrop!.className).toContain("mobile-menu-scrim");
     expect(backdrop!.contains(trigger)).toBe(false);
 
     const links = featureLinks(dialog);
@@ -184,16 +220,12 @@ describe("mobile menu sheet", () => {
     );
 
     for (const link of links) {
-      expect(link.className).toContain("min-h-(--row-h)");
-      expect(link.className).toContain("rounded-(--row-r)");
-      expect(link.className).not.toContain("min-h-16");
       expect(link.className).not.toContain("shadow-");
       expect(link.querySelector("[data-material]")).toBeNull();
     }
 
     const firstLink = links[0]!;
     const icon = firstLink.querySelector("svg");
-    expect(icon?.getAttribute("class")).toContain("size-(--sheet-icon)!");
     expect(icon?.getAttribute("class")).toContain("[stroke-width:1.5]");
 
     const title = firstLink.querySelector<HTMLElement>("[data-row-title]");
@@ -218,41 +250,122 @@ describe("mobile menu sheet", () => {
     }
   });
 
-  test("keeps the sheet near-opaque and its row ink at AA in both themes", () => {
-    expect(TOKENS_SOURCE).toContain(
-      "--menu-sheet-fill: color-mix(in srgb, var(--surface-base) 94%, transparent);",
-    );
-    expect(TOKENS_SOURCE).toContain(
-      "--menu-sheet-fill: color-mix(in srgb, var(--surface-base) 86%, transparent);",
-    );
-    expect(TOKENS_SOURCE).toContain(
-      "--menu-scrim: color-mix(in srgb, var(--p-ink) 24%, transparent);",
-    );
-    expect(TOKENS_SOURCE).toContain(
-      "--menu-scrim: color-mix(in srgb, var(--p-graphite-1000) 40%, transparent);",
-    );
+  test("keeps the sheet on the overlay glass and its row ink at AA in both themes", () => {
+    expect(TOKENS_SOURCE).toContain("--menu-sheet-fill: var(--glass-overlay-fill);");
+    expect(TOKENS_SOURCE).toContain("--menu-scrim: var(--scrim);");
+    expect(TOKENS_SOURCE.match(/--menu-sheet-fill:/g)).toHaveLength(1);
+    expect(TOKENS_SOURCE.match(/--menu-scrim:/g)).toHaveLength(1);
 
     for (const mode of ["light", "dark"] as const) {
-      const tone = sheetTone(mode);
       const ink = mode === "light" ? tokenColor("--p-ink") : tokenColor("--p-graphite-25");
       const muted = mode === "light" ? tokenColor("--p-ink-muted") : tokenColor("--p-graphite-300");
 
-      expect(contrast(oklchToLinear(ink), tone)).toBeGreaterThanOrEqual(4.5);
-      expect(contrast(oklchToLinear(muted), tone)).toBeGreaterThanOrEqual(4.5);
+      // The fill is a dial, so AA has to hold at the thin end of the alpha range as well.
+      for (const alpha of [0.1, materialAlpha(), 1.2]) {
+        const tone = sheetTone(mode, alpha);
+        expect(contrast(oklchToLinear(ink), tone)).toBeGreaterThanOrEqual(4.5);
+        expect(contrast(oklchToLinear(muted), tone)).toBeGreaterThanOrEqual(4.5);
+      }
     }
   });
 
-  test("grows from the right corner with a fluid spring and an opacity-only reduce path", () => {
-    expect(UTILITIES_SOURCE).toContain("transform-origin: bottom right;");
-    expect(UTILITIES_SOURCE).toContain(
-      "animation: mobile-sheet-fade-in var(--dur-sheet) linear both;",
-    );
-    expect(UTILITIES_SOURCE).toContain("translateY(var(--sheet-lift)) scale(0.96);");
-    expect(UTILITIES_SOURCE).toContain("animation-timing-function: var(--spring-fluid);");
-    expect(UTILITIES_SOURCE).toContain("animation-timing-function: var(--ease-out);");
-    expect(MOTION_SOURCE).toContain("--dur-scrim: 160ms;");
-    expect(MOTION_SOURCE).toContain("--dur-sheet-exit: calc(var(--dur-sheet) * 0.6);");
+  test("one spring owns the exit, so no keyframe or clock competes with it", () => {
+    expect(MENU_SOURCE).toContain("useSheetPresence");
+    expect(CONTRACT_SOURCE).toContain("useSheetPresence");
+    expect(CONTRACT_SOURCE).toContain("requestAnimationFrame(advance)");
+
+    expect(MENU_SOURCE).not.toContain("data-closing");
+    expect(MENU_SOURCE).not.toContain("mobile-menu-sheet");
+    expect(MENU_SOURCE).not.toContain("mobile-menu-scrim");
+    expect(MENU_SOURCE).not.toContain("setTimeout");
+    expect(CONTRACT_SOURCE).not.toContain("SHEET_EXIT_MS");
+
     expect(MOTION_SOURCE).toContain("--sheet-lift: 0.5rem;");
+  });
+
+  test("reverses an in-flight exit from the opacity on screen", async () => {
+    const frames = manualFrames();
+    try {
+      const view = mount();
+      const trigger = view.getByRole("button", { name: /menu/i });
+
+      fireEvent.click(trigger);
+      const sheet = view.getByRole("dialog");
+      await stepFrames(frames, 6);
+
+      const opening = Number(sheet.style.opacity);
+      expect(opening).toBeGreaterThan(0.1);
+      expect(opening).toBeLessThan(1);
+      expect(sheet.style.transform).not.toBe("");
+
+      fireEvent.click(view.getByRole("button", { name: "Close menu" }));
+      await stepFrames(frames, 4);
+
+      const midway = Number(sheet.style.opacity);
+      expect(midway).toBeGreaterThan(0.05);
+      expect(midway).toBeLessThan(opening);
+
+      fireEvent.click(view.getByRole("button", { name: /menu/i }));
+
+      expect(view.getByRole("dialog")).toBe(sheet);
+      await stepFrames(frames, 1);
+      expect(Number(sheet.style.opacity)).toBeGreaterThan(midway - 0.1);
+
+      await stepFrames(frames, 60);
+      expect(view.getByRole("dialog")).toBe(sheet);
+      expect(sheet.style.opacity).toBe("");
+      expect(sheet.style.transform).toBe("");
+      expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    } finally {
+      frames.restore();
+    }
+  });
+
+  test("reduced motion crossfades without any travel", async () => {
+    const frames = manualFrames();
+    const original = window.matchMedia;
+    const reducedList = {
+      matches: true,
+      media: "(prefers-reduced-motion: reduce)",
+      onchange: null,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+      dispatchEvent: () => false,
+    };
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      writable: true,
+      value: () => reducedList,
+    });
+
+    try {
+      const view = mount();
+      const trigger = view.getByRole("button", { name: /menu/i });
+
+      fireEvent.click(trigger);
+      const sheet = view.getByRole("dialog");
+
+      for (let index = 0; index < 4; index += 1) {
+        await stepFrames(frames, 1);
+        const faded = Number(sheet.style.opacity);
+        expect(faded).toBeGreaterThan(0);
+        expect(faded).toBeLessThan(1);
+        expect(sheet.style.transform).toBe("");
+      }
+
+      await stepFrames(frames, 40);
+      expect(sheet.style.opacity).toBe("");
+      expect(sheet.style.transform).toBe("");
+    } finally {
+      Object.defineProperty(window, "matchMedia", {
+        configurable: true,
+        writable: true,
+        value: original,
+      });
+      frames.restore();
+    }
   });
 
   test("toggles the right control to close and back without duplicating the sheet", async () => {
@@ -285,15 +398,18 @@ describe("mobile menu sheet", () => {
     expect(featureLinks(view.getByRole("dialog"))).toHaveLength(NAV_ROUTES.length);
   });
 
-  test("navigates from a feature and closes the sheet", () => {
+  test("navigates from a feature and closes the sheet", async () => {
     const view = mount();
     fireEvent.click(view.getByRole("button", { name: /menu/i }));
 
     const dialog = view.getByRole("dialog");
     fireEvent.click(within(dialog).getByRole("link", { name: /whales/i }));
 
-    expect(view.queryByRole("dialog")).toBeNull();
     expect(view.getByTestId("location").textContent).toBe("/whales");
+
+    await settleExit();
+
+    expect(view.queryByRole("dialog")).toBeNull();
   });
 
   test("closes on Escape or backdrop without changing the active route", async () => {

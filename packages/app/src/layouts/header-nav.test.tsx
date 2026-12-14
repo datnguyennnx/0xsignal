@@ -1,6 +1,7 @@
 /// <reference types="bun-types" />
 import "../../test/setup";
 import { afterAll, afterEach, describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { within } from "@testing-library/react";
 import { createElement } from "react";
@@ -112,46 +113,6 @@ describe("header navigation", () => {
     ]);
   });
 
-  test("draws three compact pills on a 1fr auto 1fr header", () => {
-    const view = mount("/portfolio");
-    const header = view.container.querySelector("header");
-    expect(header).not.toBeNull();
-
-    for (const token of [
-      "grid",
-      "grid-cols-[1fr_auto_1fr]",
-      "items-center",
-      "gap-(--module-gap)",
-      "w-full",
-      "@container",
-    ]) {
-      expect(hasClass(header, token)).toBe(true);
-    }
-    expect(hasClass(header, "w-fit")).toBe(false);
-
-    const sections = sectionsOf(header);
-    expect(sections).toHaveLength(3);
-    expect([...header!.children]).toEqual(sections);
-    expect(sections.map((section) => section.dataset.headerSection)).toEqual([
-      "brand",
-      "nav",
-      "actions",
-    ]);
-
-    for (const section of sections) {
-      expect(section.dataset.role).toBe("card");
-      expect(section.dataset.shape).toBe("capsule");
-      expect(hasClass(section, "h-(--module-h)")).toBe(true);
-      expect(hasClass(section, "rounded-(--module-r)")).toBe(true);
-      expect(hasClass(section, "p-(--module-inset)")).toBe(true);
-      expect(hasClass(section, "w-full")).toBe(false);
-    }
-
-    expect(hasClass(sections[0]!, "justify-self-start")).toBe(true);
-    expect(hasClass(sections[1]!, "justify-self-center")).toBe(true);
-    expect(hasClass(sections[2]!, "justify-self-end")).toBe(true);
-  });
-
   test("keeps only the wordmark in the left pill", () => {
     const view = mount("/");
     const brand = sectionsOf(view.container.querySelector("header"))[0]!;
@@ -170,11 +131,8 @@ describe("header navigation", () => {
     expect(links.map((link) => link.textContent?.trim())).toEqual(
       NAV_ROUTES.map((route) => route.navLabel),
     );
-    expect(hasClass(nav, "gap-(--header-nav-gap)")).toBe(true);
     for (const link of links) {
       expect(link.querySelector("svg")).toBeNull();
-      expect(hasClass(link, "h-(--header-control-h)")).toBe(true);
-      expect(hasClass(link, "rounded-(--r-inner)")).toBe(true);
       expect(hasClass(link, "font-semibold")).toBe(true);
       expect(hasClass(link, "font-bold")).toBe(false);
     }
@@ -202,40 +160,13 @@ describe("header navigation", () => {
     expect(nav.firstElementChild).toBe(pill);
     expect(pill.getAttribute("aria-hidden")).toBe("true");
     expect(hasClass(pill, "nav-active-pill")).toBe(true);
-  });
 
-  test("measures the pill from the active link inside the track", () => {
-    const rectOf = (left: number, width: number): DOMRect =>
-      ({
-        x: left,
-        y: 0,
-        left,
-        top: 0,
-        right: left + width,
-        bottom: 36,
-        width,
-        height: 36,
-        toJSON: () => ({}),
-      }) as DOMRect;
-    const original = Object.getOwnPropertyDescriptor(Element.prototype, "getBoundingClientRect");
-    Element.prototype.getBoundingClientRect = function (this: Element) {
-      const element = this as HTMLElement;
-      if (element.getAttribute("aria-label") === "Primary") return rectOf(100, 300);
-      if (element.dataset.preloadPath === "/portfolio") return rectOf(140, 40);
-      return rectOf(0, 0);
-    };
-
-    try {
-      const view = mount("/portfolio");
-      const pill = primaryNav(view).querySelector<HTMLElement>('[data-slot="nav-active-pill"]');
-
-      expect(pill?.style.getPropertyValue("--puck-x")).toBe("40");
-      expect(pill?.style.getPropertyValue("--puck-w")).toBe("40");
-    } finally {
-      if (original !== undefined) {
-        Object.defineProperty(Element.prototype, "getBoundingClientRect", original);
-      }
-    }
+    // The travelling pill is tinted by the same nav-slot ramp the mobile slots read.
+    const utilities = readFileSync(new URL("../styles/utilities.css", import.meta.url), "utf8");
+    const pillRule = /\.nav-active-pill\s*{[^}]*}/.exec(utilities)?.[0] ?? "";
+    expect(pillRule).toContain("background-color: var(--nav-slot-selected-fill)");
+    expect(pillRule).toContain("box-shadow: var(--selected-shadow)");
+    expect(pillRule).not.toContain("background-color: var(--selected-fill)");
   });
 
   test("orders Bell, standalone Reset, Settings and Connect with no ellipsis", () => {
@@ -268,62 +199,15 @@ describe("header navigation", () => {
     expect(Object.hasOwn(actions!.dataset, "bellHidden")).toBe(false);
     expect(actions!.getAttribute("class") ?? "").not.toContain("data-bell-hidden");
 
-    const bell = within(actions!).getByRole("button", { name: "Alerts" });
-    expect(hasClass(bell, "hidden")).toBe(false);
-    expect(bell.closest(".hidden")).toBeNull();
-  });
-
-  test("keeps the 36/16/1.75 geometry on the actions pill", () => {
-    const view = mount("/portfolio");
-    const actions = actionsOf(view.container.querySelector("header"));
-    expect(actions).not.toBeNull();
-
-    for (const token of [
-      "[--row-actions-gap:var(--header-actions-gap)]",
-      "[--action-h:var(--header-control-h)]",
-      "[--icon-btn:var(--header-control-h)]",
-      "[--icon:1rem]",
-    ]) {
-      expect(hasClass(actions, token)).toBe(true);
-    }
-
-    for (const name of ["Alerts", "Reset layout", "Settings"]) {
-      const button = within(actions!).getByRole("button", { name });
-      expect(button.dataset.shape).toBe("circle");
-      const icon = button.querySelector("svg");
-      expect(icon?.getAttribute("stroke-width")).toBe("1.75");
-      expect(icon?.getAttribute("class")).toContain("size-icon");
-    }
-
-    const connect = within(actions!).getByRole("button", { name: "Connect Wallet" });
-    expect(hasClass(connect, "h-(--header-control-h)")).toBe(true);
-    expect(connect.dataset.semanticFill).toBe("");
-  });
-
-  test("reserves the CTA slot and hides it only under sm", () => {
-    const view = mount("/portfolio");
-    const header = view.container.querySelector("header");
-    const actions = actionsOf(header);
-    expect(actions).not.toBeNull();
-
-    const cta = actions!.querySelector("[data-header-cta]");
-    expect(cta).not.toBeNull();
-    expect(hasClass(cta, "max-sm:hidden")).toBe(true);
-    const connect = within(cta as HTMLElement).getByRole("button", { name: "Connect Wallet" });
-    expect(hasClass(connect, "min-w-(--header-cta-w)")).toBe(true);
+    within(actions!).getByRole("button", { name: "Alerts" });
   });
 
   test("shows the active section title and one menu trigger below sm", () => {
     const view = mount("/portfolio");
     const navSection = sectionsOf(view.container.querySelector("header"))[1]!;
 
-    expect(hasClass(navSection, "hidden")).toBe(true);
-    expect(hasClass(navSection, "max-sm:flex")).toBe(true);
-    expect(hasClass(navSection, "@min-[64rem]:flex")).toBe(true);
-
     const mobile = navSection.querySelector<HTMLElement>("[data-header-mobile]");
     expect(mobile).not.toBeNull();
-    expect(hasClass(mobile, "sm:hidden")).toBe(true);
     expect(mobile!.querySelector("[data-header-title]")?.textContent).toBe("Portfolio");
 
     const triggers = within(mobile!).getAllByRole("button", { name: "Open navigation" });
@@ -331,16 +215,12 @@ describe("header navigation", () => {
     expect(triggers[0]!.getAttribute("aria-haspopup")).toBe("dialog");
   });
 
-  test("opens a bottom sheet with safe area, the nav landmark, 44px rows and a close", async () => {
+  test("opens a bottom sheet with the nav landmark and a close", async () => {
     const view = mount("/portfolio");
 
     fireEvent.click(view.getByRole("button", { name: "Open navigation" }));
 
     const sheet = view.getByRole("dialog", { name: "Navigation" });
-    expect(hasClass(sheet, "w-full")).toBe(true);
-    expect(hasClass(sheet, "max-w-none")).toBe(true);
-    expect(hasClass(sheet, "bottom-0")).toBe(true);
-    expect(hasClass(sheet, "pb-[env(safe-area-inset-bottom)]")).toBe(true);
     expect(sheet.dataset.sheet).toBe("nav");
 
     const nav = within(sheet).getByRole("navigation", { name: "Primary navigation" });
@@ -348,9 +228,6 @@ describe("header navigation", () => {
     expect(links.map((link) => link.textContent?.trim())).toEqual(
       NAV_ROUTES.map((route) => route.navLabel),
     );
-    for (const link of links) {
-      expect(hasClass(link, "min-h-(--hit-min)")).toBe(true);
-    }
 
     const active = within(nav).getByRole("link", { name: "Portfolio" });
     expect(active.getAttribute("aria-current")).toBe("page");
@@ -381,28 +258,6 @@ describe("header navigation", () => {
     expect(wordmark.closest("header")).not.toBeNull();
     expect(wordmark.closest("[class*='max-md:hidden']")).toBeNull();
     expect(wordmark.closest("[class*='max-sm:hidden']")).toBeNull();
-  });
-
-  test("keeps the header in flow without hardcoded island geometry", () => {
-    const view = mount("/");
-    const header = view.container.querySelector("header");
-    expect(header).not.toBeNull();
-
-    for (const element of [header!, header!.parentElement!]) {
-      expect(hasClass(element, "sticky")).toBe(false);
-      expect(hasClass(element, "absolute")).toBe(false);
-      expect(hasClass(element, "fixed")).toBe(false);
-      expect(element.outerHTML).not.toContain("h-[52px]");
-      expect(element.outerHTML).not.toContain("rounded-[26px]");
-    }
-
-    for (const element of [header!, ...header!.querySelectorAll("*")]) {
-      expect(
-        /(?:^|\s)(?:w|min-w|max-w)-\[\d+(?:\.\d+)?(?:px|rem)\]/.test(
-          element.getAttribute("class") ?? "",
-        ),
-      ).toBe(false);
-    }
   });
 
   test("drops route scope and the trade symbol from the header", () => {

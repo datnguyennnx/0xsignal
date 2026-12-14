@@ -7,13 +7,11 @@ import { surfaceAttrs } from "@/components/surface/surface-attrs";
 import { useLightRef } from "@/lib/light/use-light-ref";
 
 type MobileGlassIconButtonSize = "primary" | "secondary";
-type MobileGlassIconButtonSurface = "glass" | "flat";
 
 interface MobileGlassIconButtonProps {
   readonly label: string;
   readonly icon: LucideIcon;
   readonly size?: MobileGlassIconButtonSize | undefined;
-  readonly surface?: MobileGlassIconButtonSurface | undefined;
   readonly pressed?: boolean | undefined;
   readonly filled?: boolean | undefined;
   readonly disabled?: boolean | undefined;
@@ -23,18 +21,23 @@ interface MobileGlassIconButtonProps {
   readonly testId?: string | undefined;
 }
 
-const GLASS_SURFACE = surfaceAttrs({ role: "control" });
+/* Standalone icons ride the pill glass; the paint comes from the role, never from a caller. */
+const GLASS_SURFACE = surfaceAttrs({ role: "pill" });
 
-function buttonClass(size: MobileGlassIconButtonSize, pressed: boolean | undefined): string {
+/* One icon box for the mobile chrome: a 36px pill sitting in a 44px target. A control that paints
+   its own surface reuses these instead of declaring a second geometry. */
+export const MOBILE_ICON_BOX_CLASS =
+  "relative box-border inline-flex size-[36px] max-h-[36px] max-w-[36px] min-h-0 min-w-0 shrink-0 items-center justify-center rounded-full p-0 [--ctl-h:36px]";
+export const MOBILE_ICON_HIT_CLASS = "hit-area [--hit-min:44px]";
+export const MOBILE_ICON_GLYPH_CLASS = "size-[18px]";
+
+function buttonClass(pressed: boolean | undefined): string {
   return cn(
-    "relative box-border inline-flex shrink-0 items-center justify-center rounded-full p-0",
-    "min-h-0 min-w-0 hit-area [--hit-min:44px]",
+    MOBILE_ICON_BOX_CLASS,
+    MOBILE_ICON_HIT_CLASS,
     "focus-ring press motion-control [--press-scale:0.96]",
-    "text-muted-foreground hover:text-foreground active:bg-(--state-hover-fill) active:text-foreground",
+    "text-muted-foreground hover:text-foreground active:text-foreground",
     "disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-(--state-disabled-opacity)",
-    size === "primary"
-      ? "size-[40px] max-h-[40px] max-w-[40px] [--ctl-h:40px]"
-      : "size-[36px] max-h-[36px] max-w-[36px] [--ctl-h:36px]",
     pressed === true ? "bg-(--state-selected-fill) text-brand" : undefined,
   );
 }
@@ -43,7 +46,6 @@ export function MobileGlassIconButton({
   label,
   icon,
   size = "secondary",
-  surface = "glass",
   pressed,
   filled = false,
   disabled = false,
@@ -54,14 +56,12 @@ export function MobileGlassIconButton({
 }: MobileGlassIconButtonProps) {
   const lightRef = useLightRef();
   const Icon = icon;
-  const glass = surface === "glass";
-  const glassProps = glass ? { ...GLASS_SURFACE, "data-shape": "circle" } : {};
-  const className = buttonClass(size, pressed);
+  const className = buttonClass(pressed);
   const glyph = (
     <>
       <Icon
         aria-hidden="true"
-        className="size-[18px]"
+        className={MOBILE_ICON_GLYPH_CLASS}
         strokeWidth={1.75}
         fill={filled ? "currentColor" : "none"}
       />
@@ -72,12 +72,13 @@ export function MobileGlassIconButton({
   if (to !== undefined) {
     return (
       <Link
-        {...glassProps}
-        ref={glass ? lightRef : undefined}
+        {...GLASS_SURFACE}
+        data-shape="circle"
+        ref={lightRef}
         to={to}
         aria-label={label}
         data-mobile-icon-button={size}
-        data-mobile-icon-surface={surface}
+        data-mobile-icon-surface="glass"
         data-testid={testId}
         className={className}
       >
@@ -88,15 +89,16 @@ export function MobileGlassIconButton({
 
   return (
     <button
-      {...glassProps}
-      ref={glass ? lightRef : undefined}
+      {...GLASS_SURFACE}
+      data-shape="circle"
+      ref={lightRef}
       type="button"
       aria-label={label}
       aria-pressed={pressed}
       disabled={disabled}
       onClick={onClick}
       data-mobile-icon-button={size}
-      data-mobile-icon-surface={surface}
+      data-mobile-icon-surface="glass"
       data-testid={testId}
       className={className}
     >

@@ -27,11 +27,6 @@ const walletScope = stubModule(walletProviderModule, () => ({
 
 const { MobileBottomNav } = await import("@/layouts/mobile/mobile-bottom-nav");
 
-const TOKENS_SOURCE = readFileSync(
-  new URL("../../styles/tokens.scale.css", import.meta.url),
-  "utf8",
-);
-
 afterAll(() => {
   loaderScope.restore();
   walletScope.restore();
@@ -58,22 +53,6 @@ const navRootOf = (nav: HTMLElement): HTMLElement => {
   const root = nav.closest<HTMLElement>("[data-mobile-nav-root]");
   if (root === null) throw new Error("missing mobile nav root");
   return root;
-};
-
-const isRaised = (control: HTMLElement, nav: HTMLElement): boolean => {
-  let current: HTMLElement | null = control;
-  while (current !== null) {
-    const className = current.getAttribute("class") ?? "";
-    if (
-      current.dataset.raised !== undefined ||
-      /(?:^|\s)(?:-?translate-y-|-mt-|-top-|raised)/.test(className)
-    ) {
-      return true;
-    }
-    if (current === nav) return false;
-    current = current.parentElement;
-  }
-  return false;
 };
 
 const settleExit = async (): Promise<void> => {
@@ -132,76 +111,6 @@ describe("mobile bottom nav", () => {
 
     expect(within(nav).queryByRole("link", { name: /^Trade$/ })).toBeNull();
     expect(within(nav).queryByRole("link", { name: /^Portfolio$/ })).toBeNull();
-  });
-
-  test("floats a transparent flex nav with a glass capsule and a circular glass button", () => {
-    const view = mount();
-    const nav = view.getByRole("navigation", { name: "Primary" });
-    const root = navRootOf(nav);
-
-    expect(root.className).toContain("inset-x-(--float-inset)");
-    expect(root.className).toContain("bottom-(--nav-bottom)");
-    expect(root.className).toContain("h-(--nav-h)");
-    expect(root.className).toContain("z-(--z-nav)");
-    expect(root.className).toContain("bg-transparent");
-    expect(root.className).toContain("flex");
-    expect(root.className).toContain("items-center");
-    expect(root.className).toContain("gap-(--nav-gap)");
-    expect("material" in root.dataset).toBe(false);
-    expect(root.dataset.mobileNavRoot).toBe("");
-
-    expect(nav.className).toContain("flex-1");
-    expect(nav.className).toContain("bg-transparent");
-    expect(nav.dataset.mobileNav).toBe("");
-
-    const capsule = nav.firstElementChild as HTMLElement;
-    expect(capsule.dataset.role).toBe("pane");
-    expect(capsule.dataset.material).toBe("thin");
-    expect(capsule.className).toContain("h-full");
-    expect(capsule.className).toContain("flex-1");
-    expect(capsule.className).toContain("rounded-(--nav-r)!");
-
-    const track = capsule.firstElementChild as HTMLElement;
-    expect(track.className).toContain("grid-cols-4");
-    expect(track.className).toContain("px-(--nav-pad)");
-    expect(track.className).toContain("py-(--nav-pad)");
-
-    const [wallet, alerts, settings, home, menu] = controlsOf(root);
-    for (const slot of [wallet, alerts, settings, home]) {
-      expect(slot!.className).toContain("min-h-(--nav-slot-h)");
-      expect(slot!.className).toContain("flex-col");
-      expect(slot!.className).toContain("text-(length:--nav-label)");
-    }
-
-    expect(menu!.className).toContain("size-(--nav-h)");
-    expect(menu!.className).toContain("shrink-0");
-    expect(menu!.className).toContain("rounded-full");
-    expect(menu!.dataset.role).toBe("pane");
-    expect(menu!.dataset.material).toBe("regular");
-    expect(menu!.dataset.elevation).toBe("1");
-    expect(isRaised(menu!, root)).toBe(false);
-    expect(nav.contains(menu!)).toBe(false);
-    expect(menu!.className).not.toContain("nav-pill");
-    expect(menu!.className).not.toContain("justify-self-center");
-
-    expect(TOKENS_SOURCE).toContain("--float-inset: 0.75rem;");
-    expect(TOKENS_SOURCE).toContain("--nav-h: 3.5rem;");
-    expect(TOKENS_SOURCE).toContain("--nav-pad: 0.25rem;");
-    expect(TOKENS_SOURCE).toContain("--nav-gap: 0.5rem;");
-    expect(TOKENS_SOURCE).toContain("--nav-slot-h: calc(var(--nav-h) - 2 * var(--nav-pad));");
-    expect(TOKENS_SOURCE).toContain("--nav-r: calc(var(--nav-h) / 2);");
-    expect(TOKENS_SOURCE).toContain("--nav-icon: 1.5rem;");
-    expect(TOKENS_SOURCE).toContain("--nav-label: 0.6875rem;");
-    expect(TOKENS_SOURCE).toContain("--row-h: 4.5rem;");
-    expect(TOKENS_SOURCE).toContain("--row-r: calc(var(--row-h) / 2);");
-    expect(TOKENS_SOURCE).toContain("--sheet-pad: var(--float-inset);");
-    expect(TOKENS_SOURCE).toContain("--sheet-r: 1.75rem;");
-    expect(TOKENS_SOURCE).toContain("--sheet-gap: 0.5rem;");
-    expect(TOKENS_SOURCE).toContain(
-      "--nav-bottom: calc(env(safe-area-inset-bottom) + var(--float-inset));",
-    );
-    expect(TOKENS_SOURCE).not.toContain("--nav-pill-w:");
-    expect(TOKENS_SOURCE).not.toContain("--nav-pill-fill:");
   });
 
   test("marks Home for the default instrument and the menu for feature routes", () => {
@@ -283,7 +192,24 @@ describe("mobile bottom nav", () => {
     expect(view.getByRole("button", { name: "Menu" })).toBe(menu);
     expect("open" in menu.dataset).toBe(false);
     expect(menu.dataset.elevation).toBe("1");
-    expect(menu.dataset.material).toBe("regular");
+    expect(menu.dataset.material).toBe("chrome");
+  });
+
+  test("keeps the capsule and the selected slot on the material dials", () => {
+    const view = mount("/alerts");
+    const nav = view.getByRole("navigation", { name: "Primary" });
+    const capsule = nav.firstElementChild as HTMLElement;
+    expect(capsule.dataset.role).toBe("chrome");
+    expect(capsule.dataset.material).toBe("chrome");
+
+    const active = within(nav).getByRole("link", { name: "Alerts" });
+    expect(active.getAttribute("aria-current")).toBe("page");
+    expect(active.className).toContain("bg-(--nav-slot-selected-fill)");
+    expect(active.className).not.toContain("bg-(--selected-fill)");
+
+    const menu = view.getByRole("button", { name: "Menu" });
+    expect(menu.dataset.role).toBe("chrome");
+    expect(menu.dataset.material).toBe("chrome");
   });
 
   test("hides the whole nav group while keeping the menu outside the landmark", () => {

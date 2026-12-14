@@ -8,12 +8,12 @@ import {
   registerSheetLayer,
   useScrollLock,
   useSheetDismissal,
-  useSheetExit,
   useSheetFocusReturn,
+  useSheetPresence,
 } from "@/components/overlays/sheet-contract";
+import { Surface } from "@/components/surface/surface";
 import { isOverlayOpen } from "@/components/ui/dialog-state";
 import { isNavActive } from "@/lib/nav-active";
-import { useLightRef } from "@/lib/light/use-light-ref";
 import { NAV_ROUTES } from "@/lib/routes";
 
 const FEATURE_DESCRIPTIONS: Record<string, string> = {
@@ -29,19 +29,25 @@ const descriptionFor = (route: (typeof NAV_ROUTES)[number]): string =>
 const PANEL_ID = "mobile-feature-menu";
 const MENU_OPEN_EVENT = "mobile:menu-open";
 
+/*
+ * The trigger is the nav capsule's chrome recipe, and while open it morphs to the sheet's overlay
+ * recipe so the control and the surface it opens share one glass tone instead of a second edge.
+ */
 const TRIGGER_CLASS =
-  "focus-ring motion-control press relative flex size-(--nav-h) shrink-0 items-center justify-center rounded-full text-foreground";
+  "focus-ring motion-control press relative flex size-(--nav-h) shrink-0 items-center justify-center rounded-(--nav-r)! text-foreground";
+
+const BUTTON_TYPE = { type: "button" } as const;
 
 const ICON_STACK_CLASS = "relative block size-(--nav-icon)";
 const ICON_CLASS = "mobile-nav-icon size-(--nav-icon)";
 
 const ROW_CLASS =
-  "focus-ring motion-control press flex min-h-(--row-h) items-center gap-(--space-2) rounded-(--row-r) px-(--space-2) py-(--space-1) text-foreground hover:bg-(--menu-pressed-fill) active:bg-(--menu-pressed-fill) data-active:bg-(--menu-selected-fill)";
+  "focus-ring motion-control press select-none flex min-h-(--row-h) items-center gap-(--space-2) rounded-(--row-r) px-(--space-2) py-(--space-1) text-foreground hover:bg-(--menu-pressed-fill) active:bg-(--menu-pressed-fill) data-active:bg-(--menu-selected-fill)";
 
 const SHEET_CLASS =
-  "mobile-menu-sheet fixed inset-x-(--float-inset) bottom-(--sheet-bottom) top-auto z-(--z-nav) m-0 h-fit max-h-(--sheet-max-h) w-auto max-w-none overflow-y-auto overscroll-contain scrollbar-none rounded-(--sheet-r) border-0 bg-(--menu-sheet-fill) p-(--sheet-pad) text-inherit shadow-(--menu-sheet-shadow)";
+  "origin-bottom-right fixed inset-x-(--float-inset) bottom-(--sheet-bottom) top-auto z-(--z-nav) m-0 h-fit max-h-(--sheet-max-h) w-auto max-w-none overflow-y-auto overscroll-contain scrollbar-none rounded-(--sheet-r) border-0 p-(--sheet-pad) text-inherit";
 
-const SCRIM_CLASS = "mobile-menu-scrim fixed inset-0 z-[calc(var(--z-nav)-1)] bg-(--menu-scrim)";
+const SCRIM_CLASS = "fixed inset-0 z-[calc(var(--z-nav)-1)] bg-(--menu-scrim)";
 
 interface MobileMenuSheetProps {
   readonly active?: boolean | undefined;
@@ -51,106 +57,81 @@ export function MobileMenuSheet({ active = false }: MobileMenuSheetProps = {}) {
   const { pathname } = useLocation();
   const [openedPathname, setOpenedPathname] = useState<string | null>(null);
   const [portalHost, setPortalHost] = useState<HTMLElement | null>(null);
-  const triggerRef = useRef<HTMLButtonElement | null>(null);
   const panelRef = useRef<HTMLDialogElement | null>(null);
-  const lightRef = useLightRef();
   const focusReturn = useSheetFocusReturn();
   const open = openedPathname === pathname;
+  /* One spring owns the exit in both directions, so a reopen reverses from the value on screen. */
+  const { mounted, attachSheet, attachScrim } = useSheetPresence(open);
 
   const close = useCallback((): void => {
     setOpenedPathname(null);
   }, []);
 
-  const { closing, requestClose, cancelClose, closeNow } = useSheetExit(close);
-  const mounted = open || closing;
-
-  const setTriggerRef = useCallback(
-    (node: HTMLButtonElement | null): (() => void) => {
-      triggerRef.current = node;
-      if (node !== null) {
-        const shell = node.closest('[data-shell="mobile"]');
-        setPortalHost(shell instanceof HTMLElement ? shell : document.body);
-      }
-      return lightRef(node);
-    },
-    [lightRef],
-  );
-
   const setPanelRef = useCallback(
     (node: HTMLDialogElement | null) => {
       panelRef.current = node;
+      attachSheet(node);
       if (node === null) return () => {};
-      const releaseLayer = registerSheetLayer(node);
-      const releaseFocus = focusReturn.attach(node, triggerRef.current);
-      return () => {
-        releaseFocus();
-        releaseLayer();
-      };
+      focusReturn.capture(document.querySelector<HTMLElement>("[data-menu-trigger]"));
+      return registerSheetLayer(node, 0, () => {
+        close();
+        return true;
+      });
     },
-    [focusReturn],
+    [attachSheet, close, focusReturn],
   );
 
-  useScrollLock(open);
+  useEffect(() => {
+    if (mounted) return;
+    focusReturn.release();
+  }, [mounted, focusReturn]);
+
+  useScrollLock(mounted);
   useSheetDismissal({
     active: open,
     rootRef: panelRef,
-    onDismiss: requestClose,
+    onDismiss: close,
     blocked: isOverlayOpen,
   });
 
   useEffect(() => {
-    if (!open) return () => {};
-    const handlePopState = (): void => {
-      closeNow();
-    };
-    window.addEventListener("popstate", handlePopState);
-    return () => {
-      window.removeEventListener("popstate", handlePopState);
-    };
-  }, [open, closeNow]);
-
-  useEffect(() => {
     const handleMenuOpen = (): void => {
-      cancelClose();
+      const shell = document.querySelector('[data-shell="mobile"]');
+      setPortalHost(shell instanceof HTMLElement ? shell : document.body);
       setOpenedPathname(pathname);
     };
     window.addEventListener(MENU_OPEN_EVENT, handleMenuOpen);
     return () => {
       window.removeEventListener(MENU_OPEN_EVENT, handleMenuOpen);
     };
-  }, [pathname, cancelClose]);
+  }, [pathname]);
 
   useEffect(() => {
-    if (!open) return () => {};
+    if (!open || !mounted) return () => {};
     const firstRow = document.querySelector<HTMLElement>(`#${PANEL_ID} a[href]`);
     firstRow?.focus();
     return () => {};
-  }, [open]);
+  }, [open, mounted]);
 
   /* Stay inside the mobile shell so the scrim and sheet share the nav's stacking context. */
   return (
     <>
-      <button
-        ref={setTriggerRef}
-        type="button"
+      <Surface
+        as="button"
+        surfaceRole={open ? "overlay" : "chrome"}
+        {...BUTTON_TYPE}
         aria-label={open ? "Close menu" : "Menu"}
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={open ? PANEL_ID : undefined}
-        data-role="pane"
-        data-material={open ? "thick" : "regular"}
-        data-elevation={open ? "2" : "1"}
         data-menu-trigger=""
         data-active={active || open || undefined}
         data-open={open || undefined}
         className={TRIGGER_CLASS}
-        onClick={() => {
-          if (open) {
-            requestClose();
-            return;
-          }
-          cancelClose();
-          setOpenedPathname(pathname);
+        onClick={(event) => {
+          const shell = event.currentTarget.closest('[data-shell="mobile"]');
+          setPortalHost(shell instanceof HTMLElement ? shell : document.body);
+          setOpenedPathname(open ? null : pathname);
         }}
       >
         <span className={ICON_STACK_CLASS}>
@@ -165,25 +146,26 @@ export function MobileMenuSheet({ active = false }: MobileMenuSheetProps = {}) {
             strokeWidth={1.75}
           />
         </span>
-      </button>
+      </Surface>
 
       {mounted && portalHost !== null
         ? createPortal(
             <>
               <div
+                ref={attachScrim}
                 data-overlay-backdrop=""
-                data-closing={closing || undefined}
                 aria-hidden="true"
                 className={SCRIM_CLASS}
-                onClick={requestClose}
+                onClick={close}
               />
               <dialog
                 {...{ open: true }}
                 ref={setPanelRef}
                 id={PANEL_ID}
                 aria-label="Menu"
+                data-role="overlay"
+                data-material="thick"
                 data-sheet="menu"
-                data-closing={closing || undefined}
                 className={SHEET_CLASS}
               >
                 <div className="flex flex-col gap-1">

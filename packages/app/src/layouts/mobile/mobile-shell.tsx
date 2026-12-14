@@ -3,10 +3,10 @@ import { createContext, useContext, useMemo, useState, type ReactNode } from "re
 import { MobileBottomNav } from "./mobile-bottom-nav";
 
 export const MOBILE_MAIN_CLASS =
-  "flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto px-(--app-page-pad) pt-[max(0.75rem,env(safe-area-inset-top))] pb-(--mobile-nav-h)";
+  "flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overscroll-contain px-(--app-page-pad) pt-[max(0.75rem,env(safe-area-inset-top))] pb-(--mobile-nav-h)";
 
 export const MOBILE_MAIN_FULLSCREEN_CLASS =
-  "flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto px-(--app-page-pad) pt-[max(0.75rem,env(safe-area-inset-top))] pb-[env(safe-area-inset-bottom)]";
+  "flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overscroll-contain px-(--app-page-pad) pt-[max(0.75rem,env(safe-area-inset-top))] pb-[env(safe-area-inset-bottom)]";
 
 interface MobileChrome {
   readonly hidden: boolean;

@@ -6,6 +6,7 @@ import { isNavActive } from "@/lib/nav-active";
 import { usePreloadOnIntent } from "@/lib/preload-routes";
 import { NAV_ROUTES } from "@/lib/routes";
 
+/** Desktop nav links: the selected one takes the shared ink; the pill behind it holds the tint. */
 const NAV_LINK_CLASS =
   "focus-ring type-label motion-control press relative inline-flex h-(--header-control-h) shrink-0 items-center rounded-(--r-inner) px-(--control-px) font-semibold text-muted-foreground hover:bg-(--control-hover-bg) hover:text-foreground data-active:text-(--selected-ink)";
 
