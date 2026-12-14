@@ -1,11 +1,12 @@
 import type { ComponentType, ReactNode } from "react";
 
-import type { PanelComponentProps } from "@/components/side-panel-types";
+import type { PanelComponentProps, SidePanelPresentation } from "@/components/side-panel-types";
 
 export interface PanelSlot {
   readonly kind: string;
   readonly title: string;
   readonly priority: number;
+  readonly mobilePresentation?: SidePanelPresentation;
   readonly load: () => Promise<{ readonly default: ComponentType<PanelComponentProps> }>;
 }
 

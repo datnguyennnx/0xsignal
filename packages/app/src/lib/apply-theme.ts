@@ -1,4 +1,4 @@
-import { isViewTransition, VIEW_TRANSITION_ATTR } from "./view-transition";
+import { withViewTransition } from "./view-transition";
 
 export type ThemeMode = "dark" | "light";
 
@@ -43,21 +43,13 @@ function writeRootTheme(theme: ThemeMode): void {
   root.style.colorScheme = theme;
 }
 
-function prefersReducedMotion(): boolean {
-  return (
-    typeof window !== "undefined" &&
-    typeof window.matchMedia === "function" &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches
-  );
-}
-
 /**
  * The only DOM write for a palette swap. `commit` carries the React state that
  * drives the toggle, so the snapshots and the icon agree on one theme.
  *
- * The transition start stays local rather than reusing `withViewTransition`:
- * the store is eager and clears its own attribute after the commit, while the
- * overlay helper owns the lazy route path. Only the guard is shared.
+ * The swap is a page-sized cross-fade, so it runs through the shared view
+ * transition owner with the default `page` scope: the root snapshots carry it
+ * and the settle cleanup stays in one place.
  *
  * `writeRootTheme` runs synchronously inside the transition callback, so the
  * new snapshot is painted from the new palette even though React commits the
@@ -74,26 +66,13 @@ export function applyTheme(
     return;
   }
 
-  const update = () => {
-    commit();
-    writeRootTheme(theme);
-  };
-
-  const start: unknown = Reflect.get(document, "startViewTransition");
-  if (options?.animate === false || prefersReducedMotion() || typeof start !== "function") {
-    update();
-    return;
-  }
-
-  const root = document.documentElement;
-  root.dataset.viewTransition = "active";
-  const transition: unknown = Reflect.apply(start, document, [update]);
-  const finished = isViewTransition(transition) ? transition.finished : Promise.resolve();
-  void finished
-    .catch(() => {})
-    .finally(() => {
-      root.removeAttribute(VIEW_TRANSITION_ATTR);
-    });
+  withViewTransition(
+    () => {
+      commit();
+      writeRootTheme(theme);
+    },
+    { animate: options?.animate },
+  );
 }
 
 export function applyThemePreference(
