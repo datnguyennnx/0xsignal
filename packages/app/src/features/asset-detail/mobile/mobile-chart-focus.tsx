@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { cn } from "cn";
 
+import { Surface } from "@/components/surface/surface";
 import { Button } from "@/components/ui/button";
 
 type EntrySide = "buy" | "sell";
@@ -24,9 +25,11 @@ const BOOK_FOCUS_HEIGHT = "h-[clamp(18rem,36dvh,28rem)]";
 
 const FOCUS_BAR_CLASS = cn(
   "fixed inset-x-0 bottom-0",
-  "z-(--z-bar) grid grid-cols-2 gap-1 border-t border-border/60",
-  "bg-(--surface-fill) px-(--app-page-pad) pt-1 pb-[calc(0.25rem+env(safe-area-inset-bottom))] backdrop-blur-(--material-blur)",
+  "z-(--z-bar) min-w-0 grid grid-cols-2 gap-1 rounded-none",
+  "ps-[max(var(--app-page-pad),var(--safe-left))] pe-[max(var(--app-page-pad),var(--safe-right))] pt-1 pb-[calc(0.25rem+env(safe-area-inset-bottom))]",
 );
+
+const INLINE_BAR_CLASS = "min-w-0 grid shrink-0 grid-cols-2 gap-1";
 
 export function MobileChartFocus({
   focus,
@@ -39,11 +42,42 @@ export function MobileChartFocus({
   account,
   onOpenEntry,
 }: MobileChartFocusProps) {
+  const quickActions = (
+    <>
+      <Button
+        type="button"
+        variant="outline"
+        className="text-gain"
+        onClick={() => {
+          onOpenEntry("buy");
+        }}
+      >
+        Buy
+      </Button>
+      <Button
+        type="button"
+        variant="outline"
+        className="text-loss"
+        onClick={() => {
+          onOpenEntry("sell");
+        }}
+      >
+        Sell
+      </Button>
+    </>
+  );
+
   return (
     <>
       {header}
 
-      <div className={cn("min-h-0 w-full shrink-0", focus ? undefined : CHART_STANDARD_HEIGHT)}>
+      {/* The chart owns horizontal pan and pinch; vertical swipes still scroll the page. */}
+      <div
+        className={cn(
+          "touch-pan-y min-h-0 w-full shrink-0",
+          focus ? undefined : CHART_STANDARD_HEIGHT,
+        )}
+      >
         {chart}
       </div>
 
@@ -74,34 +108,22 @@ export function MobileChartFocus({
         {account}
       </div>
 
-      {tradingAvailable && (
-        <fieldset
-          aria-label="Quick order"
-          data-testid={focus ? "chart-focus-quick-bar" : undefined}
-          className={cn("min-w-0 grid grid-cols-2 gap-1", focus ? FOCUS_BAR_CLASS : "shrink-0")}
-        >
-          <Button
-            type="button"
-            variant="outline"
-            className="text-gain"
-            onClick={() => {
-              onOpenEntry("buy");
-            }}
+      {tradingAvailable &&
+        (focus ? (
+          <Surface
+            as="fieldset"
+            surfaceRole="chrome"
+            aria-label="Quick order"
+            data-testid="chart-focus-quick-bar"
+            className={FOCUS_BAR_CLASS}
           >
-            Buy
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            className="text-loss"
-            onClick={() => {
-              onOpenEntry("sell");
-            }}
-          >
-            Sell
-          </Button>
-        </fieldset>
-      )}
+            {quickActions}
+          </Surface>
+        ) : (
+          <fieldset aria-label="Quick order" className={INLINE_BAR_CLASS}>
+            {quickActions}
+          </fieldset>
+        ))}
     </>
   );
 }

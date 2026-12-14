@@ -167,6 +167,7 @@ let sectionsMounts = 0;
 const ACCOUNT_SECTION_LABELS = ["Open Orders", "Assets", "Info"] as const;
 let walletMounts: string[] = [];
 let formFactor: FormFactor = "compact";
+let assetIndex: number | null = 0;
 let selectMarket = mock((_selection: unknown) => undefined);
 let backPicker = mock(() => undefined);
 let openPicker = mock(() => undefined);
@@ -199,14 +200,12 @@ function ChartPanelStub({
   interval,
   onIntervalChange,
   mode,
-  onOpenDetail,
   indicatorSheetOpen,
 }: {
   symbol: string;
   interval?: string;
   mode?: "root" | "detail";
   onIntervalChange?: (interval: string) => void;
-  onOpenDetail?: (() => void) | undefined;
   indicatorSheetOpen?: boolean | undefined;
 }) {
   const [indicators, setIndicators] = useState(0);
@@ -223,11 +222,6 @@ function ChartPanelStub({
       data-indicator-sheet={String(indicatorSheetOpen === true)}
     >
       <span data-testid="chart-indicators">{indicators}</span>
-      {chartMode === "root" && onOpenDetail !== undefined && (
-        <button type="button" onClick={onOpenDetail}>
-          Open chart detail
-        </button>
-      )}
       <button
         type="button"
         onClick={() => {
@@ -251,17 +245,24 @@ function ChartPanelStub({
 function OrderbookStub({
   symbol,
   layout,
+  lastPriceTone,
   onOpenDetail,
 }: {
   symbol: string;
   layout?: "full" | "compact";
+  lastPriceTone?: "up" | "down" | "neutral";
   onOpenDetail?: (() => void) | undefined;
 }) {
   useEffect(() => {
     orderbookMounts += 1;
   }, []);
   return (
-    <div data-testid="mobile-orderbook" data-symbol={symbol} data-layout={layout ?? "full"}>
+    <div
+      data-testid="mobile-orderbook"
+      data-symbol={symbol}
+      data-layout={layout ?? "full"}
+      data-last-tone={lastPriceTone ?? "neutral"}
+    >
       {onOpenDetail !== undefined && (
         <button type="button" onClick={onOpenDetail}>
           Open order book
@@ -281,9 +282,21 @@ function OrderbookStub({
   );
 }
 
-function BookDetailStub({ symbol, onBack }: { symbol: string; onBack?: (() => void) | undefined }) {
+function BookDetailStub({
+  symbol,
+  layout,
+  onBack,
+}: {
+  symbol: string;
+  layout?: "default" | "symmetric";
+  onBack?: (() => void) | undefined;
+}) {
   return (
-    <div data-testid="mobile-orderbook-detail" data-symbol={symbol}>
+    <div
+      data-testid="mobile-orderbook-detail"
+      data-symbol={symbol}
+      data-layout={layout ?? "default"}
+    >
       {onBack !== undefined && (
         <button type="button" aria-label="Back" onClick={onBack}>
           Back
@@ -428,7 +441,7 @@ const installStubs = (): void => {
         isLoading: false,
         error: null,
         getPrecision: () => ({ szDecimals: 2, maxLeverage: 50 }),
-        getAssetIndex: () => 0,
+        getAssetIndex: () => assetIndex,
         precisionMap: new Map(),
       }),
     })),
@@ -559,6 +572,7 @@ beforeEach(() => {
   sectionsMounts = 0;
   walletMounts = [];
   formFactor = "compact";
+  assetIndex = 0;
   initCalls = 0;
   selectMarket = mock((_selection: unknown) => undefined);
   backPicker = mock(() => undefined);
@@ -579,7 +593,7 @@ afterEach(() => {
   cleanup();
   document.querySelector("#overlay-root")?.replaceChildren();
   useAuthStore.setState({ token: null, isAuthenticated: false });
-  useMarketDataStore.setState({ initializeStreamClient: realInitializeStreamClient });
+  useMarketDataStore.setState({ initializeStreamClient: realInitializeStreamClient, trades: {} });
 });
 
 afterAll(() => {
@@ -600,6 +614,7 @@ describe("flat mobile trade root", () => {
     expect(chartMode(view)).toBe("root");
     expect(view.getByTestId("mobile-chart-panel")).not.toBeNull();
     expect(view.getByTestId("mobile-orderbook").dataset.layout).toBe("compact");
+    expect(view.queryByTestId("mobile-orderbook-detail") === null).toBe(true);
     expect(view.getByTestId("mobile-quick-order")).not.toBeNull();
     expect(view.container.querySelector("[data-account-sections]")).not.toBeNull();
     for (const label of ACCOUNT_SECTION_LABELS) {
@@ -607,20 +622,47 @@ describe("flat mobile trade root", () => {
     }
 
     const text = view.container.textContent ?? "";
-    expect(text).toContain("Bitcoin");
+    expect(text).toContain("BTC-USDC");
     expect(text).toContain("+2.04%");
+    expect(text).not.toContain("24h High");
     expect(text).not.toContain("Stats");
     expect(text).not.toContain("24h Change");
 
-    const chartContentMaterial = Array.from(
-      view.container.querySelectorAll("[data-material]"),
+    const cards = Array.from(view.container.querySelectorAll<HTMLElement>('[data-role="card"]'));
+    expect(cards.map((card) => card.dataset.surface)).toEqual([
+      "chart",
+      "trade-book",
+      "trade-form",
+    ]);
+    const [chartCard, bookCard, formCard] = cards;
+    const split = view.getByTestId("mobile-orderbook").closest<HTMLElement>("[data-trade-split]");
+    expect(split).not.toBeNull();
+    expect(split!.children).toHaveLength(2);
+    expect(split!.firstElementChild).toBe(bookCard!);
+    expect(split!.lastElementChild).toBe(formCard!);
+
+    expect(bookCard!.contains(view.getByTestId("mobile-orderbook"))).toBe(true);
+    expect(bookCard!.contains(view.getByTestId("mobile-quick-order"))).toBe(false);
+    expect(formCard!.contains(view.getByTestId("mobile-quick-order"))).toBe(true);
+    expect(formCard!.contains(view.getByTestId("mobile-orderbook"))).toBe(false);
+    expect(chartCard!.contains(view.getByTestId("mobile-chart-panel"))).toBe(true);
+    for (const card of [chartCard!, bookCard!, formCard!]) {
+      expect(
+        card.querySelectorAll('[data-role="card"], [data-role="pane"], [data-role="overlay"]'),
+      ).toHaveLength(0);
+      expect(card.querySelectorAll("[data-surface]")).toHaveLength(0);
+    }
+
+    const contentMaterial = Array.from(
+      view.container.querySelectorAll<HTMLElement>("[data-material]"),
     ).filter(
       (node) =>
         node.closest('[data-testid="mobile-quick-order"]') === null &&
         node.closest("[data-mobile-top-bar]") === null,
     );
-    expect(chartContentMaterial.length).toBe(0);
+    expect(contentMaterial).toHaveLength(0);
     expect(view.container.querySelectorAll("[data-mobile-icon-surface='glass']").length).toBe(2);
+    expect(view.container.querySelectorAll("[data-mobile-header-bar]").length).toBe(0);
     expect(view.container.querySelectorAll("[data-glass]").length).toBe(0);
 
     expect(chartMounts).toBe(1);
@@ -633,79 +675,15 @@ describe("flat mobile trade root", () => {
     expect(initCalls).toBe(0);
   });
 
-  test("composes the book and quick order in one 46/54 split with six levels a side", () => {
+  test("collapses to one form card when trading is unavailable", () => {
+    assetIndex = null;
     const view = renderShell();
-    const split = view.getByTestId("mobile-orderbook").closest<HTMLElement>("[data-trade-split]");
+    const cards = Array.from(view.container.querySelectorAll<HTMLElement>('[data-role="card"]'));
 
-    expect(split).not.toBeNull();
-    expect(split!.contains(view.getByTestId("mobile-quick-order"))).toBe(true);
-    expect(split!.contains(view.getByTestId("mobile-chart-panel"))).toBe(false);
-    expect(split!.contains(view.container.querySelector("[data-account-sections]")!)).toBe(false);
-    expect(split!.className).toContain("grid");
-    expect(split!.className).toContain("grid-cols-[46fr_54fr]");
-    expect(split!.className).toContain("gap-3");
-    expect(split!.className).toContain("w-full");
-    expect(split!.className).toContain("min-w-0");
-
-    const book = view.getByTestId("mobile-orderbook");
-    expect(book.querySelectorAll('[data-book-side="ask"] [data-book-row]').length).toBe(6);
-    expect(book.querySelectorAll('[data-book-side="bid"] [data-book-row]').length).toBe(6);
-  });
-
-  test("keeps the root, chart, split and form inside the viewport width contract", () => {
-    const view = renderShell();
-    const screen = view.getByTestId("mobile-trade-screen");
-    const scroller = screen.querySelector<HTMLElement>("[data-mobile-scroll]")!;
-    const chartHost = screen.querySelector<HTMLElement>("[data-chart-host]")!;
-    const split = screen.querySelector<HTMLElement>("[data-trade-split]")!;
-
-    expect(screen.className).toContain("min-w-0");
-    expect(scroller.className).toContain("w-full");
-    expect(scroller.className).toContain("min-w-0");
-    expect(chartHost.className).toContain("w-full");
-    expect(chartHost.className).toContain("min-w-0");
-    expect(split.className).toContain("w-full");
-    expect(split.className).toContain("min-w-0");
-
-    const book = view.getByTestId("mobile-orderbook");
-    const quick = view.getByTestId("mobile-quick-order");
-    const bookColumn = book.parentElement!;
-    const formColumn = quick.parentElement!;
-
-    expect(split.contains(bookColumn)).toBe(true);
-    expect(split.contains(formColumn)).toBe(true);
-    expect(bookColumn.nextElementSibling).toBe(formColumn);
-    for (const column of [bookColumn, formColumn]) {
-      expect(column.className).toContain("min-w-0");
-    }
-
-    expect(quick.className).toContain("w-full");
-    expect(quick.className).toContain("min-w-0");
-    const fields = quick.querySelectorAll<HTMLElement>("fieldset")[1]!;
-    expect(fields.className).toContain("w-full");
-    expect(fields.className).toContain("min-w-0");
-    expect(fields.className).toContain("flex-col");
-  });
-
-  test("reserves the floating nav chrome below the inline account sections", () => {
-    const view = renderShell();
-    const scroller = view
-      .getByTestId("mobile-trade-screen")
-      .querySelector<HTMLElement>("[data-mobile-scroll]")!;
-    const sections = view.container.querySelector<HTMLElement>("[data-account-sections]")!;
-    const scrollEnd = scroller.querySelector<HTMLElement>("[data-mobile-scroll-end]");
-
-    expect(scroller.className).toContain(
-      "pb-[calc(var(--nav-h)+var(--float-inset)+env(safe-area-inset-bottom)+1rem)]",
-    );
-    expect(scroller.contains(sections)).toBe(true);
-    expect(sections.closest("[data-mobile-scroll]")).toBe(scroller);
-    expect(sections.className).not.toContain("fixed");
-    expect(sections.className).not.toContain("absolute");
-    expect(scrollEnd).not.toBeNull();
-    expect(scrollEnd?.className).toContain("h-4");
-    expect(scrollEnd?.previousElementSibling?.contains(sections)).toBe(true);
-    expect(scroller.lastElementChild).toBe(scrollEnd);
+    expect(cards.map((card) => card.dataset.surface)).toEqual(["chart", "trade-form"]);
+    expect(view.container.querySelector("[data-trade-split]")).toBeNull();
+    expect(view.queryByTestId("mobile-orderbook") === null).toBe(true);
+    expect(cards[1]!.contains(view.getByTestId("mobile-quick-order"))).toBe(true);
   });
 
   test("the top bar opens indicators and pushes the chart detail without a root menu button", () => {
@@ -721,11 +699,40 @@ describe("flat mobile trade root", () => {
     expect(locationText(view)).toBe("/trade/BTC?view=chart");
     expect(chartMode(view)).toBe("detail");
     expect(view.getByTestId("mobile-orderbook-detail")).not.toBeNull();
+    expect(view.getByTestId("mobile-orderbook-detail").dataset.layout).toBe("symmetric");
     expect(view.queryByTestId("mobile-quick-order") === null).toBe(true);
-    expect(view.getByTestId("chart-focus-quick-bar")).not.toBeNull();
     expect(view.container.textContent).toContain("24h High");
     expect(view.container.textContent).toContain("24h Vol USDC");
     expect(view.container.textContent).toContain("$1M");
+
+    expect(view.queryByTestId("chart-focus-quick-bar") === null).toBe(true);
+    expect(view.container.querySelector("[data-chart-quick-bar]")).toBeNull();
+    expect(
+      view.getByTestId("mobile-trade-screen").querySelector('[aria-label="Quick order"]'),
+    ).toBeNull();
+
+    const hero = view.container.querySelector<HTMLElement>("[data-chart-hero]");
+    expect(hero).not.toBeNull();
+
+    const priceBlock = view.container.querySelector<HTMLElement>("[data-chart-price-block]");
+    expect(priceBlock).not.toBeNull();
+    const [priceColumn, stats] = Array.from(priceBlock!.children);
+    expect(priceColumn).toBeDefined();
+    expect(stats?.tagName).toBe("DL");
+    expect(stats?.children).toHaveLength(4);
+
+    const chartSurfaces = Array.from(
+      view.container.querySelectorAll<HTMLElement>('[data-surface="chart-trade"]'),
+    );
+    expect(chartSurfaces).toHaveLength(1);
+    const chartSurface = chartSurfaces[0]!;
+    expect(chartSurface.children).toHaveLength(1);
+    expect(chartSurface.firstElementChild).toBe(view.getByTestId("mobile-orderbook-detail"));
+    expect(chartSurface.querySelector("[data-chart-quick-bar]")).toBeNull();
+    expect(chartSurface.contains(view.getByTestId("mobile-chart-panel"))).toBe(false);
+    expect(view.container.querySelector('[data-surface="trade"]')).toBeNull();
+    expect(view.container.querySelector('[data-surface="trade-book"]')).toBeNull();
+    expect(view.container.querySelector('[data-surface="trade-form"]')).toBeNull();
     expect(chartMounts).toBe(1);
 
     fireEvent.click(backButton(view));
@@ -733,15 +740,33 @@ describe("flat mobile trade root", () => {
     expect(screenMode(view)).toBe("unified");
     expect(locationText(view)).toBe("/trade/BTC");
     expect(chartMode(view)).toBe("root");
+    expect(
+      Array.from(
+        view.container.querySelectorAll<HTMLElement>('[data-role="card"]'),
+        (card) => card.dataset.surface,
+      ),
+    ).toEqual(["chart", "trade-book", "trade-form"]);
+    expect(view.container.querySelector('[data-surface="chart-trade"]')).toBeNull();
+    expect(view.getByTestId("mobile-orderbook").dataset.layout).toBe("compact");
     expect(chartMounts).toBe(1);
   });
 
-  test("a tap on the root chart pushes the same chart detail instance", () => {
+  test("the header is the only path into the chart view, without a second chart", () => {
     const view = renderShell();
 
-    fireEvent.click(view.getByRole("button", { name: "Open chart detail" }));
+    const card = view
+      .getByTestId("mobile-chart-panel")
+      .closest<HTMLElement>('[data-surface="chart"]');
+    expect(card).not.toBeNull();
+    expect(view.container.querySelectorAll('[data-testid="mobile-chart-panel"]')).toHaveLength(1);
+    expect(chartMode(view)).toBe("root");
+    expect(view.queryByRole("button", { name: "Open chart detail" })).toBeNull();
+    expect(locationText(view)).toBe("/trade/BTC");
+
+    fireEvent.click(view.getByRole("button", { name: "Chart detail" }));
 
     expect(screenMode(view)).toBe("focus");
+    expect(locationText(view)).toBe("/trade/BTC?view=chart");
     expect(chartMode(view)).toBe("detail");
     expect(chartMounts).toBe(1);
   });
@@ -780,7 +805,6 @@ describe("flat mobile trade root", () => {
       expect(base.style.display).toBe("none");
       expect(base.hasAttribute("hidden")).toBe(true);
       expect(layer.style.display).not.toBe("none");
-      expect(layer.className).not.toContain("overflow-y-auto");
 
       const visibleOwners = Array.from(
         screen.querySelectorAll<HTMLElement>("[data-mobile-scroll], [data-mobile-scroll-pushed]"),
@@ -814,20 +838,18 @@ describe("flat mobile trade root", () => {
 
     expect(locationText(view)).toBe("/trade/BTC?view=book");
     expect(view.getByTestId("mobile-orderbook-detail").dataset.symbol).toBe("BTC");
+    expect(view.getByTestId("mobile-orderbook-detail").dataset.layout).toBe("default");
     fireEvent.click(backButton(view));
 
     expect(locationText(view)).toBe("/trade/BTC");
     expect(view.container.querySelector("[data-account-sections]")).not.toBeNull();
+    expect(view.getByTestId("mobile-orderbook").dataset.layout).toBe("compact");
   });
 
   test("the market info page renders existing market stats and backs out", () => {
     const view = renderShell({ view: "market" });
 
     expect(view.getByText("Market info")).not.toBeNull();
-    const back = backButton(view);
-    expect(back.className).toContain("size-(--control-h)");
-    expect(back.className).toContain("hit-area");
-    expect(back.className).not.toContain("size-11");
     const text = view.container.textContent ?? "";
     expect(text).toContain("Oracle price");
     expect(text).toContain("$99.50");
@@ -878,7 +900,7 @@ describe("flat mobile trade root", () => {
     expect(view.getAllByRole("alert").length).toBe(1);
   });
 
-  test("opens margin mode and leverage separately with inline risk across the entry sheet", () => {
+  test("opens margin mode and leverage separately and leaves the chart view without an entry bar", () => {
     const view = renderShell();
     const quick = within(view.getByTestId("mobile-quick-order"));
 
@@ -891,43 +913,28 @@ describe("flat mobile trade root", () => {
     expect(mode.dataset.presentation).toBe("sheet");
     expect(mode.dataset.sheet).toBe("margin-mode");
     within(mode).getByRole("button", { name: "Use isolated margin" });
-    fireEvent.click(within(mode).getByRole("button", { name: "Close" }));
+    fireEvent.keyDown(mode, { key: "Escape" });
     expect(view.queryByRole("dialog") === null).toBe(true);
 
     fireEvent.click(quick.getByRole("button", { name: "Leverage 20x" }));
     const leverage = view.getByRole("dialog");
     expect(leverage.dataset.sheet).toBe("leverage");
     within(leverage).getByRole("spinbutton", { name: "Leverage" });
-    fireEvent.click(within(leverage).getByRole("button", { name: "Close" }));
+    fireEvent.keyDown(leverage, { key: "Escape" });
     expect(view.queryByRole("dialog") === null).toBe(true);
 
     fireEvent.click(quick.getByRole("checkbox", { name: /Reduce Only/ }));
-    expect((quick.getByRole("checkbox", { name: /Reduce Only/ }) as HTMLInputElement).checked).toBe(
-      true,
+    expect(quick.getByRole("checkbox", { name: /Reduce Only/ }).getAttribute("aria-checked")).toBe(
+      "true",
     );
     expect(view.queryByRole("dialog") === null).toBe(true);
 
     fireEvent.click(view.getByRole("button", { name: "Chart detail" }));
-    fireEvent.click(
-      within(view.getByTestId("chart-focus-quick-bar")).getByRole("button", { name: "Sell" }),
-    );
 
-    const sheet = view.getByRole("dialog");
-    expect(sheet.dataset.presentation).toBe("sheet");
-    expect(sheet.dataset.detent).toBe("full");
-    const entry = within(sheet);
-    const sideGroup = entry.getByRole("group", { name: "Order side" });
-    expect(
-      within(sideGroup).getByRole("button", { name: "Sell" }).getAttribute("aria-pressed"),
-    ).toBe("true");
-    expect((entry.getByRole("checkbox", { name: /Reduce Only/ }) as HTMLInputElement).checked).toBe(
-      true,
-    );
-    entry.getByRole("button", { name: "Margin mode Cross" });
-    entry.getByRole("button", { name: "Leverage 20x" });
-    expect(entry.queryByRole("button", { name: /^Risk/ }) === null).toBe(true);
-
-    fireEvent.click(entry.getByRole("button", { name: /^Close/ }));
+    expect(screenMode(view)).toBe("focus");
+    expect(view.queryByTestId("chart-focus-quick-bar") === null).toBe(true);
+    expect(view.container.querySelector("[data-chart-quick-bar]")).toBeNull();
+    expect(view.container.querySelector('[aria-label="Quick order"]')).toBeNull();
     expect(view.queryByRole("dialog") === null).toBe(true);
     expect(walletMounts.filter((key) => key === TRADE_ORDER_FORM_KEY)).toHaveLength(1);
   });
@@ -939,59 +946,86 @@ describe("flat mobile trade root", () => {
     expect(view.queryByTestId("trading-grid") === null).toBe(true);
     expect(view.queryByTestId("trade-dropdown") === null).toBe(true);
   });
+
+  test("hands the compact book's last price the tone of the newest trade side", () => {
+    useMarketDataStore.setState({
+      trades: { BTC: [{ px: 100, sz: 1, time: 0, side: "sell", hash: null, tid: 2 }] },
+    });
+    const view = renderShell();
+
+    expect(view.getByTestId("mobile-orderbook").dataset.lastTone).toBe("down");
+    cleanup();
+
+    useMarketDataStore.setState({
+      trades: { BTC: [{ px: 101, sz: 1, time: 1, side: "buy", hash: null, tid: 3 }] },
+    });
+    const next = renderShell();
+
+    expect(next.getByTestId("mobile-orderbook").dataset.lastTone).toBe("up");
+  });
 });
 
 describe("flat market header", () => {
+  test("keeps the root market frame transparent while every child is its own pill", () => {
+    const view = renderHeader();
+    const header = view.container.querySelector<HTMLElement>("header[data-mobile-top-bar]")!;
+
+    expect(header.className).toContain("z-(--z-bar)");
+    expect(header.className).not.toContain("bg-(--surface-fill)");
+    expect(header.className).not.toContain("backdrop-blur");
+    expect(header.className).not.toContain("border-border");
+    expect("glass" in header.dataset).toBe(false);
+    expect("material" in header.dataset).toBe(false);
+    expect(header.textContent).toContain("BTC");
+
+    // No bar-level surface: the frame never paints, so nothing can double the children's glass.
+    expect(header.querySelectorAll("[data-mobile-header-bar]").length).toBe(0);
+    const pills = Array.from(header.querySelectorAll<HTMLElement>('[data-role="pill"]'));
+    expect(pills.map((pill) => pill.dataset.material)).toEqual(["thin", "thin", "thin", "thin"]);
+    expect(pills.map((pill) => pill.dataset.elevation)).toEqual(["1", "1", "1", "1"]);
+    expect(header.querySelectorAll("[data-material]").length).toBe(4);
+
+    const edge = header.querySelector<HTMLElement>("[data-top-bar-edge]");
+    expect(edge).not.toBeNull();
+    expect(edge!.getAttribute("aria-hidden")).toBe("true");
+    expect(edge!.className).toMatch(/\[[^\]]*gradient\(/);
+  });
+
   test("shows pair, change and two round actions without the old stats block", () => {
     const view = renderHeader();
     const text = view.container.textContent ?? "";
-    expect(text).toContain("Bitcoin");
+    expect(text).toContain("BTC-USDC");
     expect(text).toContain("+2.04%");
     expect(text).not.toContain("Stats");
     expect(text).not.toContain("Open Interest");
 
     for (const name of ["Indicators", "Chart detail"]) {
       const button = view.getByRole("button", { name });
-      expect(button.className).toContain("size-[40px]");
-      expect(button.className).toContain("max-h-[40px]");
-      expect(button.className).toContain("max-w-[40px]");
-      expect(button.className).toContain("p-0");
-      expect(button.className).toContain("box-border");
-      expect(button.className).toContain("min-h-0");
-      expect(button.className).toContain("min-w-0");
-      expect(button.className).toContain("hit-area");
-      expect(button.className).toContain("[--hit-min:44px]");
-      expect(button.className).toContain("rounded-full");
-      expect(button.className).not.toContain("size-11");
-      expect(button.className).not.toContain("size-14");
-      expect(button.className).not.toContain("min-h-11");
-      expect(button.className).not.toContain("p-2");
-      expect(button.className).not.toContain("absolute");
-      expect(button.dataset.mobileIconButton).toBe("primary");
+      expect(button.dataset.mobileIconButton).toBe("secondary");
       expect(button.dataset.mobileIconSurface).toBe("glass");
-      expect(button.dataset.role).toBe("control");
+      expect(button.dataset.role).toBe("pill");
+      expect(button.dataset.material).toBe("thin");
       const icon = button.querySelector("svg");
-      expect(icon?.getAttribute("class")).toContain("size-[18px]");
-      expect(icon?.getAttribute("class")).not.toContain("size-5");
       expect(icon?.getAttribute("stroke-width")).toBe("1.75");
     }
     const glassButtons = view.container.querySelectorAll("[data-mobile-icon-surface='glass']");
     expect(glassButtons).toHaveLength(2);
-    expect(view.container.querySelectorAll("button svg.size-icon").length).toBe(0);
-
-    const header = view.container.querySelector<HTMLElement>("header[data-mobile-top-bar]")!;
-    expect(header.className).toContain("h-[56px]");
-    expect("glass" in header.dataset).toBe(false);
-    expect(header.className).not.toContain("backdrop-blur");
     expect(view.queryByRole("button", { name: "More" }) === null).toBe(true);
 
     const selectMarket = view.getByRole("button", { name: "Select market" });
-    const change = view.container.querySelector("[data-mobile-change]");
-    expect(selectMarket.className).toContain("h-(--control-h)");
-    expect(selectMarket.className).toContain("hit-area");
-    expect(selectMarket.className).not.toContain("min-h-[44px]");
-    expect(change).not.toBeNull();
-    expect(change?.parentElement?.contains(selectMarket)).toBe(true);
+    expect(selectMarket.dataset.marketSelector).toBe("glass");
+    expect(selectMarket.dataset.role).toBe("pill");
+    expect(selectMarket.dataset.material).toBe("thin");
+
+    // The readout is a pill of its own, painted by the same recipe as the selector.
+    const change = view.container.querySelector<HTMLElement>("[data-mobile-change]")!;
+    expect(change.dataset.role).toBe("pill");
+    expect(change.dataset.material).toBe("thin");
+    expect(change.dataset.elevation).toBe("1");
+    expect(change.dataset.shape).toBe("capsule");
+    expect(change.className).toContain("text-gain");
+    expect(change.className).toContain("tabular-nums");
+    expect(change.parentElement?.contains(selectMarket)).toBe(true);
 
     fireEvent.click(selectMarket);
     expect(openPicker).toHaveBeenCalledTimes(1);
@@ -1000,7 +1034,7 @@ describe("flat market header", () => {
     fireEvent.click(view.getByRole("button", { name: "Chart detail" }));
     expect(openChart).toHaveBeenCalledTimes(1);
 
-    expect(view.container.querySelectorAll("[data-material]").length).toBe(2);
+    expect(view.container.querySelectorAll("[data-material]").length).toBe(4);
     expect(view.container.querySelectorAll("[data-glass]").length).toBe(0);
   });
 
@@ -1014,7 +1048,7 @@ describe("flat market header", () => {
     });
 
     const text = view.container.textContent ?? "";
-    expect(text).toContain("Purr");
+    expect(text).toContain("PURR-USDC");
     expect(text).toContain("+5.26%");
     expect(text).not.toContain("Open Interest");
     expect(text).not.toContain("Funding");
@@ -1028,7 +1062,7 @@ describe("mobile market picker", () => {
       <MobileMarketPickerPage currentSymbol="BTC" onBack={backPicker} onSelect={selectMarket} />,
     );
 
-  test("renders a flat headerless list with real categories and a 40px back button", () => {
+  test("renders a flat headerless list with real categories", () => {
     const view = renderPicker();
 
     expect(view.container.querySelectorAll("table").length).toBe(0);
@@ -1042,97 +1076,14 @@ describe("mobile market picker", () => {
     expect(view.queryByRole("tab", { name: "Pre-IP" }) === null).toBe(true);
     expect(view.queryByRole("tab", { name: "Tradfi" }) === null).toBe(true);
 
-    const row = view.baseElement.querySelector<HTMLElement>("[data-picker-row]")!;
-    expect(row.className).toContain("grid-cols-[44px_minmax(0,1fr)]");
-    expect(row.className).toContain("min-h-[60px]");
-
     const main = view.baseElement.querySelector<HTMLElement>('[data-market-row="BTC"]')!;
-    expect(main.className).toContain("grid-cols-[minmax(0,1fr)_auto]");
-    expect(main.className).toContain("min-w-0");
     expect(main.dataset.active).toBe("true");
 
-    const list = view.baseElement.querySelector<HTMLElement>("[data-market-picker-list]")!;
-    expect(list.className).toContain("min-w-0");
-    expect(list.className).not.toContain("overflow-x-auto");
     expect(view.baseElement.querySelectorAll("[data-glass]").length).toBe(0);
 
     const back = view.getByRole("button", { name: "Back" });
-    expect(back.className).toContain("size-[40px]");
-    expect(back.className).not.toContain("size-11");
     fireEvent.click(back);
     expect(backPicker).toHaveBeenCalledTimes(1);
-  });
-
-  test("fills the canvas edge to edge with compact chrome and nav clearance", () => {
-    const view = renderPicker();
-    const page = view.baseElement.querySelector<HTMLElement>("[data-mobile-market-picker-page]")!;
-    const scroller = page.querySelector<HTMLElement>("[data-market-picker-scroll]")!;
-    const header = page.querySelector<HTMLElement>("header")!;
-    const controls = page.querySelector<HTMLElement>("[data-market-picker-controls]")!;
-    const filters = controls.lastElementChild as HTMLElement;
-    const search = view.getByRole("searchbox", { name: /search markets/i });
-    const list = page.querySelector<HTMLElement>("[data-market-picker-list]")!;
-    const rows = Array.from(page.querySelectorAll<HTMLElement>("[data-picker-row]"));
-    const lastRow = rows.at(-1)!;
-
-    expect(page.className).toContain("w-full");
-    expect(page.className).toContain("h-full");
-    expect(page.className).toContain("min-h-0");
-    expect(page.className).toContain("pt-[env(safe-area-inset-top)]");
-    expect(page.className).not.toContain("rounded");
-    expect(page.className).not.toContain("px-(--app-page-pad)");
-    expect(page.className).not.toContain("p-(--app-page-pad)");
-
-    expect(header.className).toContain("h-14");
-    expect(search.className).toContain("h-control");
-    expect(search.className).not.toContain("h-11");
-    expect(search.closest("label")?.className).toContain("min-h-(--hit-min)");
-    const category = view.getByRole("tab", { name: "All" });
-    expect(category.className).toContain("h-(--control-h)");
-    expect(category.className).toContain("hit-area");
-    expect(category.className).not.toContain("h-11");
-    const sort = view.getByRole("button", { name: /^sort:/i });
-    expect(sort.className).toContain("h-(--control-h)");
-    expect(sort.className).toContain("hit-area");
-    expect(sort.className).not.toContain("h-11");
-    expect(controls.className).toContain("gap-2");
-    expect(controls.className).toContain("pt-1");
-    expect(controls.className).toContain("pb-2");
-    expect(filters.className).toContain("gap-2");
-
-    expect(scroller.className).toContain(
-      "pb-[calc(var(--nav-h)+var(--float-inset)+env(safe-area-inset-bottom)+1rem)]",
-    );
-    expect(scroller.firstElementChild).toBe(controls);
-    expect(scroller.lastElementChild).toBe(list);
-    expect(scroller.contains(lastRow)).toBe(true);
-    expect(lastRow.className).toContain("min-h-[60px]");
-    expect(lastRow.className).toContain("border-b");
-    expect(lastRow.querySelector("[data-picker-star]")).not.toBeNull();
-  });
-
-  test("hosts the picker as a full-bleed layer while other pushed pages keep their surface", () => {
-    const picker = renderShell({ view: "picker" });
-    const layer = picker.container.querySelector<HTMLElement>(
-      '[data-mobile-scroll-pushed][data-view="picker"]',
-    )!;
-
-    expect(layer.className).toContain("-mx-[var(--app-page-pad)]");
-    expect(layer.className).toContain("-mt-[max(0.75rem,env(safe-area-inset-top))]");
-    expect(layer.className).not.toContain("bg-(--surface-canvas)");
-    expect(layer.className).not.toContain("rounded");
-    expect(layer.className).not.toMatch(/(?:^|\s)p[xytblrse]?-(?:\[|\(|\d)/);
-
-    const page = layer.querySelector<HTMLElement>("[data-mobile-market-picker-page]")!;
-    expect(page.className).toContain("w-full");
-    expect(page.className).toContain("h-full");
-
-    const account = renderShell({ view: "account" });
-    const accountLayer = account.container.querySelector<HTMLElement>(
-      '[data-mobile-scroll-pushed][data-view="account"]',
-    )!;
-    expect(accountLayer.className).toContain("bg-(--surface-canvas)");
-    expect(accountLayer.className).not.toContain("-mx-[var(--app-page-pad)]");
   });
 
   test("shows symbol, real leverage, volume, open interest, price and signed change", () => {

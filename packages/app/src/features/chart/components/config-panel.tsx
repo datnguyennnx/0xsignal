@@ -16,6 +16,7 @@ interface IndicatorConfigPanelProps {
   activeIndicators: ActiveIndicator[];
   onApply: (params: Record<string, number>) => void;
   onRemoveInstance: (instanceId: string) => void;
+  variant?: "default" | "sheet";
 }
 
 function IndicatorConfigPanelInner({
@@ -23,6 +24,7 @@ function IndicatorConfigPanelInner({
   activeIndicators,
   onApply,
   onRemoveInstance,
+  variant = "default",
 }: IndicatorConfigPanelProps) {
   const [selectedInstanceId, setSelectedInstanceId] = useState<string | null>(() => {
     if (activeIndicators.length > 0) {
@@ -62,31 +64,41 @@ function IndicatorConfigPanelInner({
   }, [indicator, effectiveValues, onApply]);
 
   const activeCount = activeIndicators.length;
+  const isSheet = variant === "sheet";
 
   return (
-    <div className="flex flex-col h-full min-h-0 overflow-hidden">
-      <div className="p-panel">
-        <div className="flex items-start justify-between gap-inline">
-          <div className="min-w-0 flex flex-col gap-field">
-            <h3 className="type-body font-semibold text-foreground">Indicator Settings</h3>
-            <p className="type-label text-muted-foreground leading-relaxed">
-              Configure parameters for this technical indicator.
-            </p>
+    <div className={isSheet ? "flex flex-col" : "flex flex-col h-full min-h-0 overflow-hidden"}>
+      {isSheet ? null : (
+        <div className="p-panel">
+          <div className="flex items-start justify-between gap-inline">
+            <div className="min-w-0 flex flex-col gap-field">
+              <h3 className="type-body font-semibold text-foreground">Indicator Settings</h3>
+              <p className="type-label text-muted-foreground leading-relaxed">
+                Configure parameters for this technical indicator.
+              </p>
+            </div>
+            <span className="shrink-0 whitespace-nowrap type-label font-medium text-muted-foreground tabular-nums">
+              {activeCount} active
+            </span>
           </div>
-          <span className="shrink-0 whitespace-nowrap type-label font-medium text-muted-foreground tabular-nums">
-            {activeCount} active
-          </span>
         </div>
-      </div>
+      )}
 
-      <div className="flex-1 overflow-y-auto px-panel py-2 scrollbar-none overscroll-none">
+      <div
+        className={
+          isSheet
+            ? "pt-[12px]"
+            : "flex-1 overflow-y-auto px-panel py-2 scrollbar-none overscroll-none"
+        }
+      >
         {indicator.params.length > 0 ? (
-          <div className="flex flex-col gap-field">
+          <div className={isSheet ? "flex flex-col gap-[16px]" : "flex flex-col gap-field"}>
             {indicator.params.map((paramDef) => (
               <IndicatorParamField
                 key={paramDef.key}
                 definition={paramDef}
                 value={effectiveValues[paramDef.key] ?? ""}
+                variant={variant}
                 onValueChange={(next) => {
                   setLocalEdits((prev) => {
                     const merged = { ...(prev ?? formValues), [paramDef.key]: next };
@@ -108,11 +120,21 @@ function IndicatorConfigPanelInner({
         )}
       </div>
 
-      <div className="p-panel">
-        <div className="grid grid-cols-1 gap-field">
+      <div
+        className={
+          isSheet
+            ? "sticky bottom-0 z-10 mx-[calc(-1*var(--panel-pad))] mt-[12px] border-t border-border/40 bg-(--surface-base) px-(--panel-pad) py-(--space-2)"
+            : "p-panel"
+        }
+      >
+        <div className={isSheet ? "grid grid-cols-2 gap-3" : "grid grid-cols-1 gap-field"}>
           <Button
-            variant="outline"
-            className="font-semibold"
+            variant={isSheet ? "ghost" : "outline"}
+            className={
+              isSheet
+                ? "min-h-(--hit-min) text-[0.8125rem] font-semibold text-destructive hover:bg-destructive/10"
+                : "font-semibold"
+            }
             onClick={() => {
               if (matchingActiveInstance !== undefined) {
                 onRemoveInstance(matchingActiveInstance.instanceId);
@@ -124,7 +146,13 @@ function IndicatorConfigPanelInner({
             Delete
           </Button>
 
-          <Button variant="accent" className="font-semibold" onClick={handleApply}>
+          <Button
+            variant="accent"
+            className={
+              isSheet ? "min-h-(--hit-min) text-[0.8125rem] font-semibold" : "font-semibold"
+            }
+            onClick={handleApply}
+          >
             <Plus className="size-icon-sm" />
             {matchingActiveInstance ? "Update" : "Add"}
           </Button>

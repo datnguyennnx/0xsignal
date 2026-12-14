@@ -1,8 +1,6 @@
 import { useCallback, useState } from "react";
 import type { ActiveIndicator, IndicatorConfig } from "@0xsignal/shared";
-import { ChevronLeft } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
 import { MobileSheet } from "@/components/ui/sheet";
 import { IndicatorConfigPanel } from "@/features/chart/components/config-panel";
 import type { IndicatorCategory } from "@/features/chart/components/indicator-modal-category-list";
@@ -37,6 +35,7 @@ export function IndicatorSheet({
   const data = useIndicatorModalData({ activeIndicators, category, query, selectedId });
   const selectedIndicator = data.selectedIndicator;
   const trimmedQuery = query.trim();
+  const isSettings = configuring && selectedIndicator !== null;
 
   const handleOpenChange = useCallback(
     (next: boolean) => {
@@ -70,6 +69,10 @@ export function IndicatorSheet({
     setConfiguring(true);
   };
 
+  const backToIndicators = useCallback((): void => {
+    setConfiguring(false);
+  }, []);
+
   const searchVisible = !isIndicatorExplorerHidden(
     category,
     data.activeIndicatorCount,
@@ -80,30 +83,20 @@ export function IndicatorSheet({
     <MobileSheet
       open={open}
       onOpenChange={handleOpenChange}
-      title="Indicators"
+      title={isSettings ? selectedIndicator.name : "Indicators"}
+      titleClassName="text-[1.0625rem] leading-tight tracking-(--tracking-title)"
       description={`${activeIndicators.length} active`}
       detent="large"
       sheet="indicators"
-      className="[--hit-min:2.75rem]"
+      className="h-fit [--hit-min:2.75rem]"
+      {...(isSettings ? { onBack: backToIndicators, backLabel: "Back to indicators" } : {})}
     >
-      {configuring && selectedIndicator !== null ? (
-        <div data-indicator-settings className="flex min-w-0 flex-col gap-(--space-2) pb-px">
-          <div className="flex items-center">
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() => {
-                setConfiguring(false);
-              }}
-              className="-ms-2 gap-1 px-2 text-muted-foreground hover:text-foreground"
-            >
-              <ChevronLeft aria-hidden="true" />
-              Back to indicators
-            </Button>
-          </div>
+      {isSettings ? (
+        <div data-indicator-settings className="flex min-w-0 flex-col">
           <IndicatorConfigPanel
             indicator={selectedIndicator}
             activeIndicators={data.selectedActiveIndicators}
+            variant="sheet"
             onApply={(params) => {
               onAddIndicator(selectedIndicator, params);
             }}
@@ -111,7 +104,7 @@ export function IndicatorSheet({
           />
         </div>
       ) : (
-        <div data-indicator-list-view className="flex min-w-0 flex-col gap-(--space-2) pb-px">
+        <div data-indicator-list-view className="flex min-w-0 flex-col gap-[12px]">
           <IndicatorTabs
             category={category}
             counts={data.categoryCounts}

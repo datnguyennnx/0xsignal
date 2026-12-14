@@ -13,6 +13,7 @@ import {
 } from "lightweight-charts";
 import type { ChartDataPoint } from "@0xsignal/shared";
 import { subscribeRootFontSize } from "@/core/utils/rem";
+import { useFormFactor } from "@/lib/form-factor";
 import { CHART_LOAD_MORE_UNLOCK_MS } from "@/lib/timing";
 import { getVolumePaneHeight } from "../utils/constants";
 import { getChartFontSize, getChartTheme, useChartTheme } from "../lib/chart-theme";
@@ -126,6 +127,8 @@ export const useChartEngine = ({
   hasMore,
 }: UseChartEngineProps): UseChartEngineResult => {
   const theme = useChartTheme();
+  const isMobile = useFormFactor() !== "expanded";
+  const isMobileRef = useRef(isMobile);
   const [chartResult, setChartResult] = useState<UseChartEngineResult>({
     chart: null,
     candlestickSeries: null,
@@ -191,7 +194,9 @@ export const useChartEngine = ({
         mouseWheel: true,
         pressedMouseMove: true,
         horzTouchDrag: true,
-        vertTouchDrag: true,
+        // Page scroll must win the vertical drag on mobile, or iOS Safari loses
+        // the first ~5px of the gesture to the canvas.
+        vertTouchDrag: !isMobileRef.current,
       },
       rightPriceScale: {
         borderColor: grid,
@@ -351,6 +356,13 @@ export const useChartEngine = ({
       setChartResult({ chart: null, candlestickSeries: null, volumeSeries: null });
     };
   }, []);
+
+  // Keeps initChart's breakpoint read current and retunes a live chart when the
+  // viewport crosses the breakpoint mid-session.
+  useEffect(() => {
+    isMobileRef.current = isMobile;
+    chartRef.current?.applyOptions({ handleScroll: { vertTouchDrag: !isMobile } });
+  }, [isMobile]);
 
   // Runs after every commit: re-initializes the engine when the container
   // element itself changes (remount), tearing the previous chart down first.

@@ -38,7 +38,6 @@ type Side = "buy" | "sell";
 const submitSpy = mock((_payload: PlaceOrderRequest) => {});
 let walletMounts: string[] = [];
 let ownAddress: string | undefined = OWN;
-let openedWallet: string[] = [];
 
 function CountingWalletMount({ mountKey }: { mountKey: string }) {
   useEffect(() => {
@@ -107,9 +106,6 @@ const effectiveAddressStub = stubModule(effectiveAddressModule, () => ({
 
 const walletLoaderStub = stubModule(walletLoaderModule, () => ({
   ConnectWalletMount: CountingWalletMount,
-  openConnectWallet: (key: string) => {
-    openedWallet.push(key);
-  },
 }));
 
 const TRADE_ORDER_FORM_KEY = walletLoaderModule.CONNECT_WALLET_KEYS.tradeOrderForm;
@@ -149,6 +145,20 @@ const quickRoot = (view: View): HTMLElement => view.getByTestId("mobile-quick-or
 
 const quick = (view: View) => within(quickRoot(view));
 
+const dialogBySheet = (view: View, sheet: string): HTMLElement | undefined =>
+  view.getAllByRole("dialog").find((element) => element.dataset.sheet === sheet);
+
+/** The sheet contract has no X: header, drag handle and backdrop carry the dismissal. */
+const assertNoCloseAffordance = (sheet: HTMLElement): void => {
+  expect(within(sheet).queryByRole("button", { name: /^close$/i }) === null).toBe(true);
+  expect(sheet.querySelector("[data-sheet-drag-handle]")).not.toBeNull();
+  expect(sheet.querySelector("[data-sheet-header] button") === null).toBe(true);
+};
+
+const dismissSheet = (sheet: HTMLElement): void => {
+  fireEvent.keyDown(sheet, { key: "Escape" });
+};
+
 const probe = (view: View): DOMStringMap => view.getByTestId("controller-probe").dataset;
 
 const sideGroup = (container: HTMLElement): HTMLElement =>
@@ -160,10 +170,21 @@ const sideButton = (container: HTMLElement, side: Side): HTMLElement =>
 const pressed = (container: HTMLElement, side: Side): boolean =>
   sideButton(container, side).getAttribute("aria-pressed") === "true";
 
+const orderTypeChip = (container: HTMLElement): HTMLElement => {
+  const [chip] = within(container).queryAllByRole("button", { name: /order type|^market/i });
+  if (chip === undefined) throw new Error("missing order type chip");
+  return chip;
+};
+
+const chooseOrderType = (container: HTMLElement, option: "Market" | "Limit"): void => {
+  fireEvent.click(orderTypeChip(container));
+  const listbox = within(container).getByRole("listbox");
+  fireEvent.click(within(listbox).getByRole("option", { name: option }));
+};
+
 beforeEach(() => {
   walletMounts = [];
   ownAddress = OWN;
-  openedWallet = [];
   submitSpy.mockClear();
   useAuthStore.setState({ token: "test-token", isAuthenticated: true });
 });
@@ -195,37 +216,17 @@ describe("mobile quick order", () => {
     expect(pressed(root, "sell")).toBe(false);
     expect(panel.queryByRole("tab") === null).toBe(true);
     expect(panel.queryByRole("tablist") === null).toBe(true);
-    expect(panel.getAllByRole("combobox", { name: "Order type" })).toHaveLength(1);
-    expect(panel.queryAllByRole("button", { name: /^(Market|Limit)$/ })).toHaveLength(0);
-
-    const typeSelect = panel.getByRole("combobox", { name: "Order type" }) as HTMLSelectElement;
-    expect(typeSelect.value).toBe("market");
-    expect(typeSelect.className).toContain("h-[40px]");
-    expect(typeSelect.className).toContain("text-[14px]");
-    expect(typeSelect.parentElement?.parentElement?.className).toContain("min-h-(--hit-min)");
-    expect(typeSelect.className).not.toContain("[--hit-min:44px]");
-    const typeWrapper = typeSelect.closest<HTMLElement>('[data-slot="native-select-wrapper"]')!;
-    expect(typeWrapper.className).toContain("w-full");
-    expect(typeWrapper.className).toContain("min-w-0");
-    expect(typeWrapper.className).toContain("max-w-none");
+    expect(panel.queryAllByRole("combobox", { name: "Order type" })).toHaveLength(0);
+    expect(panel.queryByRole("radiogroup", { name: "Order type" }) === null).toBe(true);
 
     const price = panel.getByLabelText("Price") as HTMLInputElement;
     expect(price.disabled).toBe(true);
     expect(price.placeholder).toBe("Market price");
-    expect(price.className).toContain("w-full");
-    expect(price.className).toContain("min-w-0");
-    expect(price.className).toContain("h-[36px]");
-    expect(price.className).toContain("text-[14px]");
-    expect(price.closest("div")?.className).toContain("min-h-(--hit-min)");
-    expect(price.className).not.toContain("[--hit-min:44px]");
+    expect(price.className).toContain("text-[length:var(--text-title-lg)]");
 
     const fields = root.querySelectorAll<HTMLElement>("fieldset")[1]!;
     expect(fields.className).toContain("flex-col");
-    expect(fields.className).toContain("w-full");
-    expect(fields.className).toContain("min-w-0");
-    expect(fields.className).toContain("gap-2");
     expect(sideGroup(root).parentElement).toBe(fields);
-    expect(fields.contains(typeWrapper)).toBe(true);
     expect(fields.contains(price)).toBe(true);
 
     panel.getByRole("combobox", { name: "Size asset" });
@@ -245,73 +246,117 @@ describe("mobile quick order", () => {
     expect(within(settings).getAllByRole("button")).toHaveLength(2);
     const modeChip = within(settings).getByRole("button", { name: "Margin mode Cross" });
     const leverageChip = within(settings).getByRole("button", { name: "Leverage 20x" });
-    expect(modeChip.className).toContain("h-[36px]");
-    expect(modeChip.className).toContain("text-[12px]");
-    expect(modeChip.className).toContain("hit-area");
-    expect(modeChip.className).not.toContain("[--hit-min:44px]");
-    expect(leverageChip.className).toContain("h-[36px]");
+    expect(settings.className).toContain("grid-cols-2");
+    for (const chip of [modeChip, leverageChip]) {
+      expect(chip.className).toContain("text-[length:var(--text-data)]");
+    }
     expect(panel.queryByRole("button", { name: /^Risk/ }) === null).toBe(true);
     expect(panel.queryByRole("button", { name: "Advanced" }) === null).toBe(true);
 
     const side = sideGroup(root);
-    expect(side.className).toContain("p-[1px]");
     const buyButton = within(side).getByRole("button", { name: "Buy" });
-    expect(buyButton.className).toContain("h-[32px]");
-    expect(buyButton.className).toContain("text-[12px]");
-    expect(buyButton.className).toContain("hit-area");
-    expect(buyButton.className).not.toContain("[--hit-min:44px]");
+    expect(buyButton.className).toContain("text-[length:var(--text-data)]");
 
     const sizeInput = panel.getByRole("spinbutton", { name: /^Size \(/ });
-    expect(sizeInput.className).toContain("h-[36px]");
-    expect(sizeInput.className).toContain("text-[17px]");
-    expect(sizeInput.closest("div")?.className).toContain("min-h-(--hit-min)");
-    expect(sizeInput.className).not.toContain("[--hit-min:44px]");
+    expect(sizeInput.className).toContain("text-[length:var(--text-title-lg)]");
     const unitSelect = panel.getByRole("combobox", { name: "Size asset" }) as HTMLSelectElement;
-    expect(unitSelect.className).toContain("h-[36px]");
-    expect(unitSelect.className).toContain("text-[12px]");
-    expect(unitSelect.closest("label")?.className).toContain("min-h-(--hit-min)");
-    expect(unitSelect.className).not.toContain("[--hit-min:44px]");
-
-    const reduceRow = panel.getByRole("checkbox", { name: /Reduce Only/ }).closest("label")!;
-    expect(reduceRow.className).toContain("min-h-[40px]");
-    expect(reduceRow.className).toContain("hit-area");
-    expect(reduceRow.className).not.toContain("[--hit-min:44px]");
-    expect(reduceRow.className).toContain("[&>[aria-hidden]]:size-[20px]");
+    expect(unitSelect.className).toContain("text-[length:var(--text-data)]");
+    expect(unitSelect.className).not.toContain("text-[11px]");
 
     const cta = panel.getByRole("button", { name: "Buy BTC" });
-    expect(cta.className).toContain("h-[48px]");
-    expect(cta.className).toContain("text-[14px]");
+    expect(cta.className).toContain("text-[length:var(--text-title)]");
 
-    panel.getByRole("checkbox", { name: /Take Profit/ });
+    const tpSlChip = panel.getByRole("button", { name: /^TP\/SL/ });
+    expect(tpSlChip.getAttribute("aria-haspopup")).toBe("dialog");
+    expect(tpSlChip.getAttribute("aria-expanded")).toBe("false");
+    expect(tpSlChip.textContent ?? "").toContain("TP/SL");
+    expect(tpSlChip.textContent ?? "").not.toContain("Off");
+    expect(panel.queryByRole("checkbox", { name: /Take Profit/ }) === null).toBe(true);
+    expect(tpSlChip.className).toContain("text-[length:var(--text-data)]");
+    const tpSlLabel = Array.from(tpSlChip.querySelectorAll<HTMLElement>("*")).some((element) =>
+      element.className.includes("text-[length:var(--text-label)]"),
+    );
+    expect(tpSlLabel).toBe(true);
     expect(panel.queryByLabelText("Take profit price") === null).toBe(true);
     expect(panel.queryByLabelText("Stop loss price") === null).toBe(true);
 
-    fireEvent.change(typeSelect, { target: { value: "limit" } });
+    expect(panel.queryByRole("radiogroup", { name: "Order type" }) === null).toBe(true);
+    expect(panel.queryAllByRole("radio", { name: /^(Market|Limit)$/ })).toHaveLength(0);
+    const typeChip = orderTypeChip(root);
+    expect(typeChip.getAttribute("aria-haspopup")).toBe("listbox");
+    expect(typeChip.getAttribute("aria-expanded")).toBe("false");
+    expect(typeChip.textContent ?? "").toContain("Market");
+    expect(fields.contains(typeChip)).toBe(true);
+
+    fireEvent.click(typeChip);
+    expect(typeChip.getAttribute("aria-expanded")).toBe("true");
+    const typeList = panel.getByRole("listbox");
+    expect(within(typeList).getAllByRole("option")).toHaveLength(2);
+    fireEvent.click(within(typeList).getByRole("option", { name: "Limit" }));
     expect(probe(view).orderType).toBe("limit");
+    expect(typeChip.getAttribute("aria-expanded")).toBe("false");
+    expect(typeChip.textContent ?? "").toContain("Limit");
+    expect(panel.queryByRole("listbox") === null).toBe(true);
     const limitPrice = panel.getByLabelText("Price") as HTMLInputElement;
     expect(limitPrice.disabled).toBe(false);
     expect(limitPrice.placeholder).toBe("0.00");
+    expect(limitPrice.className).toContain("text-[length:var(--text-title)]");
+  });
+
+  test("drives and dismisses the order type listbox from the keyboard", () => {
+    const view = renderQuick();
+    const chip = orderTypeChip(quickRoot(view));
+
+    fireEvent.keyDown(chip, { key: "ArrowDown" });
+    expect(chip.getAttribute("aria-expanded")).toBe("true");
+
+    const list = view.getByRole("listbox");
+    fireEvent.keyDown(list, { key: "ArrowDown" });
+    fireEvent.keyDown(list, { key: "Enter" });
+
+    expect(probe(view).orderType).toBe("limit");
+    expect(chip.getAttribute("aria-expanded")).toBe("false");
+    expect(chip.textContent ?? "").toContain("Limit");
+
+    fireEvent.keyDown(chip, { key: "ArrowDown" });
+    fireEvent.keyDown(view.getByRole("listbox"), { key: "Escape" });
+
+    expect(view.queryByRole("listbox") === null).toBe(true);
+    expect(chip.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(chip);
   });
 
   test("opens margin mode and leverage as two separate compact sheets", () => {
     const view = renderQuick();
     const panel = quick(view);
 
+    const settings = panel.getByRole("group", { name: "Order settings" });
+    const modeChip = within(settings).getByRole("button", { name: "Margin mode Cross" });
+    expect(modeChip.className).toContain("text-[length:var(--text-data)]");
+    expect(settings.className).toContain("grid-cols-2");
+
     fireEvent.click(panel.getByRole("button", { name: "Margin mode Cross" }));
 
     const modeSheet = view.getByRole("dialog");
     expect(modeSheet.dataset.presentation).toBe("sheet");
     expect(modeSheet.dataset.sheet).toBe("margin-mode");
+    assertNoCloseAffordance(modeSheet);
     const mode = within(modeSheet);
 
     mode.getByRole("heading", { name: "Margin mode" });
-    mode.getByRole("button", { name: "Use cross margin" });
+    const crossOption = mode.getByRole("button", { name: "Use cross margin" });
     mode.getByRole("button", { name: "Use isolated margin" });
+    expect(within(crossOption).getByText("Cross").className).toContain(
+      "text-[length:var(--text-control)]",
+    );
+    expect(within(crossOption).getByText("Shared margin across positions.").className).toContain(
+      "text-[length:var(--text-data)]",
+    );
     mode.getByText("Margin limited to this position.");
-    expect(mode.queryByRole("combobox", { name: "Order type" }) === null).toBe(true);
+    expect(mode.queryByRole("button", { name: /order type|^market/i }) === null).toBe(true);
     expect(mode.queryByRole("button", { name: "Back to advanced" }) === null).toBe(true);
 
-    fireEvent.click(mode.getByRole("button", { name: "Close" }));
+    dismissSheet(modeSheet);
     expect(view.queryByRole("dialog") === null).toBe(true);
 
     fireEvent.click(panel.getByRole("button", { name: "Leverage 20x" }));
@@ -319,21 +364,31 @@ describe("mobile quick order", () => {
     const leverageSheet = view.getByRole("dialog");
     expect(leverageSheet.dataset.presentation).toBe("sheet");
     expect(leverageSheet.dataset.sheet).toBe("leverage");
+    assertNoCloseAffordance(leverageSheet);
     const leverage = within(leverageSheet);
 
     leverage.getByRole("heading", { name: "Leverage" });
     leverage.getByRole("spinbutton", { name: "Leverage" });
+    expect(leverage.getByRole("button", { name: "Set 20× leverage" }).className).toContain(
+      "text-[length:var(--text-control)]",
+    );
     expect(leverage.queryByRole("button", { name: "Use cross margin" }) === null).toBe(true);
 
-    fireEvent.click(leverage.getByRole("button", { name: "Close" }));
+    dismissSheet(leverageSheet);
     expect(view.queryByRole("dialog") === null).toBe(true);
 
     fireEvent.click(panel.getByRole("checkbox", { name: /Reduce Only/ }));
     expect(probe(view).reduceOnly).toBe("true");
-    fireEvent.click(panel.getByRole("checkbox", { name: /Take Profit/ }));
+    const tpSlTrigger = panel.getByRole("button", { name: /^TP\/SL/ });
+    expect(tpSlTrigger.getAttribute("aria-haspopup")).toBe("dialog");
+    expect(tpSlTrigger.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(tpSlTrigger);
     expect(probe(view).showTpSl).toBe("true");
-    panel.getByLabelText("Take profit price");
-    panel.getByLabelText("Stop loss price");
+    expect(probe(view).reduceOnly).toBe("false");
+    expect(tpSlTrigger.getAttribute("aria-expanded")).toBe("true");
+    const tpSl = within(dialogBySheet(view, "tp-sl") as HTMLElement);
+    tpSl.getByLabelText("Take profit price");
+    tpSl.getByLabelText("Stop loss price");
     expect(probe(view).side).toBe("buy");
   });
 
@@ -342,13 +397,12 @@ describe("mobile quick order", () => {
     const panel = quick(view);
 
     fireEvent.click(sideButton(quickRoot(view), "sell"));
-    fireEvent.change(panel.getByRole("combobox", { name: "Order type" }), {
-      target: { value: "limit" },
-    });
+    chooseOrderType(quickRoot(view), "Limit");
     fireEvent.change(panel.getByLabelText("Price"), { target: { value: "120" } });
     fireEvent.change(panel.getByLabelText(/^Size \(/), { target: { value: "240" } });
 
-    expect(view.getAllByRole("combobox", { name: "Order type" })).toHaveLength(1);
+    expect(panel.queryByRole("radiogroup", { name: "Order type" }) === null).toBe(true);
+    expect(panel.queryByRole("listbox") === null).toBe(true);
     expect(view.queryByRole("tablist") === null).toBe(true);
     expect(panel.queryByRole("button", { name: "Advanced" }) === null).toBe(true);
 
@@ -365,20 +419,23 @@ describe("mobile quick order", () => {
     fireEvent.click(panel.getByRole("button", { name: "Margin mode Cross" }));
     const modeSheet = view.getByRole("dialog");
     expect(modeSheet.dataset.sheet).toBe("margin-mode");
-    expect(within(modeSheet).queryByRole("combobox", { name: "Order type" }) === null).toBe(true);
-    fireEvent.click(within(modeSheet).getByRole("button", { name: "Close" }));
+    expect(within(modeSheet).queryByRole("button", { name: /order type|^market/i }) === null).toBe(
+      true,
+    );
+    assertNoCloseAffordance(modeSheet);
+    dismissSheet(modeSheet);
     expect(view.queryByRole("dialog") === null).toBe(true);
 
     fireEvent.click(panel.getByRole("button", { name: "Leverage 20x" }));
     const leverageSheet = view.getByRole("dialog");
     expect(leverageSheet.dataset.sheet).toBe("leverage");
-    expect(within(leverageSheet).queryByRole("combobox", { name: "Order type" }) === null).toBe(
-      true,
-    );
+    expect(
+      within(leverageSheet).queryByRole("button", { name: /order type|^market/i }) === null,
+    ).toBe(true);
 
     expect(walletMounts.filter((key) => key === TRADE_ORDER_FORM_KEY)).toHaveLength(1);
 
-    fireEvent.click(within(leverageSheet).getByRole("button", { name: "Close" }));
+    dismissSheet(leverageSheet);
     expect(view.queryByRole("dialog") === null).toBe(true);
     expect(probe(view).side).toBe("sell");
     expect((panel.getByLabelText(/^Size \(/) as HTMLInputElement).value).toBe("240");
@@ -389,15 +446,14 @@ describe("mobile quick order", () => {
     const panel = quick(view);
 
     fireEvent.click(sideButton(quickRoot(view), "sell"));
-    fireEvent.change(panel.getByRole("combobox", { name: "Order type" }), {
-      target: { value: "limit" },
-    });
+    chooseOrderType(quickRoot(view), "Limit");
     fireEvent.change(panel.getByLabelText("Price"), { target: { value: "120" } });
     fireEvent.change(panel.getByLabelText(/^Size \(/), { target: { value: "240" } });
 
-    fireEvent.click(panel.getByRole("checkbox", { name: /Take Profit/ }));
-    fireEvent.change(panel.getByLabelText("Take profit price"), { target: { value: "130" } });
+    fireEvent.click(panel.getByRole("button", { name: /^TP\/SL/ }));
     expect(probe(view).showTpSl).toBe("true");
+    const tpSl = within(dialogBySheet(view, "tp-sl") as HTMLElement);
+    fireEvent.change(tpSl.getByLabelText("Take profit price"), { target: { value: "130" } });
     expect(panel.queryByRole("button", { name: "Place Order" }) === null).toBe(true);
 
     fireEvent.click(panel.getByRole("button", { name: "Sell BTC" }));
@@ -426,10 +482,12 @@ describe("mobile quick order", () => {
     const panel = quick(view);
 
     fireEvent.click(panel.getByRole("button", { name: "Leverage 20x" }));
-    const leverageSheet = within(view.getByRole("dialog"));
-    leverageSheet.getByRole("spinbutton", { name: "Leverage" });
-    leverageSheet.getByRole("button", { name: "Set 20× leverage" });
-    fireEvent.click(leverageSheet.getByRole("button", { name: "Close" }));
+    const leverageSheet = view.getByRole("dialog");
+    assertNoCloseAffordance(leverageSheet);
+    const leverage = within(leverageSheet);
+    leverage.getByRole("spinbutton", { name: "Leverage" });
+    leverage.getByRole("button", { name: "Set 20× leverage" });
+    dismissSheet(leverageSheet);
     expect(panel.getByRole("button", { name: "Leverage 20x" })).toBeDefined();
     expect(view.queryByRole("dialog") === null).toBe(true);
 
@@ -444,23 +502,25 @@ describe("mobile quick order", () => {
     expect(probe(view).side).toBe("buy");
   });
 
-  test("gates the single CTA on the wallet and sign-in with the shared account action", () => {
+  test("leaves the single CTA to the account gate until the wallet and session are ready", () => {
     ownAddress = undefined;
     const disconnected = renderQuick();
 
     expect(within(quickRoot(disconnected)).queryByText("Connect a wallet to trade") === null).toBe(
       true,
     );
-    fireEvent.click(quick(disconnected).getByRole("button", { name: "Connect Wallet" }));
-    expect(openedWallet).toEqual([TRADE_ORDER_FORM_KEY]);
+    expect(quick(disconnected).queryByRole("button", { name: "Buy BTC" }) === null).toBe(true);
+    expect(quick(disconnected).queryByRole("button", { name: "Connect Wallet" }) === null).toBe(
+      true,
+    );
     disconnected.unmount();
 
     ownAddress = OWN;
     useAuthStore.setState({ token: null, isAuthenticated: false });
     const anonymous = renderQuick();
 
-    fireEvent.click(quick(anonymous).getByRole("button", { name: "Sign In" }));
-    expect(openedWallet).toEqual([TRADE_ORDER_FORM_KEY, TRADE_ORDER_FORM_KEY]);
+    expect(quick(anonymous).queryByRole("button", { name: "Buy BTC" }) === null).toBe(true);
+    expect(quick(anonymous).queryByRole("button", { name: "Sign In" }) === null).toBe(true);
     anonymous.unmount();
 
     useAuthStore.setState({ token: "test-token", isAuthenticated: true });

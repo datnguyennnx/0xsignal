@@ -48,7 +48,7 @@ export function MarketPickerRow({
           onToggleStar(row.key);
         }}
         className={cn(
-          "focus-ring press flex h-full w-full items-center justify-center",
+          "focus-ring press select-none flex h-full w-full items-center justify-center",
           starred ? "text-brand" : "text-muted-foreground",
         )}
       >
@@ -69,7 +69,7 @@ export function MarketPickerRow({
         onClick={() => {
           onSelect(row);
         }}
-        className="grid min-h-[60px] min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 pe-(--app-page-pad) text-left transition-colors duration-(--dur-fast) focus-ring tap-highlight active:bg-(--control-hover-bg) data-[active=false]:hover:bg-(--control-hover-bg)"
+        className="grid min-h-[60px] min-w-0 grid-cols-[minmax(0,1fr)_auto] select-none items-center gap-2 pe-(--app-page-pad) text-left transition-colors duration-(--dur-fast) focus-ring tap-highlight active:bg-(--control-hover-bg) data-[active=false]:hover:bg-(--control-hover-bg)"
       >
         <span className="flex min-w-0 flex-col gap-0.5">
           <span className="flex min-w-0 items-center gap-1.5">

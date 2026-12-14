@@ -107,13 +107,11 @@ function ChartPanelStub({
   interval,
   onIntervalChange,
   mode,
-  onOpenDetail,
 }: {
   symbol: string;
   interval?: string;
   mode?: "root" | "detail";
   onIntervalChange?: (interval: string) => void;
-  onOpenDetail?: (() => void) | undefined;
 }) {
   const [indicators, setIndicators] = useState(0);
   useEffect(() => {
@@ -128,11 +126,6 @@ function ChartPanelStub({
       data-chart-mode={chartMode}
     >
       <span data-testid="chart-indicators">{indicators}</span>
-      {chartMode === "root" && onOpenDetail !== undefined && (
-        <button type="button" onClick={onOpenDetail}>
-          Open chart detail
-        </button>
-      )}
       <button
         type="button"
         onClick={() => {
@@ -160,9 +153,21 @@ function OrderbookStub({ symbol, layout }: { symbol: string; layout?: "full" | "
   return <div data-testid="mobile-orderbook" data-symbol={symbol} data-layout={layout ?? "full"} />;
 }
 
-function BookDetailStub({ symbol, onBack }: { symbol: string; onBack?: (() => void) | undefined }) {
+function BookDetailStub({
+  symbol,
+  layout,
+  onBack,
+}: {
+  symbol: string;
+  layout?: "default" | "symmetric";
+  onBack?: (() => void) | undefined;
+}) {
   return (
-    <div data-testid="mobile-orderbook-detail" data-symbol={symbol}>
+    <div
+      data-testid="mobile-orderbook-detail"
+      data-symbol={symbol}
+      data-layout={layout ?? "default"}
+    >
       {onBack !== undefined && (
         <button type="button" aria-label="Back" onClick={onBack}>
           Back
@@ -347,6 +352,16 @@ describe("pushed chart detail inside the mobile shell", () => {
     expect(view.getByTestId("mobile-orderbook").dataset.layout).toBe("compact");
     expect(view.queryByTestId("mobile-quick-order") === null).toBe(false);
     expect(view.container.querySelectorAll("[data-account-sections]")).toHaveLength(1);
+    const rootCards = Array.from(
+      view.container.querySelectorAll<HTMLElement>('[data-role="card"]'),
+    );
+    expect(rootCards.map((card) => card.dataset.surface)).toEqual([
+      "chart",
+      "trade-book",
+      "trade-form",
+    ]);
+    expect(rootCards[1]!.contains(view.getByTestId("mobile-orderbook"))).toBe(true);
+    expect(view.container.querySelector('[data-surface="chart-trade"]')).toBeNull();
     expect(view.getByRole("heading", { name: /^Open Orders/ })).not.toBeNull();
     expect(view.getByRole("heading", { name: /^Assets/ })).not.toBeNull();
     expect(view.getByRole("heading", { name: /^Info/ })).not.toBeNull();
@@ -358,9 +373,39 @@ describe("pushed chart detail inside the mobile shell", () => {
     expect(screenMode(view)).toBe("focus");
     expect(chartMode(view)).toBe("detail");
     expect(view.getByTestId("mobile-orderbook-detail")).not.toBeNull();
+    expect(view.getByTestId("mobile-orderbook-detail").dataset.layout).toBe("symmetric");
     expect(view.queryByTestId("mobile-quick-order") === null).toBe(true);
-    expect(view.getByTestId("chart-focus-quick-bar")).not.toBeNull();
+
+    expect(view.queryByTestId("chart-focus-quick-bar") === null).toBe(true);
+    expect(view.container.querySelector("[data-chart-quick-bar]")).toBeNull();
+    expect(
+      view.getByTestId("mobile-trade-screen").querySelector('[aria-label="Quick order"]'),
+    ).toBeNull();
     expect(navHidden(view)).toBe(true);
+
+    const hero = view.container.querySelector<HTMLElement>("[data-chart-hero]");
+    expect(hero).not.toBeNull();
+
+    const priceBlock = view.container.querySelector<HTMLElement>("[data-chart-price-block]");
+    expect(priceBlock).not.toBeNull();
+    const [priceColumn, stats] = Array.from(priceBlock!.children);
+    expect(priceColumn).toBeDefined();
+    expect(stats?.tagName).toBe("DL");
+    expect(stats?.children).toHaveLength(4);
+
+    const chartSurfaces = Array.from(
+      view.container.querySelectorAll<HTMLElement>('[data-surface="chart-trade"]'),
+    );
+    expect(chartSurfaces).toHaveLength(1);
+    const chartSurface = chartSurfaces[0]!;
+    expect(chartSurface.dataset.role).toBe("card");
+    expect(chartSurface.children).toHaveLength(1);
+    expect(chartSurface.firstElementChild).toBe(view.getByTestId("mobile-orderbook-detail"));
+    expect(chartSurface.querySelector("[data-chart-quick-bar]")).toBeNull();
+    expect(chartSurface.contains(view.getByTestId("mobile-chart-panel"))).toBe(false);
+    expect(view.container.querySelector('[data-surface="trade"]')).toBeNull();
+    expect(view.container.querySelector('[data-surface="trade-book"]')).toBeNull();
+    expect(view.container.querySelector('[data-surface="trade-form"]')).toBeNull();
 
     expect(chartMounts).toBe(1);
     expect(orderbookMounts).toBe(1);
@@ -370,29 +415,36 @@ describe("pushed chart detail inside the mobile shell", () => {
 
     expect(screenMode(view)).toBe("unified");
     expect(chartMode(view)).toBe("root");
+    expect(
+      Array.from(
+        view.container.querySelectorAll<HTMLElement>('[data-role="card"]'),
+        (card) => card.dataset.surface,
+      ),
+    ).toEqual(["chart", "trade-book", "trade-form"]);
+    expect(view.container.querySelector('[data-surface="chart-trade"]')).toBeNull();
     expect(navHidden(view)).toBe(false);
     expect(chartMounts).toBe(1);
   });
 
-  test("the sticky Buy/Sell bar opens the shared entry sheet", () => {
+  test("the chart view offers no buy or sell bar and keeps the order form mounted", () => {
     const view = renderDom(screenTree());
     openChart(view);
 
     expect(navHidden(view)).toBe(true);
-    const bar = within(view.getByTestId("chart-focus-quick-bar"));
-    fireEvent.click(bar.getByRole("button", { name: /^Buy/ }));
-
-    const buySheet = view.getByRole("dialog");
-    expect(buySheet.dataset.presentation).toBe("sheet");
-    expect(buySheet.dataset.detent).toBe("full");
-    fireEvent.click(within(buySheet).getByRole("button", { name: /^Close/ }));
+    expect(view.queryByTestId("chart-focus-quick-bar") === null).toBe(true);
+    expect(view.container.querySelector("[data-chart-quick-bar]")).toBeNull();
+    expect(
+      view.getByTestId("mobile-trade-screen").querySelector('[aria-label="Quick order"]'),
+    ).toBeNull();
     expect(view.queryByRole("dialog") === null).toBe(true);
+    expect(walletMounts.filter((key) => key === TRADE_ORDER_FORM_KEY)).toHaveLength(1);
 
-    fireEvent.click(bar.getByRole("button", { name: /^Sell/ }));
-    const sellSheet = view.getByRole("dialog");
-    expect(sellSheet.dataset.presentation).toBe("sheet");
-    expect(sellSheet.dataset.detent).toBe("full");
+    fireEvent.click(backButton(view));
 
+    expect(screenMode(view)).toBe("unified");
+    expect(
+      within(view.getByTestId("mobile-quick-order")).getByRole("button", { name: /^Buy$/ }),
+    ).not.toBeNull();
     expect(walletMounts.filter((key) => key === TRADE_ORDER_FORM_KEY)).toHaveLength(1);
   });
 
@@ -426,24 +478,19 @@ describe("pushed chart detail inside the mobile shell", () => {
     expect(chartMounts).toBe(1);
   });
 
-  test("back yields to an open sheet before popping the chart view", () => {
+  test("back pops the chart view with no bar or sheet intercepting", () => {
     const view = renderDom(screenTree());
     openChart(view);
 
-    fireEvent.click(
-      within(view.getByTestId("chart-focus-quick-bar")).getByRole("button", { name: /^Buy/ }),
-    );
-    expect(view.getByRole("dialog")).not.toBeNull();
-
-    fireEvent.click(backButton(view));
-
+    expect(view.queryByTestId("chart-focus-quick-bar") === null).toBe(true);
     expect(view.queryByRole("dialog") === null).toBe(true);
-    expect(screenMode(view)).toBe("focus");
-    expect(navHidden(view)).toBe(true);
 
     fireEvent.click(backButton(view));
+
     expect(screenMode(view)).toBe("unified");
+    expect(view.queryByRole("dialog") === null).toBe(true);
     expect(navHidden(view)).toBe(false);
+    expect(chartMounts).toBe(1);
   });
 
   test("an edge swipe from the left returns to the root screen", () => {
@@ -478,67 +525,84 @@ describe("pushed chart detail inside the mobile shell", () => {
     expect(navHidden(view)).toBe(true);
   });
 
-  test("keeps two glass header actions and a flat bar inside the glass budget", () => {
+  test("keeps two glass header actions on a fully transparent bar", () => {
     const view = renderDom(screenTree());
     const header = view.container.querySelector<HTMLElement>("header[data-mobile-top-bar]")!;
     const nav = view.container.querySelector<HTMLElement>("[data-mobile-nav]")!;
 
-    expect(header.className).toContain("h-[56px]");
+    expect(header.className).toContain("z-(--z-bar)");
+    expect(header.className).not.toContain("bg-(--surface-fill)");
+    expect(header.className).not.toContain("backdrop-blur");
     expect("glass" in header.dataset).toBe(false);
     expect(header.querySelectorAll("[data-mobile-icon-surface='glass']").length).toBe(2);
-    expect(header.querySelectorAll("[data-mobile-icon-button='primary']").length).toBe(2);
+    expect(header.querySelectorAll("[data-mobile-icon-button='secondary']").length).toBe(2);
+    expect(header.querySelectorAll("[data-mobile-icon-button='primary']").length).toBe(0);
     expect(header.querySelectorAll("[data-mobile-icon-button] svg").length).toBe(2);
+    expect(header.textContent).toContain("BTC");
+
+    // The frame is transparent, so the selector, the readout and both actions are pills of their
+    // own on one glass recipe instead of a bar-level surface.
+    expect(header.querySelectorAll("[data-mobile-header-bar]").length).toBe(0);
+    const pills = Array.from(header.querySelectorAll<HTMLElement>('[data-role="pill"]'));
+    expect(pills).toHaveLength(4);
+    expect(pills.every((pill) => pill.dataset.material === "thin")).toBe(true);
+    expect(pills.every((pill) => pill.dataset.elevation === "1")).toBe(true);
+    expect(header.querySelectorAll('[data-market-selector="glass"]').length).toBe(1);
+
+    const change = header.querySelector<HTMLElement>("[data-mobile-change]");
+    expect(change).not.toBeNull();
+    expect(change!.dataset.role).toBe("pill");
+    expect(change!.dataset.material).toBe("thin");
+    expect(change!.dataset.shape).toBe("capsule");
+    expect(change!.textContent).toMatch(/^[+-]\d/);
+    expect(change!.className).toContain("text-gain");
+
+    const edge = header.querySelector<HTMLElement>("[data-top-bar-edge]");
+    expect(edge).not.toBeNull();
+    expect(edge!.getAttribute("aria-hidden")).toBe("true");
+    expect(edge!.className).toMatch(/\[[^\]]*gradient\(/);
 
     const indicators = within(header).getByRole("button", { name: "Indicators" });
-    expect(indicators.className).toContain("size-[40px]");
-    expect(indicators.className).not.toContain("absolute");
+    expect(indicators.dataset.mobileIconButton).toBe("secondary");
     expect(indicators.parentElement?.parentElement).toBe(header);
-    expect(indicators.parentElement?.className).toContain("gap-[8px]");
     expect(nav.querySelectorAll("[data-material]").length).toBeGreaterThanOrEqual(1);
   });
 
-  test("the chart detail header is a flat bar with 40 back and 36 glass actions", () => {
+  test("the chart detail header is a flat bar with glass actions", () => {
     const view = renderDom(screenTree());
     openChart(view);
 
     const header = view.container.querySelector<HTMLElement>("header[data-mobile-top-bar]")!;
-    expect(header.className).toContain("min-h-[56px]");
     expect("glass" in header.dataset).toBe(false);
-    expect(header.querySelectorAll("[data-mobile-icon-surface='glass']").length).toBe(4);
+    expect(header.querySelectorAll("[data-mobile-icon-surface='glass']").length).toBe(3);
+    expect(header.querySelectorAll("[data-mobile-icon-button='secondary']").length).toBe(2);
+
+    const selectors = header.querySelectorAll<HTMLElement>('[data-market-selector="glass"]');
+    expect(selectors).toHaveLength(1);
+    const marketSelector = selectors[0]!;
+    expect(marketSelector.dataset.role).toBe("pill");
+    expect(marketSelector.textContent).toContain("BTC-USDC");
+    expect(Object.hasOwn(marketSelector.dataset, "mobileIconSurface")).toBe(false);
+
+    expect(within(header).queryByRole("button", { name: "More" })).toBeNull();
+    expect(within(header).queryByRole("button", { name: "Menu" })).toBeNull();
+    expect(header.querySelector('[aria-haspopup="menu"]')).toBeNull();
 
     const back = within(header).getByRole("button", { name: /^back$/i });
-    expect(back.className).toContain("size-[40px]");
-    expect(back.className).toContain("max-h-[40px]");
-    expect(back.className).toContain("max-w-[40px]");
-    expect(back.className).toContain("hit-area");
-    expect(back.className).toContain("[--hit-min:44px]");
-    expect(back.className).not.toContain("size-11");
     expect(back.dataset.mobileIconButton).toBe("primary");
 
-    for (const name of ["Add to watchlist", "More"]) {
-      const control = within(header).getByRole("button", { name });
-      expect(control.className).toContain("size-[36px]");
-      expect(control.className).toContain("max-h-[36px]");
-      expect(control.className).toContain("max-w-[36px]");
-      expect(control.className).toContain("hit-area");
-      expect(control.className).toContain("[--hit-min:44px]");
-      expect(control.className).not.toContain("size-10");
-      expect(control.className).not.toContain("min-h-11");
-      expect(control.className).not.toContain("p-2");
-      expect(control.dataset.mobileIconButton).toBe("secondary");
-    }
+    const star = within(header).getByRole("button", { name: "Add to watchlist" });
+    expect(star.dataset.mobileIconButton).toBe("secondary");
+    expect(star.parentElement?.children).toHaveLength(2);
 
     const alerts = within(header).getByRole("link", { name: "Alerts" });
-    expect(alerts.className).toContain("size-[36px]");
+    expect(star.parentElement?.contains(alerts)).toBe(true);
     expect(alerts.dataset.mobileIconSurface).toBe("glass");
 
     for (const glyph of header.querySelectorAll("[data-mobile-icon-surface='glass'] svg")) {
-      expect(glyph.getAttribute("class")).toContain("size-[18px]");
-      expect(glyph.getAttribute("class")).not.toContain("size-5");
       expect(glyph.getAttribute("stroke-width")).toBe("1.75");
     }
 
-    const star = within(header).getByRole("button", { name: "Add to watchlist" });
     expect(star.getAttribute("aria-pressed")).toBe("false");
     expect(star.className).toContain("focus-ring");
     expect(star.className).toContain("[--press-scale:0.96]");

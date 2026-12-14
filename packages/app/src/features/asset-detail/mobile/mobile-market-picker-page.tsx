@@ -73,7 +73,6 @@ export function MobileMarketPickerPage({
     <MobilePageFrame
       title="Select market"
       onBack={onBack}
-      className="pt-[env(safe-area-inset-top)]"
       bodyClassName={MOBILE_SCROLL_PAD_LEGACY_CLASS}
       rootData={{ "data-mobile-market-picker-page": "" }}
       bodyData={{ "data-market-picker-scroll": "" }}

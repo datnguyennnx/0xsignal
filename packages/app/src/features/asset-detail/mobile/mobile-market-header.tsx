@@ -1,18 +1,31 @@
 import { useMemo } from "react";
 import type { AggregatedMarket } from "@0xsignal/shared";
-import { CandlestickChart, ChevronDown, Settings2 } from "lucide-react";
+import { CandlestickChart, Settings2 } from "lucide-react";
 import { cn } from "cn";
 
 import { MobileGlassIconButton } from "@/components/mobile/mobile-glass-icon-button";
-import type { MarketPrice } from "@/services/api";
+import { surfaceAttrs } from "@/components/surface/surface-attrs";
 import { useLiveMidPrice } from "@/features/trade/hooks/use-all-mids";
 import { useLiveAssetCtx } from "@/features/trade/hooks/use-live-asset-ctx";
+import { marketPairLabel } from "@/features/trade/utils/display-symbol";
+import { useLightRef } from "@/lib/light/use-light-ref";
+import type { MarketPrice } from "@/services/api";
 
 import {
   deriveMarketHeaderValues,
   formatHeaderSignedPercent,
   resolveLivePrice,
 } from "../components/market-header-values";
+import { CAPSULE_CLASS, MarketSelectorButton } from "./market-selector-button";
+
+/* The frame stays transparent: the selector, the readout and each action are their own pill on
+   the shared glass recipe, so all of them track the global material dials instead of a bar copy. */
+const HEADER_CLASS =
+  "sticky top-0 z-(--z-bar) flex h-[56px] min-w-0 shrink-0 items-center gap-(--control-gap)";
+const MARKET_GROUP_CLASS = "flex min-w-0 flex-1 items-center gap-(--space-1)";
+const SYMBOL_GROUP_CLASS = "flex shrink-0 items-center gap-(--control-gap)";
+/** The readout is glass like the selector, so the number carries the same pill silhouette. */
+const CHANGE_PILL = surfaceAttrs({ role: "pill" });
 
 interface MobileMarketHeaderProps {
   readonly symbol: string;
@@ -39,6 +52,7 @@ export function MobileMarketHeader({
   onOpenChartDetail,
   onRetryPrice,
 }: MobileMarketHeaderProps) {
+  const lightRef = useLightRef();
   const upperSymbol = symbol.toUpperCase();
   const mid = useLiveMidPrice(symbol);
   const upperMid = useLiveMidPrice(upperSymbol, isSpot && upperSymbol !== symbol);
@@ -56,6 +70,7 @@ export function MobileMarketHeader({
     tradeAsset,
     ctx: isSpot ? undefined : ctx,
   });
+  const marketLabel = marketPairLabel(tradeAsset, displayName);
 
   const changeTone =
     derived.change24hPct === null
@@ -65,26 +80,12 @@ export function MobileMarketHeader({
         : "text-loss";
 
   return (
-    <header
-      data-mobile-top-bar
-      className="sticky top-0 z-(--z-bar) flex h-[56px] min-w-0 shrink-0 items-center gap-2 border-b border-border/50 bg-(--surface-fill)"
-    >
-      <div className="flex min-w-0 flex-1 items-center gap-1.5">
-        <button
-          type="button"
-          aria-label="Select market"
-          onClick={onOpenMarketPicker}
-          className="focus-ring press hit-area flex h-(--control-h) min-w-0 items-center gap-1 rounded-full px-2 text-left"
-        >
-          <span className="min-w-0 truncate type-control font-semibold">{displayName}</span>
-          {upperSymbol !== displayName.toUpperCase() && (
-            <span className="shrink-0 truncate type-label text-muted-foreground">{symbol}</span>
-          )}
-          <ChevronDown className="size-icon-sm shrink-0 text-muted-foreground" aria-hidden="true" />
-        </button>
+    <header data-mobile-top-bar className={HEADER_CLASS}>
+      <div className={MARKET_GROUP_CLASS}>
+        <MarketSelectorButton label={marketLabel} onOpen={onOpenMarketPicker} />
 
         {priceError ? (
-          <div role="alert" className="flex min-w-0 items-center gap-1">
+          <div role="alert" className="flex min-w-0 items-center gap-(--space-1)">
             <span className="truncate type-label text-muted-foreground">
               Couldn&apos;t load the price.
             </span>
@@ -100,28 +101,35 @@ export function MobileMarketHeader({
           </div>
         ) : (
           <span
+            {...CHANGE_PILL}
+            ref={lightRef}
             data-mobile-change
-            className={cn("shrink-0 type-data font-semibold tabular-nums", changeTone)}
+            data-shape="capsule"
+            className={cn(
+              CAPSULE_CLASS,
+              "type-data font-semibold tabular-nums whitespace-nowrap",
+              changeTone,
+            )}
           >
             {formatHeaderSignedPercent(derived.change24hPct)}
           </span>
         )}
       </div>
 
-      <div className="ml-auto flex shrink-0 items-center gap-[8px]">
-        <MobileGlassIconButton
-          label="Indicators"
-          icon={Settings2}
-          size="primary"
-          onClick={onOpenIndicators}
-        />
+      <div className={SYMBOL_GROUP_CLASS}>
+        <MobileGlassIconButton label="Indicators" icon={Settings2} onClick={onOpenIndicators} />
         <MobileGlassIconButton
           label="Chart detail"
           icon={CandlestickChart}
-          size="primary"
           onClick={onOpenChartDetail}
         />
       </div>
+
+      <div
+        data-top-bar-edge
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 -bottom-3 h-3 opacity-40 [background-image:var(--scroll-edge-fill)] [mask-image:linear-gradient(to_bottom,black,transparent)]"
+      />
     </header>
   );
 }

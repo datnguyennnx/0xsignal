@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 import type { AggregatedMarket } from "@0xsignal/shared";
 import { cn } from "cn";
@@ -7,7 +15,7 @@ import {
   MOBILE_SCROLL_PAD_CLASS,
   MOBILE_SCROLL_PAD_LEGACY_CLASS,
 } from "@/components/mobile/mobile-page-frame";
-import { Button } from "@/components/ui/button";
+import { Surface } from "@/components/surface/surface";
 import { WalletProvider } from "@/components/wallet-provider";
 import { DEFAULT_INTERVAL } from "@/features/chart/utils/constants";
 import { OrderFormControllerProvider } from "@/features/trade/components/order-form-controller";
@@ -20,11 +28,11 @@ import { MobileOrderbookDetail } from "@/features/trade/mobile/mobile-orderbook-
 import { MobileAccountSections } from "@/features/trade/mobile/mobile-positions-panel";
 import type { MobileAccountEntry } from "@/features/trade/mobile/mobile-positions-tabs";
 import { MobileQuickOrder } from "@/features/trade/mobile/mobile-quick-order";
-import { OrderEntrySheet } from "@/features/trade/mobile/order-entry-sheet";
 import { useMobileChrome } from "@/layouts/mobile/mobile-shell";
 
 import type { AssetViewModel } from "../components/asset-content";
 import { resolveLivePrice } from "../components/market-header-values";
+import { useBestBidAsk, useLastPriceTone, type LastPriceTone } from "./last-price-tone";
 import { MobileChartDetail } from "./mobile-chart-detail";
 import { MobileChartPanel } from "./mobile-chart-panel";
 import { MobileMarketHeader } from "./mobile-market-header";
@@ -44,20 +52,30 @@ interface MobileAssetDetailProps {
   readonly onRetryPrice?: (() => void) | undefined;
 }
 
-type EntrySide = "buy" | "sell";
-
 const isNonEmpty = (value: string | null | undefined): value is string =>
   typeof value === "string" && value !== "";
 
 const ROOT_SCROLL_PADDING = `${MOBILE_SCROLL_PAD_CLASS} ${MOBILE_SCROLL_PAD_LEGACY_CLASS}`;
-const CHART_BAR_CLASS = cn(
-  "sticky bottom-0 z-(--z-bar) grid min-h-(--action-h) grid-cols-2 gap-1 border-t border-border/60",
-  "bg-(--surface-canvas) pt-1 pb-[calc(0.25rem+env(safe-area-inset-bottom))]",
+// This view hides the bottom nav, so the shell already pads the safe-area inset out of the scroll
+// port; the tail only carries the page gutter plus the float inset as overscroll room.
+const CHART_SCROLL_PADDING = "pb-[calc(var(--app-page-pad)+var(--float-inset))]";
+const ROOT_HEADER_STACK_CLASS = "flex w-full min-w-0 shrink-0 flex-col gap-2";
+// The scroll body is a flex column, so the hero must refuse to shrink or the book below it steals
+// from the first viewport. Both header rows hug their content; only the chart takes the leftover.
+const CHART_HERO_CLASS = cn(
+  "grid h-[calc(100dvh-max(0.75rem,env(safe-area-inset-top))-env(safe-area-inset-bottom))]",
+  "min-h-0 w-full min-w-0 shrink-0 grid-rows-[auto_auto_minmax(0,1fr)] gap-2",
 );
 const PUSHED_LAYER_BASE_CLASS =
   "absolute inset-0 flex min-h-0 flex-col overflow-hidden overscroll-contain";
 const PUSHED_LAYER_CLASS = `${PUSHED_LAYER_BASE_CLASS} bg-(--surface-canvas)`;
 const PICKER_PUSHED_LAYER_CLASS = `${PUSHED_LAYER_BASE_CLASS} -mx-[var(--app-page-pad)] -mt-[max(0.75rem,env(safe-area-inset-top))]`;
+
+const TRADE_SPLIT_CLASS = "grid w-full min-w-0 grid-cols-[4fr_6fr] items-stretch gap-2";
+const BOOK_CARD_CLASS = "relative flex min-w-0 flex-col rounded-control";
+// In flow, so the book's own content sets the pair height: the row grows to fit ten levels a side
+// and the form card stretches to match. An absolute body took its height from the form and clipped.
+const BOOK_CARD_BODY_CLASS = "flex min-w-0 grow flex-col p-2";
 
 interface MobileTradeScrollBodyProps {
   readonly view: MobileTradeView | null;
@@ -70,12 +88,11 @@ interface MobileTradeScrollBodyProps {
   readonly onRetryPrice: (() => void) | undefined;
   readonly chart: ReactNode;
   readonly tradingAvailable: boolean;
+  readonly lastPriceTone: LastPriceTone;
   readonly onOpenView: (view: MobileTradeView) => void;
-  readonly onOpenEntry: (side: EntrySide) => void;
   readonly onOpenAccount: (entry: MobileAccountEntry) => void;
   readonly onBack: () => void;
   readonly onOpenIndicators: () => void;
-  readonly onOpenMenu: () => void;
 }
 
 function MobileTradeScrollBody({
@@ -89,132 +106,150 @@ function MobileTradeScrollBody({
   onRetryPrice,
   chart,
   tradingAvailable,
+  lastPriceTone,
   onOpenView,
-  onOpenEntry,
   onOpenAccount,
   onBack,
   onOpenIndicators,
-  onOpenMenu,
 }: MobileTradeScrollBodyProps) {
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+
+  // A view swap reuses this one scroll owner, so an untouched offset opens the next card part-way
+  // down the screen.
+  useLayoutEffect(() => {
+    if (scrollRef.current !== null) scrollRef.current.scrollTop = 0;
+  }, [view]); // eslint-disable-line react/exhaustive-effect-dependencies -- the view swap is the reset signal, not a value the effect reads
+
   return (
     <div
+      ref={scrollRef}
       data-mobile-scroll=""
       hidden={isPushed}
       style={isPushed ? { display: "none" } : undefined}
       className={cn(
-        "flex min-h-0 min-w-0 w-full flex-1 flex-col gap-3 overflow-y-auto overscroll-contain",
-        view === "chart" ? "pb-0" : ROOT_SCROLL_PADDING,
+        "flex min-h-0 min-w-0 w-full flex-1 flex-col gap-2 overflow-y-auto overscroll-contain",
+        view === "chart" ? CHART_SCROLL_PADDING : ROOT_SCROLL_PADDING,
       )}
     >
-      {view === "chart" ? (
-        <MobileChartDetail
-          key="chart-detail"
-          symbol={symbol}
-          displayName={displayName}
-          isSpot={asset.isSpot}
-          price={asset.price}
-          tradeAsset={tradeAsset}
-          priceError={priceError}
-          onRetryPrice={onRetryPrice}
-          onBack={onBack}
-          onOpenMarketPicker={() => {
-            onOpenView("picker");
-          }}
-          onOpenMenu={onOpenMenu}
-        />
-      ) : (
-        <MobileMarketHeader
-          key="market-header"
-          symbol={symbol}
-          displayName={displayName}
-          isSpot={asset.isSpot}
-          price={asset.price}
-          tradeAsset={tradeAsset}
-          priceError={priceError}
-          onRetryPrice={onRetryPrice}
-          onOpenMarketPicker={() => {
-            onOpenView("picker");
-          }}
-          onOpenIndicators={onOpenIndicators}
-          onOpenChartDetail={() => {
-            onOpenView("chart");
-          }}
-        />
-      )}
-
       <div
-        key="chart-host"
-        data-chart-host=""
-        className={cn(
-          "min-h-0 w-full min-w-0",
-          view === "chart" ? "flex flex-col" : "flex shrink-0 flex-col",
-        )}
+        key="hero"
+        data-chart-hero={view === "chart" ? "" : undefined}
+        className={view === "chart" ? CHART_HERO_CLASS : ROOT_HEADER_STACK_CLASS}
       >
-        {chart}
+        {view === "chart" ? (
+          <MobileChartDetail
+            key="chart-detail"
+            symbol={symbol}
+            displayName={displayName}
+            isSpot={asset.isSpot}
+            price={asset.price}
+            tradeAsset={tradeAsset}
+            priceError={priceError}
+            onRetryPrice={onRetryPrice}
+            onBack={onBack}
+            onOpenMarketPicker={() => {
+              onOpenView("picker");
+            }}
+          />
+        ) : (
+          <MobileMarketHeader
+            key="market-header"
+            symbol={symbol}
+            displayName={displayName}
+            isSpot={asset.isSpot}
+            price={asset.price}
+            tradeAsset={tradeAsset}
+            priceError={priceError}
+            onRetryPrice={onRetryPrice}
+            onOpenMarketPicker={() => {
+              onOpenView("picker");
+            }}
+            onOpenIndicators={onOpenIndicators}
+            onOpenChartDetail={() => {
+              onOpenView("chart");
+            }}
+          />
+        )}
+
+        <div
+          key="chart-host"
+          data-chart-host=""
+          className={cn(
+            "min-h-0 w-full min-w-0",
+            view === "chart" ? "row-3 flex flex-col" : "flex shrink-0 flex-col",
+          )}
+        >
+          {/* One parent across views keeps the chart runtime mounted; the chart view lays it in a card. */}
+          <Surface
+            key="chart-card"
+            data-surface={view === "chart" ? undefined : "chart"}
+            surfaceRole="card"
+            className={cn("w-full min-w-0 p-2", view === "chart" && "flex h-full min-h-0 flex-col")}
+          >
+            {chart}
+          </Surface>
+        </div>
       </div>
 
       {view === "chart" ? (
-        <>
-          <MobileOrderbookDetail key="chart-book" symbol={symbol} />
-
-          {tradingAvailable && (
-            <section
-              key="chart-bar"
-              aria-label="Quick order"
-              data-testid="chart-focus-quick-bar"
-              className={CHART_BAR_CLASS}
-            >
-              <Button
-                type="button"
-                variant="outline"
-                className="text-gain"
-                onClick={() => {
-                  onOpenEntry("buy");
-                }}
-              >
-                Buy
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                className="text-loss"
-                onClick={() => {
-                  onOpenEntry("sell");
-                }}
-              >
-                Sell
-              </Button>
-            </section>
-          )}
-        </>
+        <Surface
+          key="chart-trade"
+          data-surface="chart-trade"
+          surfaceRole="card"
+          className="flex w-full min-w-0 shrink-0 flex-col p-2"
+        >
+          <MobileOrderbookDetail key="chart-book" symbol={symbol} layout="symmetric" />
+        </Surface>
       ) : (
         <>
-          <div
-            key="split"
-            data-trade-split="orderbook-quick-order"
-            className="grid w-full min-w-0 shrink-0 grid-cols-[46fr_54fr] items-start gap-3"
-          >
-            {tradingAvailable ? (
-              <>
-                <div className="min-w-0">
+          {tradingAvailable ? (
+            <div
+              key="trade-split"
+              data-trade-split="orderbook-quick-order"
+              className={TRADE_SPLIT_CLASS}
+            >
+              <Surface
+                key="trade-book"
+                data-surface="trade-book"
+                surfaceRole="card"
+                radius="control"
+                className={BOOK_CARD_CLASS}
+              >
+                <div className={BOOK_CARD_BODY_CLASS}>
                   <MobileOrderbook
                     symbol={symbol}
                     layout="compact"
+                    lastPriceTone={lastPriceTone}
                     onOpenDetail={() => {
                       onOpenView("book");
                     }}
                   />
                 </div>
-                <div className="min-w-0">
-                  <MobileQuickOrder data-testid="mobile-quick-order" />
-                </div>
-              </>
-            ) : (
-              <p className="col-span-full type-body text-muted-foreground">
+              </Surface>
+
+              <Surface
+                key="trade-form"
+                data-surface="trade-form"
+                surfaceRole="card"
+                radius="control"
+                className="min-w-0 rounded-control p-2"
+              >
+                <MobileQuickOrder data-testid="mobile-quick-order" />
+              </Surface>
+            </div>
+          ) : (
+            <Surface
+              key="trade-form"
+              data-surface="trade-form"
+              surfaceRole="card"
+              className="w-full min-w-0 p-2"
+            >
+              <p className="type-body text-muted-foreground">
                 Trading isn&apos;t available for {symbol}.
               </p>
-            )}
-          </div>
+              <MobileQuickOrder data-testid="mobile-quick-order" />
+            </Surface>
+          )}
 
           {!isPushed && (
             <div key="account" className="w-full min-w-0 shrink-0">
@@ -302,7 +337,6 @@ export function MobileAssetDetail({
   const [interval, setChartInterval] = useState<string>(DEFAULT_INTERVAL);
   const [indicatorSheetOpen, setIndicatorSheetOpen] = useState(false);
   const [accountEntry, setAccountEntry] = useState<MobileAccountEntry>("open-orders");
-  const [entrySide, setEntrySide] = useState<EntrySide | null>(null);
   const { setHidden } = useMobileChrome();
 
   useEffect(() => {
@@ -357,14 +391,6 @@ export function MobileAssetDetail({
     [asset.price.quote],
   );
 
-  const openEntry = useCallback((side: EntrySide) => {
-    setEntrySide(side);
-  }, []);
-
-  const openMenu = useCallback(() => {
-    window.dispatchEvent(new Event("mobile:menu-open"));
-  }, []);
-
   const openAccount = useCallback(
     (entry: MobileAccountEntry) => {
       setAccountEntry(entry);
@@ -373,18 +399,16 @@ export function MobileAssetDetail({
     [openView],
   );
 
-  const handleEntryOpenChange = useCallback((open: boolean) => {
-    if (!open) setEntrySide(null);
-  }, []);
-
   const handleSelectMarket = useCallback(
     (selection: { rawCoin: string }) => {
-      void navigate(`/trade/${selection.rawCoin}`);
+      void navigate(`/trade/${selection.rawCoin}`, { replace: true });
     },
     [navigate],
   );
 
   const tradingAvailable = assetIndex !== null;
+  // The compact book's own Last line takes the tape tone; the chart view's book has no Last line.
+  const lastPriceTone = useLastPriceTone(symbol, useBestBidAsk(symbol));
 
   const chart = (
     <MobileChartPanel
@@ -393,13 +417,6 @@ export function MobileAssetDetail({
       interval={interval}
       onIntervalChange={setChartInterval}
       mode={view === "chart" ? "detail" : "root"}
-      {...(view === "chart"
-        ? {}
-        : {
-            onOpenDetail: () => {
-              openView("chart");
-            },
-          })}
       indicatorSheetOpen={indicatorSheetOpen}
       onIndicatorSheetOpenChange={setIndicatorSheetOpen}
     />
@@ -422,14 +439,13 @@ export function MobileAssetDetail({
         onRetryPrice={onRetryPrice}
         chart={chart}
         tradingAvailable={tradingAvailable}
+        lastPriceTone={lastPriceTone}
         onOpenView={openView}
-        onOpenEntry={openEntry}
         onOpenAccount={openAccount}
         onBack={closeView}
         onOpenIndicators={() => {
           setIndicatorSheetOpen(true);
         }}
-        onOpenMenu={openMenu}
       />
 
       {isPushed && (
@@ -445,12 +461,6 @@ export function MobileAssetDetail({
           onSelectMarket={handleSelectMarket}
         />
       )}
-
-      <OrderEntrySheet
-        open={entrySide !== null}
-        onOpenChange={handleEntryOpenChange}
-        {...(entrySide === null ? {} : { initialSide: entrySide })}
-      />
     </div>
   );
 

@@ -25,7 +25,7 @@ export function IndicatorSearch({ id, value, onChange }: IndicatorSearchProps) {
             onChange(event.target.value);
           }}
           placeholder="Search indicators"
-          className="min-w-0 rounded-control pl-9 pr-10 text-[1rem]!"
+          className="min-w-0 rounded-control pl-9 pr-10"
         />
       </label>
       {value === "" ? null : (

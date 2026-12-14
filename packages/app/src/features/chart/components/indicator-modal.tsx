@@ -62,7 +62,7 @@ export function IndicatorModal({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent layout="workspace" showCloseButton={false}>
+      <DialogContent layout="workspace">
         <DialogTitle className="sr-only">Indicator Settings</DialogTitle>
 
         <div className="@container flex h-full min-h-0 flex-col">
