@@ -2,12 +2,10 @@ import { Fragment, type JSX } from "react";
 import type { EconomicEvent } from "@0xsignal/shared";
 
 import { isSameDay } from "date-fns";
-import { XIcon } from "lucide-react";
 
 import { Region } from "@/components/region";
-import { usePanelHeader, useSidePanel } from "@/components/side-panel";
+import { usePanelHeader } from "@/components/side-panel";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import type { AsyncState } from "@/lib/async-state";
@@ -57,12 +55,11 @@ function NowBar({ now }: { now: Date }): JSX.Element {
 interface DayHeaderProps {
   heading: string;
   countLabel: string | undefined;
-  onClose: () => void;
 }
 
-function DayHeader({ heading, countLabel, onClose }: DayHeaderProps): JSX.Element {
+function DayHeader({ heading, countLabel }: DayHeaderProps): JSX.Element {
   return (
-    <div className="flex items-center justify-between gap-inline">
+    <div className="flex items-center gap-inline">
       <h2 className="flex min-w-0 flex-1 items-center gap-inline type-title font-semibold tracking-(--tracking-title) text-foreground">
         <span className="truncate">{heading}</span>
         {countLabel !== undefined && (
@@ -74,9 +71,6 @@ function DayHeader({ heading, countLabel, onClose }: DayHeaderProps): JSX.Elemen
           </Badge>
         )}
       </h2>
-      <Button variant="dismiss" size="icon" aria-label="Close panel" onClick={onClose}>
-        <XIcon />
-      </Button>
     </div>
   );
 }
@@ -89,11 +83,10 @@ export function DayDetailPanel({ date, state, onRetry }: DayDetailPanelProps): J
   const count = state.status === "ready" ? state.data.length : null;
   const countLabel = count === null ? undefined : `${count} ${count === 1 ? "event" : "events"}`;
   const hasShellHeader = usePanelHeader(heading, countLabel);
-  const { close } = useSidePanel();
 
   return (
     <div className="flex h-full flex-col gap-stack">
-      {!hasShellHeader && <DayHeader heading={heading} countLabel={countLabel} onClose={close} />}
+      {!hasShellHeader && <DayHeader heading={heading} countLabel={countLabel} />}
 
       <Region
         state={state}

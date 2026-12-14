@@ -1,19 +1,39 @@
 import type { JSX } from "react";
 
-import { CalendarBoard } from "../components/calendar-board";
+import { CalendarMonthGridSkeleton } from "../components/calendar-month-grid-skeleton";
+import { useCalendarBoard } from "../hooks/use-calendar-board";
+
+import { MobileCalendarView } from "./mobile-calendar-view";
 
 /**
- * Compact frame over the shared board: five header controls cannot fit 320px
- * unshrunk, so they wrap here; the tighter gap keeps them on one line at the
- * default density. Month state, data and the day sheet stay in CalendarBoard.
+ * Compact frame over the shared board hook: the hook keeps the data and month anchor,
+ * while MobileCalendarView owns the Month/Week mode and the flat mobile chrome.
  */
-const MOBILE_CALENDAR_CLASS =
-  "flex min-h-0 w-full flex-1 flex-col [--row-actions-gap:var(--space-1)] [--press-scale:0.96] [&_.row-actions]:flex-wrap [&_section>output+div]:min-h-0 [&_section>output+div]:flex-1 [&_section>output+div]:overflow-y-auto! [&_section>output+div]:overscroll-contain [&_[data-role=pane]]:[--r-inner:calc(var(--r-outer)-var(--inset))] [&_[data-state]]:[--r-inner:calc(var(--radius-panel)-var(--space-2))] [&_[data-calendar-skeleton-cell]>*]:rounded-[calc(var(--radius-panel)-var(--space-2))]!";
+const MOBILE_CALENDAR_CLASS = "flex min-h-0 w-full flex-1 flex-col overflow-hidden";
 
 export function MobileCalendar(): JSX.Element {
+  const board = useCalendarBoard();
+
   return (
     <div data-mobile-calendar className={MOBILE_CALENDAR_CLASS}>
-      <CalendarBoard />
+      <MobileCalendarView
+        monthTitle={board.monthTitle}
+        monthDate={board.anchor}
+        days={board.gridDays}
+        today={board.today}
+        selectedDate={board.compactSelectedDate}
+        state={board.state}
+        skeleton={<CalendarMonthGridSkeleton days={board.gridDays} compact />}
+        empty={board.emptyCopy}
+        category={board.category}
+        onCategoryChange={board.changeCategory}
+        onSelectDate={board.pickDay}
+        onPrev={board.previousMonth}
+        onNext={board.nextMonth}
+        onToday={board.goToToday}
+        onRefresh={board.refresh}
+        isRefreshing={board.isRefreshing}
+      />
     </div>
   );
 }

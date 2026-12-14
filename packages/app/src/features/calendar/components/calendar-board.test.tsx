@@ -1,8 +1,9 @@
 /// <reference types="bun-types" />
 import { describe, expect, test } from "bun:test";
+
 import { renderMarkup } from "../../../../test/render";
 
-import { CalendarMonthGridSkeleton } from "./calendar-board";
+import { CalendarMonthGridSkeleton } from "./calendar-month-grid-skeleton";
 
 const count = (haystack: string, needle: string): number => haystack.split(needle).length - 1;
 

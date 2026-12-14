@@ -19,7 +19,7 @@ export function EventRow({ event, className }: EventRowProps): JSX.Element {
 
   const content = (
     <div className="flex min-w-0 items-baseline gap-2">
-      <span className="shrink-0 type-data text-muted-foreground tabular-nums">
+      <span className="shrink-0 type-data text-secondary-foreground/80 tabular-nums">
         {formatEventTime(event.scheduledAt, event.allDay)}
       </span>
       <span className="min-w-0 flex-1 truncate type-data font-medium text-foreground">
@@ -35,7 +35,7 @@ export function EventRow({ event, className }: EventRowProps): JSX.Element {
   );
 
   const cardClass = cn(
-    "group [--r-inner:var(--radius-control)] rounded-(--r-inner) p-2 motion-control focus-ring",
+    "group [--r-inner:var(--radius-control)] [--surface-fill:var(--content-fill)] rounded-(--r-inner) p-2 motion-control focus-ring",
     hasSource && "cursor-pointer",
     className,
   );

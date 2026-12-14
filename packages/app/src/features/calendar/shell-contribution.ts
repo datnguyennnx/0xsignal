@@ -5,6 +5,7 @@ export const calendarShellContribution = registerPanel({
   kind: CALENDAR_DAY_PANEL,
   title: "Day detail",
   priority: 10,
+  mobilePresentation: "sheet",
   load: () =>
     import("./components/calendar-day-panel").then((module) => ({
       default: module.CalendarDayPanel,

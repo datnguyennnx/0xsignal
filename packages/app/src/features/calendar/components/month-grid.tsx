@@ -13,6 +13,8 @@ export interface MonthGridProps {
   selectedDate: Date | null;
   eventsByDay: EventsByDay;
   onSelectDate: (date: Date) => void;
+  /** Compact rows are touch-sized and fixed instead of stretching to the pane. */
+  compact?: boolean;
 }
 
 const WEEKDAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -26,8 +28,10 @@ const HEADER_LABELS = Array.from(
 const NO_EVENTS: EconomicEvent[] = [];
 
 /** The month surface shape, shared with the loading skeleton so the ladder cannot drift. */
-export const MONTH_GRID_SURFACE_CLASS =
-  "flex w-full min-h-0 flex-1 flex-col gap-inline overflow-hidden p-(--space-2) md:p-(--panel-pad) [--r-outer:var(--radius-panel)] [--inset:var(--space-2)] [--r-inner:max(calc(var(--r-outer)_-_var(--inset)),var(--r-rect))] md:[--inset:var(--panel-pad)]";
+const MONTH_GRID_SURFACE =
+  "flex w-full min-h-0 flex-col gap-inline overflow-hidden p-(--space-2) md:p-(--panel-pad) [--r-outer:var(--radius-panel)] [--inset:var(--space-2)] [--r-inner:max(calc(var(--r-outer)_-_var(--inset)),var(--r-rect))] md:[--inset:var(--panel-pad)]";
+
+export const MONTH_GRID_SURFACE_CLASS = `${MONTH_GRID_SURFACE} flex-1`;
 
 interface MonthGridCell {
   date: Date;
@@ -44,6 +48,7 @@ export function MonthGrid({
   selectedDate,
   eventsByDay,
   onSelectDate,
+  compact = false,
 }: MonthGridProps): JSX.Element {
   // A snapshot, not a per-render read: a parent tick (refetch/pending) must not
   // hand every cell a fresh "today". It shares the grid's lifetime, like `anchor`.
@@ -66,6 +71,38 @@ export function MonthGrid({
       }),
     [days, monthDate, selectedDate, eventsByDay, today],
   );
+
+  if (compact) {
+    return (
+      <div data-compact-month-grid className="flex w-full flex-col gap-2">
+        <div className="grid h-5 grid-cols-7 items-center">
+          {HEADER_LABELS.map((label) => (
+            <div
+              key={label}
+              className="px-1 text-center text-[0.6875rem] leading-none font-medium tracking-(--tracking-label) text-muted-foreground uppercase"
+            >
+              {label}
+            </div>
+          ))}
+        </div>
+
+        <div data-compact-month-rows className="grid auto-rows-[2.625rem] grid-cols-7">
+          {cells.map(({ key, date, events, isCurrentMonth, isToday, isSelected }) => (
+            <MonthDayCell
+              key={key}
+              compact
+              date={date}
+              events={events}
+              isCurrentMonth={isCurrentMonth}
+              isToday={isToday}
+              isSelected={isSelected}
+              onSelect={onSelectDate}
+            />
+          ))}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <Surface surfaceRole="pane" className={MONTH_GRID_SURFACE_CLASS}>
