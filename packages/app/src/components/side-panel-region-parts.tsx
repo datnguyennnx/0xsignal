@@ -1,9 +1,8 @@
 import * as React from "react";
-import { XIcon } from "lucide-react";
 import { cn } from "cn";
 
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { MobileSheet } from "@/components/ui/sheet";
 import { ScrollEdge } from "@/components/surface/scroll-edge";
 import { Surface } from "@/components/surface/surface";
 
@@ -14,13 +13,12 @@ interface PanelBodyProps {
   id: string;
   title: React.ReactNode;
   header: PanelHeader | null;
-  onClose: () => void;
 }
 
-function PanelBody({ Comp, id, title, header, onClose }: PanelBodyProps) {
+function PanelBody({ Comp, id, title, header }: PanelBodyProps) {
   return (
     <>
-      <div className="flex shrink-0 items-center justify-between gap-inline px-(--panel-pad) pt-(--panel-pad)">
+      <div className="flex shrink-0 items-center gap-inline px-(--panel-pad) pt-(--panel-pad)">
         <h2 className="flex min-w-0 flex-1 items-center gap-inline type-title font-semibold">
           <span className="truncate">{header?.title ?? title}</span>
           {header?.meta !== undefined && (
@@ -29,15 +27,44 @@ function PanelBody({ Comp, id, title, header, onClose }: PanelBodyProps) {
             </Badge>
           )}
         </h2>
-        <Button variant="dismiss" size="icon" aria-label="Close panel" onClick={onClose}>
-          <XIcon />
-        </Button>
       </div>
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-(--panel-pad)">
         <ScrollEdge />
         <Comp id={id} />
       </div>
     </>
+  );
+}
+
+interface SidePanelSheetProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  Comp: React.ComponentType<PanelComponentProps>;
+  id: string;
+  title: React.ReactNode;
+  meta: string | undefined;
+  className: string | undefined;
+}
+
+export function SidePanelSheet({
+  open,
+  onOpenChange,
+  Comp,
+  id,
+  title,
+  meta,
+  className,
+}: SidePanelSheetProps) {
+  return (
+    <MobileSheet
+      open={open}
+      onOpenChange={onOpenChange}
+      title={title}
+      description={meta}
+      {...(className === undefined ? {} : { className })}
+    >
+      <Comp id={id} />
+    </MobileSheet>
   );
 }
 
@@ -74,6 +101,7 @@ interface SidePanelSurfaceProps {
   id: string;
   title: React.ReactNode;
   header: PanelHeader | null;
+  /** Dismissal is the scrim's and focus containment's job; the surface draws no control. */
   onClose: () => void;
 }
 
@@ -86,7 +114,6 @@ export function SidePanelSurface({
   id,
   title,
   header,
-  onClose,
 }: SidePanelSurfaceProps) {
   const surfaceClassName = cn(
     "flex min-h-0 flex-col overflow-hidden",
@@ -103,7 +130,7 @@ export function SidePanelSurface({
 
   return (
     <Surface surfaceRole={isSheet ? "overlay" : "pane"} {...commonProps}>
-      <PanelBody Comp={Comp} id={id} title={title} header={header} onClose={onClose} />
+      <PanelBody Comp={Comp} id={id} title={title} header={header} />
     </Surface>
   );
 }

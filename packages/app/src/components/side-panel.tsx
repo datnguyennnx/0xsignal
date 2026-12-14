@@ -3,9 +3,14 @@ import { cn } from "cn";
 
 import { getIsSheetSnapshot, subscribeIsSheet } from "@/components/side-panel-sheet-store";
 import { isOverlayOpen } from "@/components/ui/dialog-state";
-import { SidePanelScrim, SidePanelSurface } from "@/components/side-panel-region-parts";
+import {
+  SidePanelScrim,
+  SidePanelSheet,
+  SidePanelSurface,
+} from "@/components/side-panel-region-parts";
 import { readRootToken } from "@/lib/css-tokens";
 import type {
+  PanelComponentProps,
   PanelHeader,
   SidePanelDescriptor,
   SidePanelRegistry,
@@ -13,7 +18,6 @@ import type {
 
 export type {
   PanelComponentProps,
-  PanelHeader,
   SidePanelDescriptor,
   SidePanelRegistry,
 } from "@/components/side-panel-types";
@@ -43,6 +47,7 @@ const SidePanelContext = React.createContext<SidePanelContextValue | null>(null)
 const PanelHeaderContext = React.createContext<((header: PanelHeader | null) => void) | null>(null);
 
 const DEFAULT_REGION_ID = "side-panel-region";
+const DEFAULT_PANEL_LABEL = "Side panel";
 
 const FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -200,15 +205,81 @@ const REGION_VISIBILITY_CLASS: Record<"inline" | "sheet", Record<"open" | "close
   sheet: { open: REGION_SHEET_OPEN_CLASS, closed: REGION_SHEET_CLOSED_CLASS },
 };
 
-/** The layout and visibility classes flip together with the sheet breakpoint. */
-function useRegionClass(isSheet: boolean, isOpen: boolean): string {
+interface RegionPresentation {
+  layout: "inline" | "sheet";
+  className: string;
+}
+
+const REGION_HOSTED_CLASS = "contents";
+
+/** Layout and visibility classes flip together with the sheet breakpoint; a hosted sheet owns its own box. */
+function regionPresentation(
+  isSheet: boolean,
+  isOpen: boolean,
+  sheetHosted: boolean,
+): RegionPresentation {
   const layout = isSheet ? "sheet" : "inline";
   const visibility = isOpen ? "open" : "closed";
-  return cn(
+  const regionClass = cn(
     REGION_CLASS,
     REGION_POSITION_CLASS[layout],
     REGION_VISIBILITY_CLASS[layout][visibility],
   );
+  return { layout, className: sheetHosted ? REGION_HOSTED_CLASS : regionClass };
+}
+
+interface PanelContentOptions {
+  descriptor: SidePanelDescriptor | null;
+  registry: SidePanelRegistry;
+  present: boolean;
+  isSheet: boolean;
+  isOpen: boolean;
+  title: React.ReactNode;
+  header: PanelHeader | null;
+}
+
+interface PanelContent {
+  modal: boolean;
+  visibleDescriptor: SidePanelDescriptor | null;
+  Comp: React.ComponentType<PanelComponentProps> | undefined;
+  sheetHosted: boolean;
+  resolvedTitle: React.ReactNode;
+  label: string;
+  sheetTitle: React.ReactNode;
+}
+
+/**
+ * The last descriptor outlives `isOpen` so the closing panel keeps painting its content for the
+ * exit beat; that resolve owns the render-phase reconcile and the title chain it feeds.
+ */
+function usePanelContent({
+  descriptor,
+  registry,
+  present,
+  isSheet,
+  isOpen,
+  title,
+  header,
+}: PanelContentOptions): PanelContent {
+  const [lastDescriptor, setLastDescriptor] = React.useState(descriptor);
+
+  if (descriptor !== null && descriptor !== lastDescriptor) setLastDescriptor(descriptor);
+
+  const visibleDescriptor = descriptor ?? (present ? lastDescriptor : null);
+  const entry = visibleDescriptor === null ? undefined : registry[visibleDescriptor.kind];
+  const resolvedTitle = title ?? entry?.title;
+  const label =
+    header?.title ?? (typeof resolvedTitle === "string" ? resolvedTitle : DEFAULT_PANEL_LABEL);
+
+  return {
+    modal: isOpen && isSheet,
+    visibleDescriptor,
+    Comp: entry?.component,
+    sheetHosted: isSheet && entry?.mobilePresentation === "sheet",
+    resolvedTitle,
+    label,
+    sheetTitle: header?.title ?? resolvedTitle ?? label,
+  };
 }
 
 function SidePanelRegion({ id = DEFAULT_REGION_ID, title, className }: SidePanelRegionProps) {
@@ -217,45 +288,60 @@ function SidePanelRegion({ id = DEFAULT_REGION_ID, title, className }: SidePanel
   const present = usePanelPresence(isOpen);
   const regionRef = React.useRef<HTMLDivElement>(null);
   const [header, setHeader] = React.useState<PanelHeader | null>(null);
-  const [lastDescriptor, setLastDescriptor] = React.useState(descriptor);
-  const modal = isOpen && isSheet;
+  const { modal, visibleDescriptor, Comp, sheetHosted, resolvedTitle, label, sheetTitle } =
+    usePanelContent({ descriptor, registry, present, isSheet, isOpen, title, header });
+  const presentation = regionPresentation(isSheet, isOpen, sheetHosted);
 
-  if (descriptor !== null && descriptor !== lastDescriptor) setLastDescriptor(descriptor);
-  const visibleDescriptor = descriptor ?? (present ? lastDescriptor : null);
+  useFocusContainment(regionRef, {
+    active: isOpen && !sheetHosted,
+    trapFocus: isSheet && !sheetHosted,
+    onDismiss: close,
+  });
 
-  useFocusContainment(regionRef, { active: isOpen, trapFocus: isSheet, onDismiss: close });
-
-  const entry = visibleDescriptor ? registry[visibleDescriptor.kind] : undefined;
-  const Comp = entry?.component;
-  const resolvedTitle = title ?? entry?.title;
-  const label = header?.title ?? (typeof resolvedTitle === "string" ? resolvedTitle : "Side panel");
-  const regionClass = useRegionClass(isSheet, isOpen);
+  const handleSheetOpenChange = React.useCallback(
+    (next: boolean): void => {
+      if (!next) close();
+    },
+    [close],
+  );
 
   return (
     <>
-      <SidePanelScrim open={isOpen} present={present} onClose={close} />
+      {!sheetHosted && <SidePanelScrim open={isOpen} present={present} onClose={close} />}
       <div
         id={id}
         ref={regionRef}
         tabIndex={-1}
         aria-hidden={!isOpen}
         data-slot="side-panel-region"
-        data-layout={isSheet ? "sheet" : "inline"}
-        className={regionClass}
+        data-layout={presentation.layout}
+        className={presentation.className}
       >
         {present && visibleDescriptor && Comp && (
           <PanelHeaderContext.Provider value={setHeader}>
-            <SidePanelSurface
-              isSheet={isSheet}
-              modal={modal}
-              label={label}
-              className={className}
-              Comp={Comp}
-              id={visibleDescriptor.id}
-              title={resolvedTitle}
-              header={header}
-              onClose={close}
-            />
+            {sheetHosted ? (
+              <SidePanelSheet
+                open={isOpen}
+                onOpenChange={handleSheetOpenChange}
+                Comp={Comp}
+                id={visibleDescriptor.id}
+                title={sheetTitle}
+                meta={header?.meta}
+                className={className}
+              />
+            ) : (
+              <SidePanelSurface
+                isSheet={isSheet}
+                modal={modal}
+                label={label}
+                className={className}
+                Comp={Comp}
+                id={visibleDescriptor.id}
+                title={resolvedTitle}
+                header={header}
+                onClose={close}
+              />
+            )}
           </PanelHeaderContext.Provider>
         )}
       </div>

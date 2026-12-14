@@ -2,7 +2,6 @@ import { useState } from "react";
 import {
   Dialog,
   DialogBody,
-  DialogCloseButton,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -54,11 +53,10 @@ export function MarginModeModal({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent layout="dialog" className="gap-(--panel-pad)" showCloseButton={false}>
+      <DialogContent layout="dialog" className="gap-(--panel-pad)">
         <DialogHeader>
           <DialogTitleRow>
             <DialogTitle>Margin Mode</DialogTitle>
-            <DialogCloseButton />
           </DialogTitleRow>
           <DialogDescription>Choose how margin is shared across your positions.</DialogDescription>
         </DialogHeader>

@@ -3,7 +3,6 @@ import type { ReactNode } from "react";
 import {
   Dialog,
   DialogBody,
-  DialogCloseButton,
   DialogContent,
   DialogHeader,
   DialogTitle,
@@ -27,16 +26,10 @@ export function AlertDialogSheet({
 }: AlertDialogSheetProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        layout="form"
-        className="gap-(--panel-pad)"
-        showCloseButton={false}
-        data-presentation="dialog"
-      >
+      <DialogContent layout="form" className="gap-(--panel-pad)" data-presentation="dialog">
         <DialogHeader>
           <DialogTitleRow>
             <DialogTitle className="tabular-nums">{title}</DialogTitle>
-            <DialogCloseButton />
           </DialogTitleRow>
         </DialogHeader>
 

@@ -2,7 +2,6 @@ import { useId, useState, type ChangeEvent } from "react";
 import {
   Dialog,
   DialogBody,
-  DialogCloseButton,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -83,11 +82,10 @@ export function AdjustLeverageModal({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent layout="form" className="gap-(--panel-pad)" showCloseButton={false}>
+      <DialogContent layout="form" className="gap-(--panel-pad)">
         <DialogHeader>
           <DialogTitleRow>
             <DialogTitle>Adjust Leverage</DialogTitle>
-            <DialogCloseButton />
           </DialogTitleRow>
           <DialogDescription>
             <span className="font-medium text-foreground">{symbol}</span>

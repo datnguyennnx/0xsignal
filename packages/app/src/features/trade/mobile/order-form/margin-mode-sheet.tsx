@@ -64,8 +64,12 @@ export function MobileMarginModeSheet({ open, onOpenChange }: MobileMarginModeSh
                 )}
               >
                 <span className="flex min-w-0 flex-col gap-0.5">
-                  <span className="text-[14px] font-semibold">{option.label}</span>
-                  <span className="text-[12px] text-muted-foreground">{option.hint}</span>
+                  <span className="text-[length:var(--text-control)] font-semibold">
+                    {option.label}
+                  </span>
+                  <span className="text-[length:var(--text-data)] text-muted-foreground">
+                    {option.hint}
+                  </span>
                 </span>
                 <Check
                   aria-hidden="true"
@@ -77,9 +81,10 @@ export function MobileMarginModeSheet({ open, onOpenChange }: MobileMarginModeSh
         </fieldset>
         <Button
           variant="cta"
+          size="md"
           onClick={confirm}
           disabled={isPending}
-          className="min-h-[48px] w-full text-[14px]"
+          className="min-h-[40px] w-full text-[length:var(--text-control)]"
         >
           {isPending ? `Setting ${mode}...` : mode === "isolated" ? "Set isolated" : "Set cross"}
         </Button>

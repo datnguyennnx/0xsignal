@@ -18,16 +18,22 @@ export function overlayZ(layer: OverlayLayer, depth = 0): string {
 
 const OVERLAY_HOST_ID = "overlay-root";
 const OVERLAY_HOST_CLASS = "overlay-host";
-const LIGHT_TARGET = "[data-material]";
-const STACK_TARGET = [
+const LIGHT_TARGET = "[data-light], [data-material]";
+const STACK_SCROLL_TARGET = [
   '[data-slot="dialog-content"]',
   '[data-slot="dropdown-menu-content"]',
   '[data-slot="popover-content"]',
   '[data-slot="tooltip-content"]',
-  "[data-sonner-toast]",
 ].join(",");
+const STACK_STATIC_TARGET = "[data-sonner-toast]";
+const STACK_TARGET = `${STACK_SCROLL_TARGET},${STACK_STATIC_TARGET}`;
 const STACK_UNDER = ':is([data-role="pane"], [data-role="card"], [data-role="overlay"])';
-const STACK_INSET = 8;
+/** Center first so a popup over a pane settles on one hit test instead of nine. */
+const STACK_SAMPLE_FRACTIONS: readonly (readonly [number, number])[] = [
+  [0.5, 0.5],
+  [0.25, 0.25],
+  [0.75, 0.75],
+];
 
 let cachedHost: HTMLElement | null = null;
 
@@ -36,7 +42,10 @@ let lightHost: HTMLElement | null = null;
 let lightObserver: MutationObserver | null = null;
 
 const stackNodes = new Set<HTMLElement>();
+const staticStackNodes = new Set<HTMLElement>();
+const stackRects = new Map<HTMLElement, string>();
 let stackFrame: number | null = null;
+let stackFull = false;
 let stackListening = false;
 
 function trackLight(node: HTMLElement): void {
@@ -57,60 +66,113 @@ function scanLight(root: HTMLElement): void {
   for (const node of root.querySelectorAll<HTMLElement>(LIGHT_TARGET)) trackLight(node);
 }
 
-function stackSamples(node: HTMLElement): [number, number][] {
-  const rect = node.getBoundingClientRect();
-  const insetX = Math.min(STACK_INSET, rect.width / 4);
-  const insetY = Math.min(STACK_INSET, rect.height / 4);
-  const xs = [rect.left + insetX, rect.left + rect.width / 2, rect.right - insetX];
-  const ys = [rect.top + insetY, rect.top + rect.height / 2, rect.bottom - insetY];
-  return ys.flatMap((y) => xs.map((x): [number, number] => [x, y]));
+function stackSamples(rect: DOMRect): [number, number][] {
+  return STACK_SAMPLE_FRACTIONS.map(([fx, fy]): [number, number] => [
+    rect.left + rect.width * fx,
+    rect.top + rect.height * fy,
+  ]);
 }
 
-function underlayAt(node: HTMLElement, x: number, y: number): Element | null {
+/** One scroll burst paints many nodes at shared coordinates; the raw hit list is reused per point. */
+function hitStack(x: number, y: number, cache: Map<string, Element[]>): Element[] {
+  const key = `${Math.round(x)},${Math.round(y)}`;
+  const cached = cache.get(key);
+  if (cached !== undefined) return cached;
+  const hits =
+    typeof document.elementsFromPoint === "function" ? document.elementsFromPoint(x, y) : [];
+  cache.set(key, hits);
+  return hits;
+}
+
+/** The node's own subtree and the overlay host never count as the surface behind it. */
+function overMaterial(
+  node: HTMLElement,
+  x: number,
+  y: number,
+  cache: Map<string, Element[]>,
+): boolean {
   const host = cachedHost;
-  return (
-    document
-      .elementsFromPoint(x, y)
-      .find((element) => !node.contains(element) && (host === null || !host.contains(element))) ??
-    null
+  const under = hitStack(x, y, cache).find(
+    (element) => !node.contains(element) && (host === null || !host.contains(element)),
   );
+  return under !== undefined && under.closest(STACK_UNDER) !== null;
 }
 
-function paintStackMode(node: HTMLElement): void {
+function rectKey(rect: DOMRect): string {
+  return `${Math.round(rect.left)}:${Math.round(rect.top)}:${Math.round(rect.width)}:${Math.round(rect.height)}`;
+}
+
+function forgetStack(node: HTMLElement): void {
+  delete node.dataset.stack;
+  stackNodes.delete(node);
+  staticStackNodes.delete(node);
+  stackRects.delete(node);
+}
+
+function paintStackMode(node: HTMLElement, cache: Map<string, Element[]>, force: boolean): void {
   if (!node.isConnected) {
-    stackNodes.delete(node);
+    forgetStack(node);
     return;
   }
 
-  const { width, height } = node.getBoundingClientRect();
-  const onMaterial =
-    width > 0 &&
-    height > 0 &&
-    typeof document.elementsFromPoint === "function" &&
-    stackSamples(node).some(([x, y]) => underlayAt(node, x, y)?.closest(STACK_UNDER) != null);
+  const rect = node.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) {
+    delete node.dataset.stack;
+    stackRects.delete(node);
+    return;
+  }
 
-  if (onMaterial) node.dataset.stack = "material";
-  else delete node.dataset.stack;
+  const key = rectKey(rect);
+  if (!force && stackRects.get(node) === key) return;
+  stackRects.set(node, key);
+
+  if (stackSamples(rect).some(([x, y]) => overMaterial(node, x, y, cache))) {
+    node.dataset.stack = "material";
+  } else {
+    delete node.dataset.stack;
+  }
 }
 
 function flushStackModes(): void {
   stackFrame = null;
-  for (const node of stackNodes) paintStackMode(node);
+  const full = stackFull;
+  stackFull = false;
+  const cache = new Map<string, Element[]>();
+  for (const node of stackNodes) paintStackMode(node, cache, false);
+  if (!full) return;
+  for (const node of staticStackNodes) paintStackMode(node, cache, true);
 }
 
-function scheduleStackMode(): void {
-  if (stackFrame !== null || stackNodes.size === 0) return;
+function scheduleStackMode(full = false): void {
+  if (full) stackFull = true;
+  if (stackFrame !== null || (stackNodes.size === 0 && staticStackNodes.size === 0)) return;
   stackFrame = requestAnimationFrame(flushStackModes);
 }
+
+const onStackScroll = (): void => {
+  if (stackNodes.size === 0) return;
+  scheduleStackMode();
+};
+
+const onStackResize = (): void => {
+  scheduleStackMode(true);
+};
 
 function listenStack(): void {
   if (stackListening || typeof window === "undefined") return;
   stackListening = true;
-  window.addEventListener("scroll", scheduleStackMode, { capture: true, passive: true });
-  window.addEventListener("resize", scheduleStackMode, { passive: true });
+  window.addEventListener("scroll", onStackScroll, { capture: true, passive: true });
+  window.addEventListener("resize", onStackResize, { passive: true });
 }
 
 function trackStack(node: HTMLElement): void {
+  if (node.matches(STACK_STATIC_TARGET)) {
+    if (staticStackNodes.has(node)) return;
+    staticStackNodes.add(node);
+    listenStack();
+    scheduleStackMode(true);
+    return;
+  }
   if (stackNodes.has(node)) return;
   stackNodes.add(node);
   listenStack();
@@ -118,10 +180,9 @@ function trackStack(node: HTMLElement): void {
 }
 
 function releaseStack(node: HTMLElement): void {
-  for (const candidate of stackNodes) {
+  for (const candidate of [...stackNodes, ...staticStackNodes]) {
     if (candidate !== node && !node.contains(candidate)) continue;
-    delete candidate.dataset.stack;
-    stackNodes.delete(candidate);
+    forgetStack(candidate);
   }
 }
 
@@ -136,8 +197,10 @@ function watchLight(host: HTMLElement): void {
   lightObserver?.disconnect();
   for (const release of trackedLight.values()) release();
   trackedLight.clear();
-  for (const node of stackNodes) delete node.dataset.stack;
+  for (const node of [...stackNodes, ...staticStackNodes]) delete node.dataset.stack;
   stackNodes.clear();
+  staticStackNodes.clear();
+  stackRects.clear();
 
   scanLight(host);
   scanStack(host);

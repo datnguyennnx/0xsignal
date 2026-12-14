@@ -20,6 +20,7 @@ export const SHEET_IDS = [
   "orderbook-row",
   "entry",
   "indicators",
+  "tp-sl",
 ] as const;
 
 export type SheetId = (typeof SHEET_IDS)[number];
@@ -122,18 +123,188 @@ export function useScrollLock(locked: boolean, { body = false }: ScrollLockOptio
   }, [locked, body]);
 }
 
-const sheetLayers: HTMLElement[] = [];
+interface SheetLayer {
+  readonly node: HTMLElement;
+  readonly depth: number;
+  readonly onHistoryBack?: (() => boolean) | undefined;
+  historyToken: number | null;
+}
 
-export function registerSheetLayer(node: HTMLElement): () => void {
-  if (!sheetLayers.includes(node)) sheetLayers.push(node);
+const sheetLayers: SheetLayer[] = [];
+
+const OVERLAY_HISTORY_KEY = "__0xsignalSheetLayer";
+const overlayHistoryTokens: number[] = [];
+const nodeHistoryTokens = new WeakMap<HTMLElement, number>();
+let nextHistoryToken = 1;
+let suppressHistoryPop = false;
+let historyListenerBound = false;
+let historyReconcileQueued = false;
+
+function hasHistoryApi(): boolean {
+  return typeof window !== "undefined" && window.history !== undefined;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function pushHistoryToken(token: number): void {
+  if (!hasHistoryApi()) return;
+  const current: unknown = window.history.state;
+  const state = isRecord(current) ? current : {};
+  window.history.pushState({ ...state, [OVERLAY_HISTORY_KEY]: token }, "");
+  overlayHistoryTokens.push(token);
+}
+
+/** The entry the browser sits on now; only that one can be popped without losing a route. */
+function isCurrentHistoryEntry(token: number): boolean {
+  if (!hasHistoryApi()) return false;
+  const current: unknown = window.history.state;
+  return isRecord(current) && current[OVERLAY_HISTORY_KEY] === token;
+}
+
+/**
+ * A programmatic close removed layers but their entries are still in session history. Pop the
+ * tail down to the deepest layer that still exists, so the next gesture back is not swallowed.
+ * Only the tail can be popped, and only while it is the entry the browser sits on: a release
+ * that lost a race to a route push (a nav link inside a sheet) leaves its entry under the new
+ * route, where a pop would undo the navigation instead of closing the overlay. Such a token is
+ * pruned from the ledger alone. The entry under a landed pop is only readable afterwards, so
+ * `handleOverlayPopState` drains the next one.
+ */
+function reconcileHistory(): void {
+  if (!hasHistoryApi() || overlayHistoryTokens.length === 0) return;
+  // A dead entry below a live one waits until that live overlay closes, otherwise a rapid
+  // close/reopen would pop the entry the new overlay just pushed.
+  const released = overlayHistoryTokens.at(-1);
+  if (released === undefined) return;
+  if (sheetLayers.some((layer) => layer.historyToken === released)) return;
+  const current = isCurrentHistoryEntry(released);
+  overlayHistoryTokens.pop();
+  if (!current) return;
+  suppressHistoryPop = true;
+  window.history.back();
+}
+
+function queueHistoryReconcile(): void {
+  if (!hasHistoryApi() || historyReconcileQueued) return;
+  historyReconcileQueued = true;
+  queueMicrotask(() => {
+    historyReconcileQueued = false;
+    reconcileHistory();
+  });
+}
+
+/* The browser already popped the entry; close the layer it belonged to and keep the rest. */
+function closeTopLayerFromHistory(): void {
+  const token = overlayHistoryTokens.at(-1);
+  if (token === undefined) return;
+  overlayHistoryTokens.pop();
+  const layer = sheetLayers.find((candidate) => candidate.historyToken === token);
+  if (layer === undefined) return;
+  layer.historyToken = null;
+  const closed = layer.onHistoryBack?.() ?? true;
+  if (closed) return;
+  // A dirty guard cancelled the close: re-arm one entry so back still has something to pop.
+  const next = nextHistoryToken++;
+  layer.historyToken = next;
+  pushHistoryToken(next);
+}
+
+function handleOverlayPopState(): void {
+  if (suppressHistoryPop) {
+    suppressHistoryPop = false;
+    queueHistoryReconcile();
+    return;
+  }
+  closeTopLayerFromHistory();
+}
+
+function bindHistoryListener(): void {
+  if (!hasHistoryApi() || historyListenerBound) return;
+  historyListenerBound = true;
+  window.addEventListener("popstate", handleOverlayPopState);
+}
+
+/*
+ * A sheet nested inside another mounts before the sheet that contains it, so registration
+ * order alone cannot name the top layer. Depth names it; order only breaks ties between
+ * sheets at the same depth, where the later one was opened on top.
+ */
+export function registerSheetLayer(
+  node: HTMLElement,
+  depth = 0,
+  onHistoryBack?: () => boolean,
+): () => void {
+  if (sheetLayers.some((layer) => layer.node === node)) return () => {};
+  let historyToken: number | null = null;
+  if (hasHistoryApi()) {
+    const existing = nodeHistoryTokens.get(node);
+    if (existing !== undefined && overlayHistoryTokens.includes(existing)) {
+      // StrictMode detaches and reattaches the same node: reuse its entry instead of stacking.
+      historyToken = existing;
+    } else {
+      historyToken = nextHistoryToken++;
+      nodeHistoryTokens.set(node, historyToken);
+      bindHistoryListener();
+      pushHistoryToken(historyToken);
+    }
+  }
+  const layer: SheetLayer = { node, depth, onHistoryBack, historyToken };
+  sheetLayers.push(layer);
+  let released = false;
   return () => {
-    const index = sheetLayers.indexOf(node);
+    if (released) return;
+    released = true;
+    const index = sheetLayers.findIndex((candidate) => candidate.node === node);
     if (index !== -1) sheetLayers.splice(index, 1);
+    if (layer.historyToken !== null) {
+      layer.historyToken = null;
+      queueHistoryReconcile();
+    }
   };
 }
 
+function topSheetLayer(): HTMLElement | null {
+  let top: SheetLayer | null = null;
+  for (const layer of sheetLayers) {
+    if (top === null || layer.depth >= top.depth) top = layer;
+  }
+  return top === null ? null : top.node;
+}
+
 export function isTopSheetLayer(node: HTMLElement | null): boolean {
-  return node !== null && sheetLayers.at(-1) === node;
+  return node !== null && topSheetLayer() === node;
+}
+
+export interface SheetFormDirty {
+  readonly markDirty: () => void;
+  readonly shouldBlockClose: () => boolean;
+}
+
+/**
+ * Prefill never reads as dirty: only a real form event inside the sheet calls `markDirty`.
+ * `active` resets the flag when the sheet leaves, so a reopen starts clean.
+ */
+export function useSheetFormDirty(active: boolean): SheetFormDirty {
+  const dirtyRef = React.useRef(false);
+  React.useEffect(() => {
+    if (active) return;
+    dirtyRef.current = false;
+  }, [active]);
+  const markDirty = React.useCallback((): void => {
+    dirtyRef.current = true;
+  }, []);
+  const shouldBlockClose = React.useCallback((): boolean => dirtyRef.current, []);
+  return React.useMemo(() => ({ markDirty, shouldBlockClose }), [markDirty, shouldBlockClose]);
+}
+
+const DISCARD_CONFIRM = "Discard your changes?";
+
+/** The app's existing confirm affordance; absent outside a browser, where trapping would be worse. */
+export function confirmSheetDiscard(): boolean {
+  if (typeof window === "undefined" || typeof window.confirm !== "function") return true;
+  return window.confirm(DISCARD_CONFIRM);
 }
 
 export interface SheetDismissalOptions {
@@ -223,43 +394,199 @@ export function useSheetFocusReturn(): SheetFocusReturn {
   return React.useMemo(() => ({ attach, capture, release }), [attach, capture, release]);
 }
 
-const SHEET_EXIT_MS = 140;
+/** One spring drives both directions: retargeting mid-flight reverses from the value on screen. */
+const SHEET_SPRING = {
+  response: 0.28,
+  reducedResponse: 0.12,
+  restDistance: 0.02,
+  restVelocity: 0.25,
+  maxStep: 1 / 30,
+  substep: 1 / 240,
+} as const;
 
-export interface SheetExit {
-  readonly closing: boolean;
-  readonly requestClose: () => void;
-  readonly cancelClose: () => void;
-  readonly closeNow: () => void;
+interface SheetSpring {
+  value: number;
+  velocity: number;
+  target: number;
+  travel: boolean;
+  frame: number;
+  last: number;
 }
 
-export function useSheetExit(onExit: () => void): SheetExit {
-  const [closing, setClosing] = React.useState(false);
-  const exitRef = React.useRef(onExit);
-  React.useEffect(() => {
-    exitRef.current = onExit;
+export interface SheetPresence {
+  readonly mounted: boolean;
+  readonly attachSheet: (node: HTMLElement | null) => void;
+  readonly attachScrim: (node: HTMLElement | null) => void;
+}
+
+function prefersReducedMotion(): boolean {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+function paintMotion(
+  sheet: HTMLElement | null,
+  scrim: HTMLElement | null,
+  spring: SheetSpring,
+): void {
+  if (sheet !== null) {
+    if (spring.value <= 0 || spring.value >= 1) {
+      sheet.style.removeProperty("opacity");
+      sheet.style.removeProperty("transform");
+    } else {
+      sheet.style.opacity = String(spring.value);
+      if (spring.travel) {
+        sheet.style.transform =
+          `translateY(calc(var(--sheet-lift, 0.5rem) * ${(1 - spring.value).toFixed(4)})) ` +
+          `scale(${(0.96 + 0.04 * spring.value).toFixed(4)})`;
+      } else {
+        sheet.style.removeProperty("transform");
+      }
+    }
+  }
+  if (scrim === null) return;
+  if (spring.value >= 1) {
+    scrim.style.removeProperty("opacity");
+    return;
+  }
+  scrim.style.opacity = String(Math.max(spring.value, 0));
+}
+
+/**
+ * The single exit owner for a portal sheet: a spring paints the surface and keeps it mounted
+ * until it rests at zero, so a reopen mid-exit reverses from the value already on screen.
+ */
+export function useSheetPresence(open: boolean): SheetPresence {
+  const [mounted, setMounted] = React.useState(open);
+  if (open && !mounted) setMounted(true);
+  const sheetRef = React.useRef<HTMLElement | null>(null);
+  const scrimRef = React.useRef<HTMLElement | null>(null);
+  const spring = React.useRef<SheetSpring>({
+    value: 0,
+    velocity: 0,
+    target: open ? 1 : 0,
+    travel: false,
+    frame: 0,
+    last: 0,
   });
 
+  const paint = React.useCallback((): void => {
+    paintMotion(sheetRef.current, scrimRef.current, spring.current);
+  }, []);
+
+  const advance = React.useCallback(
+    function frame(now: number): void {
+      const motion = spring.current;
+      motion.frame = 0;
+      const sampled = motion.last === 0 ? 0 : (now - motion.last) / 1000;
+      motion.last = now;
+      const elapsed = sampled > 0 ? Math.min(sampled, SHEET_SPRING.maxStep) : 1 / 60;
+      const omega =
+        (2 * Math.PI) / (motion.travel ? SHEET_SPRING.response : SHEET_SPRING.reducedResponse);
+      const stiffness = omega * omega;
+      const damping = 2 * omega;
+      let remaining = elapsed;
+      while (remaining > 0) {
+        const delta = Math.min(remaining, SHEET_SPRING.substep);
+        remaining -= delta;
+        motion.velocity +=
+          (-stiffness * (motion.value - motion.target) - damping * motion.velocity) * delta;
+        const next = motion.value + motion.velocity * delta;
+        if (next <= 0 || next >= 1) {
+          motion.value = next <= 0 ? 0 : 1;
+          motion.velocity = 0;
+        } else {
+          motion.value = next;
+        }
+      }
+      paint();
+      const resting =
+        Math.abs(motion.target - motion.value) <= SHEET_SPRING.restDistance &&
+        Math.abs(motion.velocity) <= SHEET_SPRING.restVelocity;
+      if (!resting) {
+        motion.frame = requestAnimationFrame(frame);
+        return;
+      }
+      motion.value = motion.target;
+      motion.velocity = 0;
+      motion.last = 0;
+      paint();
+      if (motion.target === 0) setMounted(false);
+    },
+    [paint],
+  );
+
+  const resume = React.useCallback((): void => {
+    const motion = spring.current;
+    if (sheetRef.current === null || motion.frame !== 0 || motion.value === motion.target) return;
+    motion.last = 0;
+    motion.frame = requestAnimationFrame(advance);
+  }, [advance]);
+
+  const attachSheet = React.useCallback(
+    (node: HTMLElement | null): void => {
+      sheetRef.current = node;
+      if (node === null) return;
+      paint();
+      resume();
+    },
+    [paint, resume],
+  );
+
+  const attachScrim = React.useCallback(
+    (node: HTMLElement | null): void => {
+      scrimRef.current = node;
+      if (node === null) return;
+      paint();
+    },
+    [paint],
+  );
+
   React.useEffect(() => {
-    if (!closing) return () => {};
-    const timer = window.setTimeout(() => {
-      setClosing(false);
-      exitRef.current();
-    }, SHEET_EXIT_MS);
-    return () => {
-      window.clearTimeout(timer);
+    const motion = spring.current;
+    motion.target = open ? 1 : 0;
+    motion.travel = !prefersReducedMotion();
+    resume();
+  }, [open, resume]);
+
+  React.useEffect(
+    () => () => {
+      const motion = spring.current;
+      if (motion.frame !== 0) cancelAnimationFrame(motion.frame);
+      motion.frame = 0;
+    },
+    [],
+  );
+
+  return React.useMemo(
+    () => ({ mounted, attachSheet, attachScrim }),
+    [mounted, attachSheet, attachScrim],
+  );
+}
+
+/**
+ * Layout-viewport overlap with the visual viewport, i.e. the part a keyboard covers. Engines
+ * that resize the layout viewport (`interactive-widget=resizes-content`) report zero here.
+ */
+export function useKeyboardInset(): number {
+  const [inset, setInset] = React.useState(0);
+
+  React.useEffect(() => {
+    if (typeof window === "undefined") return () => {};
+    const viewport = window.visualViewport;
+    if (!viewport) return () => {};
+    const update = (): void => {
+      const overlap = window.innerHeight - (viewport.offsetTop + viewport.height);
+      setInset(overlap > 0 ? Math.round(overlap) : 0);
     };
-  }, [closing]);
-
-  const requestClose = React.useCallback((): void => {
-    setClosing(true);
-  }, []);
-  const cancelClose = React.useCallback((): void => {
-    setClosing(false);
-  }, []);
-  const closeNow = React.useCallback((): void => {
-    setClosing(false);
-    exitRef.current();
+    update();
+    viewport.addEventListener("resize", update);
+    viewport.addEventListener("scroll", update);
+    return () => {
+      viewport.removeEventListener("resize", update);
+      viewport.removeEventListener("scroll", update);
+    };
   }, []);
 
-  return { closing, requestClose, cancelClose, closeNow };
+  return inset;
 }

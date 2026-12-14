@@ -1,4 +1,4 @@
-import { useState, useCallback, type ChangeEvent } from "react";
+import { useCallback, type ReactNode } from "react";
 import { MobileSheet } from "@/components/ui/sheet";
 import {
   Dialog,
@@ -12,20 +12,73 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
 import { useFormFactor } from "@/lib/form-factor";
-import { formatOrderSize } from "../utils/trade-math";
+import { useCloseLimitDraft, type CloseLimitDraftPosition } from "./close-limit-draft";
+
+const SHELL_TITLE = "Limit Close";
+const SHELL_DESCRIPTION = "This will send an order to close your position at the limit price.";
 
 interface CloseLimitModalProps {
   isOpen: boolean;
   onClose: () => void;
-  position: {
-    coin: string;
-    sz: number;
-    isLong: boolean;
-    markPx: number;
-  } | null;
+  position: CloseLimitDraftPosition | null;
   szDecimals: number;
   onConfirmLimitClose: (params: { price: string; size: string }) => void;
   isPending: boolean;
+}
+
+interface CloseLimitShellProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  title: string;
+  description: string;
+  shouldBlockClose: () => boolean;
+  footer: ReactNode;
+  children: ReactNode;
+}
+
+/* The sheet and the dialog differ only in presentation; the copy, body and footer stay shared. */
+function CloseLimitShell({
+  open,
+  onOpenChange,
+  title,
+  description,
+  shouldBlockClose,
+  footer,
+  children,
+}: CloseLimitShellProps) {
+  const expanded = useFormFactor() === "expanded";
+
+  if (!expanded) {
+    return (
+      <MobileSheet
+        open={open}
+        onOpenChange={onOpenChange}
+        title={title}
+        description={description}
+        detent="medium"
+        sheet="close-limit"
+        footer={footer}
+        shouldBlockClose={shouldBlockClose}
+      >
+        <div className="flex flex-col gap-stack pb-2">{children}</div>
+      </MobileSheet>
+    );
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent layout="dialog" className="gap-stack">
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>{description}</DialogDescription>
+        </DialogHeader>
+
+        {children}
+
+        {footer}
+      </DialogContent>
+    </Dialog>
+  );
 }
 
 export function CloseLimitModal({
@@ -36,42 +89,24 @@ export function CloseLimitModal({
   onConfirmLimitClose,
   isPending,
 }: CloseLimitModalProps) {
-  const [price, setPrice] = useState("");
-  const [size, setSize] = useState("");
-  const [sliderPercent, setSliderPercent] = useState(0);
+  const {
+    price,
+    setPrice,
+    size,
+    onSizeChange,
+    sliderPercent,
+    onSliderChange,
+    canConfirm,
+    shouldBlockClose,
+    confirm,
+  } = useCloseLimitDraft({ isOpen, position, szDecimals, onConfirmLimitClose });
 
-  const handleSliderChange = useCallback(
-    (value: number | readonly number[]) => {
-      const pct = typeof value === "number" ? value : (value[0] ?? 0);
-      setSliderPercent(pct);
-      if (position) {
-        const rawSize = (pct / 100) * position.sz;
-        setSize(formatOrderSize(rawSize, szDecimals));
-      }
+  const handleOpenChange = useCallback(
+    (open: boolean) => {
+      if (!open) onClose();
     },
-    [position, szDecimals],
+    [onClose],
   );
-
-  const handleSizeChange = useCallback(
-    (e: ChangeEvent<HTMLInputElement>) => {
-      const val = e.target.value;
-      setSize(val);
-      if (position && Number(val) > 0) {
-        const pct = Math.min(100, Math.round((Number(val) / position.sz) * 100));
-        setSliderPercent(pct);
-      } else {
-        setSliderPercent(0);
-      }
-    },
-    [position],
-  );
-
-  const handleConfirm = useCallback(() => {
-    onConfirmLimitClose({ price, size });
-  }, [onConfirmLimitClose, price, size]);
-
-  const canConfirm = Boolean(price && Number(price) > 0 && size && Number(size) > 0);
-  const formFactor = useFormFactor();
 
   const form = (
     <div className="space-y-3">
@@ -110,7 +145,7 @@ export function CloseLimitModal({
         <Input
           type="number"
           value={size}
-          onChange={handleSizeChange}
+          onChange={onSizeChange}
           placeholder="0.00"
           className="tabular-nums"
         />
@@ -118,7 +153,7 @@ export function CloseLimitModal({
 
       <Slider
         value={[sliderPercent]}
-        onValueChange={handleSliderChange}
+        onValueChange={onSliderChange}
         min={0}
         max={100}
         step={1}
@@ -145,7 +180,7 @@ export function CloseLimitModal({
   const submit = (
     <Button
       variant="cta"
-      onClick={handleConfirm}
+      onClick={confirm}
       disabled={!canConfirm || isPending}
       className="hit-area w-full"
     >
@@ -153,50 +188,16 @@ export function CloseLimitModal({
     </Button>
   );
 
-  if (formFactor !== "expanded") {
-    return (
-      <MobileSheet
-        open={isOpen}
-        onOpenChange={(open) => {
-          if (!open) onClose();
-        }}
-        title="Limit Close"
-        description="This will send an order to close your position at the limit price."
-        detent="medium"
-        sheet="close-limit"
-      >
-        <div className="flex flex-col gap-stack pb-2">
-          {form}
-          {submit}
-        </div>
-      </MobileSheet>
-    );
-  }
-
   return (
-    <Dialog
+    <CloseLimitShell
       open={isOpen}
-      onOpenChange={(open) => {
-        if (open) {
-          setPrice("");
-          setSize("");
-          setSliderPercent(0);
-        }
-        if (!open) onClose();
-      }}
+      onOpenChange={handleOpenChange}
+      title={SHELL_TITLE}
+      description={SHELL_DESCRIPTION}
+      shouldBlockClose={shouldBlockClose}
+      footer={submit}
     >
-      <DialogContent layout="dialog" className="gap-stack">
-        <DialogHeader>
-          <DialogTitle>Limit Close</DialogTitle>
-          <DialogDescription>
-            This will send an order to close your position at the limit price.
-          </DialogDescription>
-        </DialogHeader>
-
-        {form}
-
-        {submit}
-      </DialogContent>
-    </Dialog>
+      {form}
+    </CloseLimitShell>
   );
 }

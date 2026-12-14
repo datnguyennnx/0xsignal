@@ -1,13 +1,14 @@
 import * as React from "react";
 import { Dialog as SheetPrimitive } from "@base-ui/react/dialog";
 import { cn } from "cn";
-import { XIcon } from "lucide-react";
 
 import {
+  confirmSheetDiscard,
   FOCUSABLE_SELECTOR,
   isOverlayOpen,
   isTopSheetLayer,
   registerSheetLayer,
+  useKeyboardInset,
   useScrollLock,
   useSheetDismissal,
   useSheetFocusReturn,
@@ -19,8 +20,9 @@ import {
   type SheetHeaderContextValue,
 } from "@/components/overlays/sheet-header";
 import { surfaceAttrs } from "@/components/surface/surface-attrs";
-import { Button } from "@/components/ui/button";
 import { useLightRef } from "@/lib/light/use-light-ref";
+import { dragVelocity, nearestDetent, projectMomentum, type DragSample } from "@/lib/motion/drag";
+import { createOverlayMotion, type OverlayMotion } from "@/lib/motion/overlay-motion";
 
 import { overlayHost, overlayZ } from "./overlay-layer";
 
@@ -30,13 +32,16 @@ type SheetDetent = "compact" | "medium" | "large" | "full";
 
 const OVERLAY_SURFACE = surfaceAttrs({ role: "overlay" });
 
+/* A sheet's nesting level, so a sheet rendered inside another one sits on top of it. */
+const SheetLayerDepthContext = React.createContext(0);
+
 const SHEET_SIDE_CLASS: Record<SheetSide, string> = {
-  top: "inset-x-0 top-0 max-h-[85dvh] rounded-b-[var(--radius-overlay)] border-b motion-safe:data-open:slide-in-from-top-2",
+  top: "inset-x-0 top-0 max-h-[85dvh] rounded-b-[var(--radius-overlay)] motion-safe:data-open:slide-in-from-top-2",
   right:
-    "inset-y-0 right-0 h-full w-3/4 max-w-sm rounded-l-[var(--radius-overlay)] border-l motion-safe:data-open:slide-in-from-right-2",
+    "inset-y-0 right-0 h-full w-3/4 max-w-sm rounded-l-[var(--radius-overlay)] motion-safe:data-open:slide-in-from-right-2",
   bottom:
-    "inset-x-0 bottom-0 max-h-[85dvh] rounded-t-[var(--radius-overlay)] border-t pb-[env(safe-area-inset-bottom)] motion-safe:data-open:slide-in-from-bottom-2",
-  left: "inset-y-0 left-0 h-full w-3/4 max-w-sm rounded-r-[var(--radius-overlay)] border-r motion-safe:data-open:slide-in-from-left-2",
+    "inset-x-0 bottom-0 max-h-[85dvh] rounded-t-[var(--radius-overlay)] pb-[env(safe-area-inset-bottom)] motion-safe:data-open:slide-in-from-bottom-2",
+  left: "inset-y-0 left-0 h-full w-3/4 max-w-sm rounded-r-[var(--radius-overlay)] motion-safe:data-open:slide-in-from-left-2",
 };
 
 const SHEET_MOTION_CLASS =
@@ -54,26 +59,23 @@ function stackStyle(style: OverlayStyle, zIndex: string): OverlayStyle {
 const DETENT_HEIGHT: Record<SheetDetent, string> = {
   compact: "max-h-[40dvh]",
   medium: "max-h-[70dvh]",
-  large: "max-h-[88dvh]",
-  full: "h-[100dvh] max-h-none",
+  large: "max-h-[80dvh]",
+  full: "h-auto max-h-[80dvh]",
 };
 
 const MOBILE_SHEET_CLASS =
-  "fixed inset-x-0 bottom-0 flex h-fit flex-col overflow-hidden rounded-t-[var(--radius-overlay)] border-t border-border/60 pb-[env(safe-area-inset-bottom)] type-body text-popover-foreground outline-none [--surface-fill:var(--menu-sheet-fill)] motion-safe:fade-in-0";
+  "fixed inset-x-0 bottom-0 flex h-auto flex-col overflow-hidden rounded-t-[var(--radius-overlay)] pb-[env(safe-area-inset-bottom)] type-body text-popover-foreground outline-none motion-safe:fade-in-0";
 const DRAG_HANDLE_CLASS = "flex min-h-11 shrink-0 touch-none items-center justify-center";
 const DRAG_GRIP_CLASS = "h-1 w-10 rounded-full bg-foreground/20";
-const SCROLL_CLASS = "min-h-0 overflow-y-auto overscroll-contain px-(--panel-pad) pb-(--space-3)";
+const SCROLL_CLASS =
+  "min-h-0 flex-1 overflow-y-auto overscroll-contain px-(--panel-pad) pb-(--space-3)";
 const STICKY_HEADER_CLASS = "sticky top-0 z-10 touch-none";
 const FOOTER_CLASS = "shrink-0 border-t border-border/40 p-(--panel-pad)";
 
-const DRAG_SLOP = 8;
+const DRAG_SLOP = 10;
 const DRAG_DISMISS_FRACTION = 0.25;
 const DRAG_DISMISS_MIN = 72;
-const DRAG_DISMISS_VELOCITY = 0.6;
-const DRAG_VELOCITY_WINDOW_MS = 100;
-const DRAG_VELOCITY_MIN_SPAN_MS = 8;
 const DRAG_RUBBER_BAND = 160;
-const DRAG_SETTLE_MS = 260;
 const DRAG_INTERACTIVE_SELECTOR =
   'button, a[href], input, select, textarea, [role="button"], [contenteditable="true"]';
 const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
@@ -102,11 +104,6 @@ function usePrefersReducedMotion(): boolean {
   return reduced;
 }
 
-interface DragSample {
-  readonly at: number;
-  readonly y: number;
-}
-
 interface SheetDrag {
   readonly pointerId: number;
   readonly startX: number;
@@ -115,6 +112,7 @@ interface SheetDrag {
   readonly restingTop: number;
   readonly height: number;
   readonly origin: number;
+  readonly motion: OverlayMotion;
   readonly samples: DragSample[];
   dragging: boolean;
 }
@@ -126,29 +124,11 @@ function dragZone(target: EventTarget | null): boolean {
   return target.closest(DRAG_INTERACTIVE_SELECTOR) === null;
 }
 
-function translateOffset(transform: string): number {
-  const matrix = /^matrix(3d)?\(([^)]+)\)$/.exec(transform);
-  if (matrix !== null) {
-    const parts = matrix[2].split(",").map(Number);
-    const offset = matrix[1] === undefined ? parts[5] : parts[13];
-    return offset !== undefined && Number.isFinite(offset) ? offset : 0;
-  }
-  const translateY = /translateY\(\s*(-?[\d.]+)px\s*\)/.exec(transform);
-  if (translateY !== null) return Number(translateY[1]);
-  const translate3d = /translate3d\(\s*[^,]+,\s*(-?[\d.]+)px/.exec(transform);
-  return translate3d === null ? 0 : Number(translate3d[1]);
-}
-
-function presentationOffset(node: HTMLElement): number {
-  if (typeof window === "undefined") return translateOffset(node.style.transform);
-  const computed = translateOffset(window.getComputedStyle(node).transform);
-  return computed === 0 ? translateOffset(node.style.transform) : computed;
-}
-
-function grabOrigin(node: HTMLElement, before: DOMRect): number {
-  node.style.animation = "none";
-  node.style.opacity = "1";
-  return presentationOffset(node) + (before.top - node.getBoundingClientRect().top);
+/* The popup rests at its settled transform, so the grab origin is the controller's own value. */
+function grabOrigin(motion: OverlayMotion): number {
+  const origin = motion.current();
+  motion.grab(origin);
+  return origin;
 }
 
 function rubberBand(distance: number): number {
@@ -156,45 +136,13 @@ function rubberBand(distance: number): number {
 }
 
 function dragTravel(raw: number, dismissAt: number): number {
-  if (raw < 0) return -rubberBand(-raw);
+  if (raw <= 0) return 0;
   if (raw <= dismissAt) return raw;
   return dismissAt + rubberBand(raw - dismissAt);
 }
 
 function dismissDistance(height: number): number {
   return Math.max(DRAG_DISMISS_MIN, height * DRAG_DISMISS_FRACTION);
-}
-
-function dragVelocity(samples: readonly DragSample[]): number {
-  const last = samples.at(-1);
-  if (last === undefined) return 0;
-  const windowStart = last.at - DRAG_VELOCITY_WINDOW_MS;
-  const first = samples.find((sample) => sample.at >= windowStart) ?? last;
-  const elapsed = last.at - first.at;
-  if (elapsed < DRAG_VELOCITY_MIN_SPAN_MS) return 0;
-  return (last.y - first.y) / elapsed;
-}
-
-function settleSheet(node: HTMLElement, reduced: boolean): void {
-  if (reduced) {
-    node.style.transitionProperty = "none";
-    node.style.transitionDuration = "0ms";
-    node.style.transform = "";
-    return;
-  }
-  node.style.transitionProperty = "transform";
-  node.style.transitionDuration = `${DRAG_SETTLE_MS}ms`;
-  node.style.transitionTimingFunction = "var(--spring-snap)";
-  node.style.transform = "translateY(0px)";
-}
-
-function handleSettleEnd(event: React.TransitionEvent<HTMLDivElement>): void {
-  if (event.target !== event.currentTarget || event.propertyName !== "transform") return;
-  const node = event.currentTarget;
-  node.style.transitionProperty = "";
-  node.style.transitionDuration = "";
-  node.style.transitionTimingFunction = "";
-  node.style.transform = "";
 }
 
 function releasePointer(node: HTMLElement, pointerId: number): void {
@@ -239,11 +187,9 @@ function SheetContent({
   className,
   children,
   side = "right",
-  showCloseButton = true,
   ...props
 }: SheetPrimitive.Popup.Props & {
   side?: SheetSide;
-  showCloseButton?: boolean;
 }) {
   const lightRef = useLightRef();
 
@@ -257,7 +203,7 @@ function SheetContent({
         ref={lightRef}
         {...OVERLAY_SURFACE}
         className={cn(
-          "fixed z-50 flex flex-col overflow-y-auto overscroll-contain border-border/60 type-body text-popover-foreground outline-none",
+          "fixed z-50 flex flex-col overflow-y-auto overscroll-contain type-body text-popover-foreground outline-none",
           SHEET_SIDE_CLASS[side],
           SHEET_MOTION_CLASS,
           className,
@@ -266,20 +212,6 @@ function SheetContent({
         {...props}
       >
         {children}
-        {showCloseButton && (
-          <SheetClose
-            aria-label="Close"
-            render={
-              <Button
-                variant="dismiss"
-                size="icon"
-                className="absolute top-(--space-2) right-(--panel-pad)"
-              />
-            }
-          >
-            <XIcon />
-          </SheetClose>
-        )}
       </SheetPrimitive.Popup>
     </SheetPortal>
   );
@@ -342,6 +274,12 @@ export interface MobileSheetProps {
   readonly className?: string;
   readonly sheet?: SheetId;
   readonly headerAction?: React.ReactNode;
+  /** Optional in-header back step; sheets that never drill down leave it out. */
+  readonly onBack?: () => void;
+  readonly backLabel?: string;
+  readonly titleClassName?: string;
+  /** Dirty-form gate: a dismiss gesture asks for confirmation instead of discarding input. */
+  readonly shouldBlockClose?: () => boolean;
 }
 
 function MobileSheet({
@@ -356,29 +294,64 @@ function MobileSheet({
   className,
   sheet,
   headerAction,
+  onBack,
+  backLabel,
+  titleClassName,
+  shouldBlockClose,
 }: MobileSheetProps) {
   const titleId = React.useId();
   const descriptionId = React.useId();
+  const depth = React.useContext(SheetLayerDepthContext);
   const reducedMotion = usePrefersReducedMotion();
+  const keyboardInset = useKeyboardInset();
   const popupRef = React.useRef<HTMLDivElement | null>(null);
+  const dragRef = React.useRef<SheetDrag | null>(null);
+  const motionRef = React.useRef<OverlayMotion | null>(null);
+  const reducedPreference = React.useRef(reducedMotion);
+  const guardRef = React.useRef(shouldBlockClose);
   const focusReturn = useSheetFocusReturn();
   const lightRef = useLightRef();
+
+  React.useEffect(() => {
+    guardRef.current = shouldBlockClose;
+  }, [shouldBlockClose]);
+
+  /*
+   * One controller per popup, built with the preference in force when the drag starts.
+   * Rebuilding it on a preference flip would discard an exit already in flight.
+   */
+  const motionFor = React.useCallback((node: HTMLElement): OverlayMotion => {
+    motionRef.current ??= createOverlayMotion(node, { reduced: reducedPreference.current });
+    return motionRef.current;
+  }, []);
+
+  React.useEffect(() => {
+    reducedPreference.current = reducedMotion;
+  }, [reducedMotion]);
 
   const onOpenChangeRef = React.useRef(onOpenChange);
   React.useEffect(() => {
     onOpenChangeRef.current = onOpenChange;
   }, [onOpenChange]);
 
-  const requestClose = React.useCallback((): void => {
+  const requestClose = React.useCallback((): boolean => {
+    if (guardRef.current?.() === true && !confirmSheetDiscard()) return false;
     onOpenChangeRef.current?.(false);
+    return true;
   }, []);
+
+  const dismiss = React.useCallback((): void => {
+    requestClose();
+  }, [requestClose]);
 
   const attachPopup = React.useCallback(
     (node: HTMLDivElement | null) => {
       popupRef.current = node;
+      motionRef.current = null;
+      dragRef.current = null;
       const releaseLight = lightRef(node);
       if (node === null) return releaseLight;
-      const releaseLayer = registerSheetLayer(node);
+      const releaseLayer = registerSheetLayer(node, depth, requestClose);
       const releaseFocus = focusReturn.attach(node);
       const target = node.querySelector<HTMLElement>(FOCUSABLE_SELECTOR) ?? node;
       target.focus();
@@ -386,9 +359,12 @@ function MobileSheet({
         releaseFocus();
         releaseLayer();
         releaseLight();
+        popupRef.current = null;
+        motionRef.current = null;
+        dragRef.current = null;
       };
     },
-    [focusReturn, lightRef],
+    [depth, focusReturn, lightRef, requestClose],
   );
 
   const handleOpenChange = React.useCallback<SheetOpenChange>(
@@ -398,27 +374,26 @@ function MobileSheet({
       if (!next && isDismiss && (!isTopSheetLayer(popupRef.current) || isOverlayOpen())) {
         return;
       }
+      if (!next && isDismiss && guardRef.current?.() === true && !confirmSheetDiscard()) return;
       onOpenChangeRef.current?.(next);
     },
     [dismissible],
   );
 
   const sheetContext = React.useMemo<SheetHeaderContextValue>(
-    () => ({ titleId, descriptionId, requestClose }),
-    [titleId, descriptionId, requestClose],
+    () => ({ titleId, descriptionId, requestClose: dismiss }),
+    [titleId, descriptionId, dismiss],
   );
 
   useScrollLock(open, { body: true });
   useSheetDismissal({
     active: open,
     rootRef: popupRef,
-    onDismiss: requestClose,
+    onDismiss: dismiss,
     dismissible,
     trapFocus: true,
     blocked: isOverlayOpen,
   });
-
-  const dragRef = React.useRef<SheetDrag | null>(null);
 
   const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>): void => {
     const node = event.currentTarget;
@@ -427,7 +402,8 @@ function MobileSheet({
     const scrollBody = node.querySelector<HTMLElement>("[data-sheet-body]");
     if (scrollBody !== null && scrollBody.scrollTop > 0) return;
     const rect = node.getBoundingClientRect();
-    const origin = grabOrigin(node, rect);
+    const motion = motionFor(node);
+    const origin = grabOrigin(motion);
     dragRef.current = {
       pointerId: event.pointerId,
       startX: event.clientX,
@@ -436,13 +412,11 @@ function MobileSheet({
       restingTop: rect.top - origin,
       height: rect.height,
       origin,
+      motion,
       samples: [{ at: performance.now(), y: event.clientY }],
       dragging: false,
     };
     node.setPointerCapture(event.pointerId);
-    node.style.transitionProperty = "none";
-    node.style.transitionDuration = "0ms";
-    node.style.transform = `translateY(${origin}px)`;
   };
 
   const handlePointerMove = (event: React.PointerEvent<HTMLDivElement>): void => {
@@ -456,16 +430,14 @@ function MobileSheet({
       if (dx >= dy) {
         dragRef.current = null;
         releasePointer(node, event.pointerId);
-        settleSheet(node, reducedMotion);
+        if (gesture.origin === 0) gesture.motion.finish();
+        else gesture.motion.settleTo(0, 0);
         return;
       }
       gesture.dragging = true;
-      node.style.animation = "none";
-      node.style.opacity = "1";
     }
     const raw = event.clientY - gesture.grabOffset - gesture.restingTop;
-    const offset = dragTravel(raw, dismissDistance(gesture.height));
-    node.style.transform = `translateY(${offset.toFixed(2)}px)`;
+    gesture.motion.move(dragTravel(raw, dismissDistance(gesture.height)));
     gesture.samples.push({ at: performance.now(), y: event.clientY });
     if (gesture.samples.length > 32) gesture.samples.shift();
   };
@@ -474,23 +446,29 @@ function MobileSheet({
     const gesture = dragRef.current;
     if (gesture === null || gesture.pointerId !== event.pointerId) return;
     dragRef.current = null;
-    const node = event.currentTarget;
-    releasePointer(node, event.pointerId);
+    releasePointer(event.currentTarget, event.pointerId);
     if (!gesture.dragging) {
-      if (gesture.origin !== 0) settleSheet(node, reducedMotion);
+      if (gesture.origin === 0) gesture.motion.finish();
+      else gesture.motion.settleTo(0, 0);
       return;
     }
+    const distance = dismissDistance(gesture.height);
     const raw = event.clientY - gesture.grabOffset - gesture.restingTop;
+    const offset = dragTravel(raw, distance);
     gesture.samples.push({ at: performance.now(), y: event.clientY });
-    const flung = dragVelocity(gesture.samples) > DRAG_DISMISS_VELOCITY && raw > DRAG_SLOP;
-    if (raw > 0 && (raw > dismissDistance(gesture.height) || flung)) {
-      node.style.transitionProperty = "none";
-      node.style.transitionDuration = "0ms";
-      node.style.transform = "";
-      requestClose();
+    const velocity = dragVelocity(gesture.samples);
+    const dismissDetent = Math.max(gesture.height, distance);
+    const projected = Math.max(0, projectMomentum(offset, velocity));
+    const carried = nearestDetent(projected, [0, dismissDetent]) === dismissDetent;
+    if (raw > 0 && (raw > distance || carried)) {
+      if (!requestClose()) {
+        gesture.motion.settleTo(0, velocity);
+        return;
+      }
+      gesture.motion.exit(velocity);
       return;
     }
-    settleSheet(node, reducedMotion);
+    gesture.motion.settleTo(0, velocity);
   };
 
   const handlePointerCancel = (event: React.PointerEvent<HTMLDivElement>): void => {
@@ -498,13 +476,20 @@ function MobileSheet({
     if (gesture === null || gesture.pointerId !== event.pointerId) return;
     dragRef.current = null;
     releasePointer(event.currentTarget, event.pointerId);
-    if (gesture.dragging || gesture.origin !== 0) settleSheet(event.currentTarget, reducedMotion);
+    if (gesture.dragging || gesture.origin !== 0) gesture.motion.settleTo(0, 0);
+    else gesture.motion.finish();
   };
 
   const handleLostPointerCapture = (event: React.PointerEvent<HTMLDivElement>): void => {
     handlePointerCancel(event);
   };
 
+  const handleMotionEnd = (event: React.TransitionEvent<HTMLDivElement>): void => {
+    if (event.target !== event.currentTarget) return;
+    motionRef.current?.finish();
+  };
+
+  /* Nothing renders while closed: the close is one commit, so no empty popup outlives it. */
   if (!open) return null;
 
   return (
@@ -533,34 +518,44 @@ function MobileSheet({
           data-reduced-motion={reducedMotion ? "true" : undefined}
           {...OVERLAY_SURFACE}
           className={cn(MOBILE_SHEET_CLASS, SHEET_MOTION_CLASS, DETENT_HEIGHT[detent], className)}
-          style={{ zIndex: overlayZ("modal") }}
+          style={{
+            zIndex: overlayZ("modal", depth),
+            ...(keyboardInset > 0
+              ? { bottom: keyboardInset, maxHeight: `calc(100dvh - ${keyboardInset}px)` }
+              : {}),
+          }}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerEnd}
           onPointerCancel={handlePointerCancel}
           onLostPointerCapture={handleLostPointerCapture}
-          onTransitionEnd={handleSettleEnd}
+          onTransitionEnd={handleMotionEnd}
         >
           <SheetHeaderProvider value={sheetContext}>
-            <div data-sheet-drag-handle="" className={DRAG_HANDLE_CLASS}>
-              <span aria-hidden="true" className={DRAG_GRIP_CLASS} />
-            </div>
-            {title !== undefined && (
-              <MobileSheetHeader
-                title={title}
-                className={STICKY_HEADER_CLASS}
-                {...(description === undefined ? {} : { description })}
-                action={headerAction}
-              />
-            )}
-            <div data-sheet-body="" className={cn(SCROLL_CLASS, detent === "full" && "flex-1")}>
-              {children}
-            </div>
-            {footer !== undefined && (
-              <div data-sheet-footer="" className={FOOTER_CLASS}>
-                {footer}
+            <SheetLayerDepthContext.Provider value={depth + 1}>
+              <div data-sheet-drag-handle="" className={DRAG_HANDLE_CLASS}>
+                <span aria-hidden="true" className={DRAG_GRIP_CLASS} />
               </div>
-            )}
+              {title !== undefined && (
+                <MobileSheetHeader
+                  title={title}
+                  className={STICKY_HEADER_CLASS}
+                  {...(description === undefined ? {} : { description })}
+                  action={headerAction}
+                  {...(onBack === undefined ? {} : { onBack })}
+                  {...(backLabel === undefined ? {} : { backLabel })}
+                  {...(titleClassName === undefined ? {} : { titleClassName })}
+                />
+              )}
+              <div data-sheet-body="" className={SCROLL_CLASS}>
+                {children}
+              </div>
+              {footer !== undefined && (
+                <div data-sheet-footer="" className={FOOTER_CLASS}>
+                  {footer}
+                </div>
+              )}
+            </SheetLayerDepthContext.Provider>
           </SheetHeaderProvider>
         </SheetPrimitive.Popup>
       </SheetPortal>

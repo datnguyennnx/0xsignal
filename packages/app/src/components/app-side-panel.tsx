@@ -46,6 +46,9 @@ function panelEntry(panel: PanelSlot): PanelRegistryEntry {
   const Panel = lazy(panel.load);
   return {
     title: panel.title,
+    ...(panel.mobilePresentation === undefined
+      ? {}
+      : { mobilePresentation: panel.mobilePresentation }),
     component: function RegisteredPanel(props: PanelComponentProps) {
       return <LazyPanel load={Panel} {...props} />;
     },

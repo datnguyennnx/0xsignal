@@ -1,11 +1,9 @@
 import { lazy, Suspense, useMemo, useState, type JSX } from "react";
 import type { ClearinghouseState, WhaleLiquidationSide } from "@0xsignal/shared";
-import { XIcon } from "lucide-react";
 
 import { MobileSheet } from "@/components/ui/sheet";
 import { Surface } from "@/components/surface/surface";
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useFormFactor } from "@/lib/form-factor";
 
@@ -196,24 +194,15 @@ export function CoinPriceDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        layout="workspace"
-        showCloseButton={false}
-        aria-label={`${coin} chart and order history`}
-      >
+      <DialogContent layout="workspace" aria-label={`${coin} chart and order history`}>
         <Surface
           surfaceRole="well"
           className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-(--r-inner) [--r-outer:var(--radius-overlay)] [--inset:0px] [--r-inner:max(calc(var(--r-outer)_-_var(--inset)),0px)] [--well-fill:var(--surface-base)]"
         >
-          <div className="flex shrink-0 items-center justify-between gap-inline border-b border-(--border-subtle) px-panel py-2">
+          <div className="flex shrink-0 items-center gap-inline border-b border-(--border-subtle) px-panel py-2">
             <DialogTitle className="type-label font-medium text-muted-foreground">
               {coin} chart and order history
             </DialogTitle>
-            <DialogClose
-              render={<Button variant="dismiss" size="icon" aria-label={`Close ${coin} chart`} />}
-            >
-              <XIcon />
-            </DialogClose>
           </div>
           <CoinPriceDialogBody
             coin={coin}
