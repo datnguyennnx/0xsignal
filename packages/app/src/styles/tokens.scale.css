@@ -64,6 +64,8 @@ html {
   --line-height-body: 1.5;
   --text-title: calc(0.995rem * var(--text-k, 1));
   --line-height-title: 1.35;
+  /* The title role is a reading size everywhere the desktop shell uses it, so it rides the text
+     dial; the mobile shell raises it to the 22px header step in its own scope below. */
   --text-title-lg: calc(1.21rem * var(--text-k, 1));
   --line-height-title-lg: 1.2;
   --text-heading: calc(1.85rem * var(--text-k, 1));
@@ -183,9 +185,10 @@ html {
   --sheet-icon: 1.5rem;
   --menu-selected-fill: color-mix(in srgb, var(--text-primary) 7%, transparent);
   --menu-pressed-fill: color-mix(in srgb, var(--text-primary) 12%, transparent);
-  --menu-sheet-fill: color-mix(in srgb, var(--surface-base) 94%, transparent);
+  /* The menu is one more overlay: its fill and scrim follow the same material dials. */
+  --menu-sheet-fill: var(--glass-overlay-fill);
   --menu-sheet-shadow: 0 1rem 2.5rem -1.75rem oklch(0.3 0.004 265 / 0.18);
-  --menu-scrim: color-mix(in srgb, var(--p-ink) 24%, transparent);
+  --menu-scrim: var(--scrim);
   --mobile-nav-h: calc(var(--nav-h) + 2 * var(--float-inset) + env(safe-area-inset-bottom));
   --mobile-scroll-pad: calc(var(--nav-h) + var(--float-inset) + env(safe-area-inset-bottom) + 1rem);
   --trading-region-height: calc(
@@ -228,9 +231,13 @@ html {
 }
 
 :is([data-theme="dark"], .dark) {
-  --menu-sheet-fill: color-mix(in srgb, var(--surface-base) 86%, transparent);
   --menu-sheet-shadow: 0 1.125rem 2.75rem -1.75rem oklch(0.06 0.003 265 / 0.45);
-  --menu-scrim: color-mix(in srgb, var(--p-graphite-1000) 40%, transparent);
+}
+
+/* The floating mobile headers render a 22px title, so the step is scoped to the shell: desktop
+   keeps the reading size its market-symbol control and logo slot were fitted to. */
+[data-shell="mobile"] {
+  --text-title-lg: 1.375rem;
 }
 
 @media (pointer: coarse) {

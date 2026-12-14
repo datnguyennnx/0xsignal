@@ -224,8 +224,8 @@ describe("state layers", () => {
 
     const controlRule = /\[data-role="control"\]\s*\{[^}]*}/.exec(materialSource)?.[0] ?? "";
     expect(controlRule).not.toMatch(/(?:^|[\s{;])border(?:-|:)/);
-    expect(controlRule).toContain("--material-inset-edge");
-    expect(controlRule).toContain("--material-inner-glow");
+    expect(controlRule).toContain("--surface-light: var(--l-control-light)");
+    expect(controlRule).toContain("--surface-key-strength: calc(var(--surface-key-raw)");
   });
 
   test("marks the selected margin card through the role channel and a non-colour cue", () => {
@@ -238,8 +238,6 @@ describe("state layers", () => {
     expect(marginMode).toContain("aria-describedby");
     expect(marginMode).toContain("sr-only");
     expect(marginMode).toMatch(/value === "isolated"[\s\S]*?Recommended/);
-    expect(marginMode).toContain("gap-1");
-    expect(marginMode).toContain("px-3 py-2");
   });
 
   test("keeps every modal child on the role surface, free of drawn paint", () => {

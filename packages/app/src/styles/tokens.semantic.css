@@ -73,6 +73,10 @@
   --option-card-active-bg: var(--selected-fill);
 
   --border: var(--border-subtle);
+  --border-strong: color-mix(in oklab, var(--text-primary) 42%, var(--border-subtle));
+  --border-focus: var(--focus-color);
+  --surface-panel: var(--surface-base);
+  --surface-recessed: var(--surface-inset);
   --input: var(--well-fill);
   --ring: var(--focus-color);
   --focus-width: clamp(1px, 0.09rem, calc(1.5 * 1px));
@@ -110,6 +114,50 @@
   --shadow-e1: var(--elev-1);
   --shadow-e2: var(--elev-2);
   --shadow-e3: var(--elev-3);
+
+  /* T2 content: tone, light and a soft seat separate one content surface from the next; no
+     drawn hairline ever does. `--surface-*` stay the aliases components still read today. */
+  --content-fill: var(--surface-elevated);
+  --content-fill-inset: var(--surface-inset);
+  --content-ink: var(--text-primary);
+  --content-highlight: var(--material-rim-top);
+  --content-edge: inset 0 var(--light-rim-width) 0 0 var(--content-highlight);
+  --content-occlusion:
+    inset 0 calc(-1 * var(--material-occlusion-rim-w)) 0 0
+      color-mix(
+        in srgb,
+        var(--material-rim-occlusion) var(--material-occlusion-rim-alpha),
+        transparent
+      ),
+    inset 0 calc(-1 * var(--material-occlusion-fade-reach)) var(--material-occlusion-fade-reach)
+      calc(-1 * var(--material-occlusion-fade-reach))
+      color-mix(
+        in srgb,
+        var(--material-rim-occlusion) var(--material-occlusion-fade-alpha),
+        transparent
+      );
+  --content-shadow: var(--content-lift);
+
+  /* T3: content components read T2 content; pill, sheet and nav read T2 glass.
+     Glass backdrop and edge are re-owned per surface element, so they are not aliased here. */
+  --input-fill: var(--content-fill-inset);
+  --input-edge: var(--content-occlusion);
+  --input-ink: var(--content-ink);
+  --input-focus-border: var(--border-focus);
+  --button-fill: var(--content-fill);
+  --button-edge: var(--content-edge);
+  --button-ink: var(--content-ink);
+  --button-shadow: var(--content-shadow);
+  --segmented-track-fill: var(--content-fill-inset);
+  --segmented-track-edge: var(--content-occlusion);
+  --segmented-pill-fill: var(--glass-pill-fill);
+  --slider-track-fill: var(--content-fill-inset);
+  --slider-track-edge: var(--content-occlusion);
+  --slider-thumb-fill: var(--glass-pill-fill);
+  --sheet-fill: var(--glass-overlay-fill);
+  --sheet-fallback: var(--glass-overlay-fallback);
+  --nav-fill: var(--glass-chrome-fill);
+  --nav-fallback: var(--glass-chrome-fallback);
 }
 
 :root,
@@ -118,6 +166,7 @@
 
   --surface-canvas: var(--p-paper-canvas);
   --surface-base: var(--p-paper-raised);
+  --surface-elevated: var(--p-paper-elevated);
   --surface-inset: var(--p-paper-inset);
 
   --text-primary: var(--p-ink);
@@ -160,6 +209,7 @@
 
   --surface-canvas: var(--p-night-field);
   --surface-base: var(--p-night-raised);
+  --surface-elevated: var(--p-night-elevated);
   --surface-inset: var(--p-night-inset);
 
   --text-primary: var(--p-graphite-25);

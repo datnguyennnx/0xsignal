@@ -169,9 +169,13 @@ function remLiteral(name: string): number {
 
 const SRC = fileURLToPath(new URL("../../", import.meta.url));
 
+// Mobile rows keep a 44px minimum touch target; the coarse hit layer only adds it on touch,
+// so these rows own their floor explicitly rather than leaning on hit-area padding.
 const H11_FIXTURES = [
   join(SRC, "components/ui/sheet.tsx"),
   join(SRC, "features/calendar/components/calendar-filters.tsx"),
+  join(SRC, "features/calendar/mobile/mobile-week-strip.tsx"),
+  join(SRC, "features/settings/mobile/mobile-settings-sheet.tsx"),
 ].sort();
 
 const RAW_44_FIXTURES = [

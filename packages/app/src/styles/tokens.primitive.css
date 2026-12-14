@@ -1,7 +1,9 @@
+/* T1: material-free primitives. No glass, backdrop, light or specular token belongs here. */
 :root {
   --p-paper-field: oklch(0.893 0.009 85);
   --p-paper-canvas: oklch(0.949 0.007 85);
   --p-paper-raised: oklch(1 0 0);
+  --p-paper-elevated: oklch(1 0 0);
   --p-paper-inset: oklch(0.919 0.008 85);
   --p-ink: oklch(0.234 0.003 265);
   --p-ink-muted: oklch(0.52 0.005 265);
@@ -18,6 +20,7 @@
 
   --p-night-field: oklch(0.182 0.003 275);
   --p-night-raised: oklch(0.24 0.004 275);
+  --p-night-elevated: oklch(0.28 0.004 275);
   --p-night-inset: oklch(0.14 0.003 275);
 
   --p-danger-bright: oklch(0.8 0.15 25);

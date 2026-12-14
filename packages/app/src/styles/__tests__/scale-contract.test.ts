@@ -229,7 +229,7 @@ describe("device scale matrix", () => {
 
     expect(data).toHaveLength(1);
     expect(data[0]?.file.endsWith("orderbook-widget-shared.ts")).toBe(true);
-    expect(data[0]?.line).toBe(79);
+    expect(data[0]?.line).toBe(84);
   });
 
   test("keeps focus geometry-free on every device", () => {

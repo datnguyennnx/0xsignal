@@ -17,8 +17,13 @@
     --material-sheen: 1;
     --scrim-strength: 1;
 
-    --material-chrome-backdrop: none;
     --material-opaque-backdrop: none;
+
+    /* Content seats with a sub-pixel rim that fades into the fill, so it never reads as a border. */
+    --material-occlusion-rim-w: 0.5px;
+    --material-occlusion-rim-alpha: 65%;
+    --material-occlusion-fade-reach: 8px;
+    --material-occlusion-fade-alpha: 20%;
 
     --light-azimuth: 348deg;
     --light-span: 96;
@@ -54,6 +59,7 @@
     );
 
     --material-specular-top: color-mix(in srgb, var(--material-rim-specular) 78%, transparent);
+    --material-specular-cool: color-mix(in srgb, var(--material-rim-ambient) 62%, transparent);
     --material-specular-bottom: color-mix(in srgb, var(--material-rim-bounce) 46%, transparent);
     --material-inner-glow: inset 0 0 calc(var(--material-rim-band) * 4) var(--material-rim-fill);
     --material-inset-edge:
@@ -128,11 +134,16 @@
         calc(-9px * var(--surface-thickness)) var(--material-rim-bloom),
       0 calc(16px * var(--surface-thickness)) calc(2.5rem * var(--surface-thickness))
         calc(-30px * var(--surface-thickness)) var(--material-contact);
+    --material-pill-shadow: 0 calc(1px * var(--surface-thickness))
+      calc(4px * var(--surface-thickness)) calc(-3px * var(--surface-thickness))
+      color-mix(in srgb, var(--material-contact) 12%, transparent);
     --material-chrome-shadow:
-      0 calc(-1px * var(--surface-thickness)) calc(3px * var(--surface-thickness))
-        calc(-2px * var(--surface-thickness)) var(--material-rim-bloom),
-      0 calc(1px * var(--surface-thickness)) calc(3px * var(--surface-thickness))
-        calc(-2px * var(--surface-thickness)) var(--material-contact);
+      0 calc(2px * var(--surface-thickness)) calc(10px * var(--surface-thickness))
+        calc(-8px * var(--surface-thickness))
+        color-mix(in srgb, var(--material-contact) 14%, transparent),
+      0 calc(18px * var(--surface-thickness)) calc(40px * var(--surface-thickness))
+        calc(-32px * var(--surface-thickness))
+        color-mix(in srgb, var(--material-contact) 30%, transparent);
     --material-opaque-shadow: 0 0 transparent;
     --material-chrome-sheen: none;
     --material-opaque-sheen: none;
@@ -144,6 +155,20 @@
     --material-thick-fallback: var(--surface-base);
     --material-chrome-fallback: var(--surface-base);
     --material-opaque-fallback: var(--surface-base);
+
+    /* T2 glass: material dials resolve here and only here. Content never reads these. */
+    --glass-chrome-fill: var(--material-chrome-fill);
+    --glass-chrome-shadow: var(--material-chrome-shadow);
+    --glass-chrome-fallback: var(--material-chrome-fallback);
+    --glass-pill-fill: var(--material-pill-fill);
+    --glass-pill-shadow: var(--material-pill-shadow);
+    --glass-pill-fallback: var(--material-thin-fallback);
+    --glass-overlay-fill: var(--material-thick-fill);
+    --glass-overlay-shadow: var(--material-thick-shadow);
+    --glass-overlay-fallback: var(--material-thick-fallback);
+
+    /* A selected nav slot sits on chrome, so its fill is the pill glass tinted by the selection. */
+    --nav-slot-selected-fill: color-mix(in srgb, var(--selected-fill) 55%, var(--glass-pill-fill));
 
     --scroll-edge-fill: linear-gradient(
       to bottom,
@@ -170,6 +195,8 @@
     --material-regular-backdrop: blur(calc(var(--material-blur) * var(--material-blur-k, 1) * 0.9))
       saturate(calc(var(--material-saturate) * 1.01));
     --material-thick-backdrop: var(--material-backdrop);
+    /* Chrome blurs from the same recipe, so the alias has to live where the recipe resolves. */
+    --material-chrome-backdrop: var(--material-backdrop);
 
     --surface-key-raw: var(--light-key-strength-1);
     --surface-thickness-raw: var(--light-thickness-1);
@@ -186,7 +213,18 @@
     --material-thin-edge: var(--material-occlusion);
     --material-regular-edge: var(--material-occlusion);
     --material-thick-edge: var(--material-occlusion);
-    --material-chrome-edge: var(--material-occlusion);
+    /* Chrome and pill meet content rather than float above it: a thinner, paler rim. */
+    --material-chrome-edge: inset 0 -0.5px 0 0
+      color-mix(in srgb, var(--material-rim-occlusion) 50%, transparent);
+    --material-pill-edge: inset 0 -0.75px 0 0
+      color-mix(in srgb, var(--material-rim-occlusion) 42%, transparent);
+
+    --glass-chrome-backdrop: var(--material-chrome-backdrop);
+    --glass-chrome-edge: var(--material-chrome-edge);
+    --glass-pill-backdrop: var(--material-thin-backdrop);
+    --glass-pill-edge: var(--material-pill-edge);
+    --glass-overlay-backdrop: var(--material-thick-backdrop);
+    --glass-overlay-edge: var(--material-thick-edge);
   }
 
   :root,
@@ -236,7 +274,12 @@
     );
     --material-chrome-fill: color-mix(
       in srgb,
-      var(--surface-base) calc(68% * var(--material-alpha)),
+      var(--surface-base) calc(78% * var(--material-alpha)),
+      transparent
+    );
+    --material-pill-fill: color-mix(
+      in srgb,
+      var(--surface-base) calc(55% * var(--material-alpha)),
       transparent
     );
 
@@ -244,6 +287,8 @@
     --elev-2: 0 8px 24px -14px oklch(0.3 0.004 265 / 0.08);
     --elev-3: 0 16px 40px -24px oklch(0.3 0.004 265 / 0.1);
     --shadow-tooltip: 0 2px 8px oklch(0.3 0.004 265 / 0.06);
+    --content-lift:
+      0 1px 2px oklch(0.3 0.004 265 / 0.05), 0 12px 28px -22px oklch(0.3 0.004 265 / 0.24);
 
     --well-fill: color-mix(in srgb, var(--surface-inset) 58%, transparent);
     --well-shadow:
@@ -311,11 +356,18 @@
       var(--surface-base) calc(60% * var(--material-alpha)),
       transparent
     );
+    --material-pill-fill: color-mix(
+      in srgb,
+      var(--surface-base) calc(34% * var(--material-alpha)),
+      transparent
+    );
 
     --elev-1: 0 1px 2px oklch(0.06 0.003 265 / 0.24);
     --elev-2: 0 8px 24px -16px oklch(0.06 0.003 265 / 0.22);
     --elev-3: 0 14px 36px -24px oklch(0.06 0.003 265 / 0.26);
     --shadow-tooltip: 0 2px 8px oklch(0.06 0.003 265 / 0.28);
+    --content-lift:
+      0 1px 2px oklch(0.06 0.003 265 / 0.28), 0 14px 32px -26px oklch(0.06 0.003 265 / 0.3);
 
     --well-fill: color-mix(in srgb, var(--p-graphite-1000) 26%, transparent);
     --well-shadow:
@@ -331,5 +383,52 @@
     --ambient-color: oklch(0.42 0 0 / calc(0.03 * var(--light-ambient)));
     --noise-opacity: calc(0.018 * var(--light-noise));
     --canvas-gradient: linear-gradient(transparent, transparent);
+  }
+
+  /* One reference glass for the mobile shell: a warm pane of light, one light direction. Chrome,
+     pill and overlay share the same warm base and one backdrop; only opacity and shadow reach
+     differ, so overlay reads thicker than chrome and pill thinner without three unrelated fills.
+     The recipe rides the material dials, so a clearer setting still weakens the pane. */
+  [data-shell="mobile"] {
+    --glass-ref-base: 246 244 239;
+    --glass-ref-blur: calc(var(--material-blur) * 4 / 3);
+    --glass-ref-backdrop: blur(var(--glass-ref-blur)) saturate(125%);
+    --glass-ref-highlight: inset 0 1px 0 rgb(255 255 255 / 0.6);
+    --glass-ref-alpha: calc(var(--material-alpha) * 2.75);
+
+    --glass-ref-pill-fill: rgb(var(--glass-ref-base) / calc(var(--glass-ref-alpha) - 0.02));
+    --glass-ref-chrome-fill: rgb(var(--glass-ref-base) / var(--glass-ref-alpha));
+    --glass-ref-overlay-fill: rgb(var(--glass-ref-base) / calc(var(--glass-ref-alpha) + 0.02));
+
+    --glass-ref-shadow-near: 0 2px 8px -2px rgb(42 36 24 / 0.08);
+    --glass-ref-pill-shadow: 0 4px 12px -4px rgb(42 36 24 / 0.12);
+    --glass-ref-chrome-shadow: var(--glass-ref-shadow-near), 0 10px 28px -8px rgb(42 36 24 / 0.18);
+    --glass-ref-overlay-shadow: var(--glass-ref-shadow-near), 0 18px 40px -12px rgb(42 36 24 / 0.2);
+  }
+
+  /* Dark reads as elevation: the pane is warm graphite lighter than the field it covers, so the
+     fill separates from the canvas at a low alpha instead of turning into a slab, and the top
+     line survives a dark backdrop. Both stay dial-driven, so a clearer setting weakens the pane. */
+  :is([data-theme="dark"], .dark) [data-shell="mobile"] {
+    --glass-ref-base: 58 55 49;
+    --glass-ref-highlight: inset 0 1px 0 rgb(255 255 255 / 0.18);
+    --glass-ref-alpha: calc(var(--material-alpha) * 1.8);
+
+    --glass-ref-pill-fill: rgb(var(--glass-ref-base) / calc(var(--glass-ref-alpha) - 0.04));
+    --glass-ref-chrome-fill: rgb(var(--glass-ref-base) / var(--glass-ref-alpha));
+    --glass-ref-overlay-fill: rgb(var(--glass-ref-base) / calc(var(--glass-ref-alpha) + 0.04));
+
+    /* Secondary ink steps up with the lighter pane, so muted labels stay above 4.5:1 on it. */
+    --muted-foreground: color-mix(in oklab, var(--p-graphite-300) 85%, var(--p-graphite-25));
+
+    /* A selected slot is the pane one step lighter under full-strength ink, never a fill of its
+       own, so the nav reads one material rather than a white pill on a dark capsule. */
+    --glass-ref-slot-base: 96 91 82;
+    --nav-slot-selected-fill: rgb(var(--glass-ref-slot-base) / 0.9);
+
+    --glass-ref-shadow-near: 0 2px 8px -2px rgb(0 0 0 / 0.22);
+    --glass-ref-pill-shadow: 0 4px 12px -4px rgb(0 0 0 / 0.32);
+    --glass-ref-chrome-shadow: var(--glass-ref-shadow-near), 0 10px 28px -8px rgb(0 0 0 / 0.5);
+    --glass-ref-overlay-shadow: var(--glass-ref-shadow-near), 0 18px 40px -12px rgb(0 0 0 / 0.56);
   }
 }

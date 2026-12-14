@@ -1,6 +1,9 @@
 @media (forced-colors: active), (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
   :root {
     --material-backdrop: none;
+    --glass-chrome-backdrop: none;
+    --glass-pill-backdrop: none;
+    --glass-overlay-backdrop: none;
   }
 
   .ambient-canvas {
@@ -8,29 +11,33 @@
   }
 
   @layer components {
-    :is([data-role], .table-head):not(
-      :where(
-        [data-state="checked"],
-        [data-state="active"],
-        [data-active]:not([data-active="false"]),
-        [aria-pressed="true"],
-        [aria-expanded="true"],
-        label:has(> input:checked)
-      )
+    /* Content keeps a solid fill and separates by occlusion, so no border is drawn around it. */
+    :is([data-role="pane"], [data-role="card"], [data-role="control"], [data-role="well"]),
+    :is([data-role="chrome"], [data-role="pill"], [data-role="overlay"]):not([data-material]) {
+      --content-occlusion: inset 0 calc(-1 * var(--light-rim-width)) 0 0
+        var(--material-rim-occlusion);
+      background-color: var(--surface-fill);
+      background-image: none;
+      box-shadow: var(--content-occlusion), var(--l-drop);
+      border: 0;
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+
+    /* Glass loses its backdrop, so it goes solid and takes the defined edge content does not. */
+    [data-material]:not(
+      [data-role="page"],
+      [data-role="pane"],
+      [data-role="card"],
+      [data-role="control"],
+      [data-role="well"]
     ) {
-      background-color: var(--surface-base);
+      background-color: var(--surface-fallback, var(--surface-elevated));
       background-image: none;
       -webkit-backdrop-filter: none;
       backdrop-filter: none;
+      border: 1px solid var(--border-strong);
       box-shadow: none;
-    }
-
-    [data-role="page"] {
-      background-color: var(--surface-canvas);
-    }
-
-    [data-role="well"] {
-      background-color: var(--surface-base);
     }
 
     .scroll-edge::before {
@@ -41,18 +48,15 @@
 
   [data-sonner-toaster] [data-sonner-toast][data-styled="true"],
   [data-sonner-toast] {
-    background-color: var(--surface-base);
+    background-color: var(--surface-fallback, var(--surface-base));
     background-image: none;
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
+    border: 1px solid var(--border-strong);
     box-shadow: none;
   }
 
   @media (prefers-contrast: more) {
-    :is([data-role], .table-head) {
-      border: 1px solid var(--ink);
-    }
-
     :focus-visible,
     .peer:focus-visible ~ .focus-peer,
     .focus-has:has(:focus-visible),
@@ -77,7 +81,13 @@
     .dark {
       --surface-canvas: Canvas;
       --surface-base: Canvas;
+      --surface-panel: Canvas;
+      --surface-recessed: Canvas;
+      --surface-elevated: Canvas;
       --surface-inset: Canvas;
+      --glass-chrome-fallback: Canvas;
+      --glass-pill-fallback: Canvas;
+      --glass-overlay-fallback: Canvas;
       --text-primary: CanvasText;
       --text-secondary: CanvasText;
       --brand: CanvasText;
@@ -108,10 +118,13 @@
       --tooltip-text: CanvasText;
       --border: CanvasText;
       --border-subtle: CanvasText;
+      --border-strong: CanvasText;
+      --border-focus: CanvasText;
       --control-border: CanvasText;
       --input: CanvasText;
       --focus-color: CanvasText;
       --selected-fill: Highlight;
+      --nav-slot-selected-fill: Highlight;
       --selected-edge: CanvasText;
       --danger-bg: Canvas;
       --danger-border: CanvasText;
@@ -133,12 +146,37 @@
   }
 }
 
+/*
+ * One reduced-motion answer per role. The map is `lib/motion/adaptive.ts`, and
+ * the a11y-motion test compares this block with it, so a role cannot be instant
+ * here and eased there.
+ *
+ *   press, hover, select   instant tint, no scale, no travel
+ *   overlays and sheets    short cross-fade, no transform, no overshoot
+ *   drag                   direct 1:1 while held, instant release
+ *   parallax, light flow   off
+ *   theme                  instant
+ *   skeleton               static
+ *
+ * Colour and opacity stay because they carry the meaning; travel, overshoot and
+ * looping go. Every spring collapses to the same non-oscillating curve.
+ */
 @media (prefers-reduced-motion: reduce) {
   :root {
+    --spring-damped: ease-out;
     --spring-snap: ease-out;
     --spring-fluid: ease-out;
     --spring-liquid: ease-out;
+    /* The overlay beat is one 120ms beat both ways, so a surface arrives without travel. */
+    --motion-enter: var(--dur-fast);
+    --motion-exit: var(--dur-fast);
+    --motion-overlay-enter: --mat var(--dur-fast) linear;
+    --motion-overlay-exit: --mat var(--dur-fast) linear;
     --motion-state:
+      --hover var(--dur-instant) ease-out, --press var(--dur-instant) ease-out,
+      --sel var(--dur-instant) ease-out, color var(--dur-instant) ease-out;
+    /* Press-in and release are the same instant beat, with no settle left to overshoot. */
+    --motion-state-active:
       --hover var(--dur-instant) ease-out, --press var(--dur-instant) ease-out,
       --sel var(--dur-instant) ease-out, color var(--dur-instant) ease-out;
     --motion-light-flow: none;
@@ -161,6 +199,16 @@
     transition: none;
   }
 
+  /* The overlay surface keeps the cross-fade; only its travel is gone. */
+  :is(
+    [data-slot="dialog-content"],
+    [data-slot="dropdown-menu-content"],
+    [data-slot="popover-content"],
+    [data-slot="tooltip-content"]
+  ) {
+    transition: --mat var(--dur-fast) linear;
+  }
+
   .segmented-indicator,
   .nav-active-pill {
     transition: none;
@@ -175,12 +223,7 @@
     transition: opacity var(--dur-fast) ease-out;
   }
 
-  :is(
-    [data-role="control"],
-    [data-slot="dropdown-menu-content"],
-    [data-slot="popover-content"],
-    [data-slot="tooltip-content"]
-  ) {
+  [data-role="control"] {
     transition: var(--motion-state);
   }
 

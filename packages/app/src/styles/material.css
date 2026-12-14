@@ -4,7 +4,6 @@
   }
 
   [data-material] {
-    --mat: 1;
     --surface-light: var(--l-panel-light);
     background-color: var(--surface-fill);
     background-image: var(--material-tint-layer), var(--surface-light), var(--surface-sheen);
@@ -80,35 +79,105 @@
   }
 
   [data-role="page"] {
-    --surface-fill: var(--surface-canvas);
-    --surface-backdrop: none;
-    --surface-edge: 0 0 transparent;
-    --surface-sheen: none;
-    --surface-light: none;
-    --surface-shadow: 0 0 transparent;
+    background-color: var(--surface-canvas);
+    background-image: none;
+    border: 0;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  /* Content: one solid tonal fill, separated by light instead of a drawn hairline. */
+  :is([data-role="pane"], [data-role="card"], [data-role="control"], [data-role="well"]),
+  :is([data-role="chrome"], [data-role="pill"], [data-role="overlay"]):not([data-material]) {
+    --surface-key-raw: var(--light-key-strength-1);
+    --surface-thickness-raw: var(--light-thickness-1);
+    --surface-key-strength: var(--surface-key-raw);
+    --surface-thickness: var(--surface-thickness-raw);
+    --l-relief: 1;
+    --l-shade-w: 1px;
+    --l-edge: var(--l-edge-shadow);
+    --l-drop: var(--l-drop-shadow);
+    --content-occlusion:
+      inset 0 calc(-1 * var(--material-occlusion-rim-w)) 0 0
+        color-mix(
+          in srgb,
+          var(--material-rim-occlusion)
+            calc(var(--surface-key-strength) * var(--material-occlusion-rim-alpha)),
+          transparent
+        ),
+      inset 0 calc(-1 * var(--material-occlusion-fade-reach)) var(--material-occlusion-fade-reach)
+        calc(-1 * var(--material-occlusion-fade-reach))
+        color-mix(
+          in srgb,
+          var(--material-rim-occlusion)
+            calc(var(--surface-key-strength) * var(--material-occlusion-fade-alpha)),
+          transparent
+        );
+    background-color: var(--surface-fill);
+    background-image: var(--surface-light);
+    box-shadow: var(--l-edge), var(--content-occlusion), var(--l-drop), var(--content-lift);
+    border: 0;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
 
   [data-role="pane"] {
-    --material-blur-k: 0.5;
-  }
-
-  [data-role="card"] {
-    --material-blur-k: 1;
-  }
-
-  [data-role="pane"],
-  [data-role="card"] {
-    --l-h0: 6px;
-    --l-relief: 1;
-    --l-rim-w0: 1px;
-    --l-shade-w: 1px;
-    --l-sheen-k: 0.56;
-    --l-edge: var(--l-edge-shadow);
-    --l-drop: var(--l-drop-shadow);
+    --surface-fill: var(--surface-panel);
     --surface-light: var(--l-panel-light);
+    --surface-key-raw: var(--light-key-strength-0);
+    --surface-thickness-raw: var(--light-thickness-0);
+    --l-h0: 6px;
+    --l-sheen-k: 0.5;
+  }
+
+  [data-role="card"] {
+    --surface-fill: var(--surface-elevated);
+    --surface-light: var(--l-panel-light);
+    --l-h0: 8px;
+    --l-sheen-k: 0.56;
+  }
+
+  [data-role="control"] {
+    --surface-fill: var(--surface-elevated);
+    --surface-light: var(--l-control-light);
+    --surface-key-strength: calc(var(--surface-key-raw) * (1 + 0.12 * var(--hover, 0)));
+    --l-h0: 2px;
+    --l-rim-w0: 0.75px;
+    --l-sheen-k: 0.62;
+  }
+
+  [data-role="well"] {
+    --surface-fill: var(--surface-recessed);
+    --surface-backdrop: none;
+    --surface-light: var(--l-well-light);
+    --surface-key-raw: var(--light-key-strength-0);
+    --surface-thickness-raw: var(--light-thickness-0);
+    --l-h0: 0px;
+    --l-relief: -1;
+    --l-rim-w0: 1.4px;
+    --l-shade-w: 2px;
+    --l-sheen-k: 0.38;
+    --l-drop: 0 0 transparent;
+    box-shadow: var(--well-shadow), var(--l-edge), var(--content-occlusion);
+  }
+
+  [data-role="well"]:is([data-slot="input"], [data-slot="native-select"]) {
+    --surface-fill: var(--well-fill);
+    box-shadow:
+      var(--content-occlusion),
+      inset 0 var(--light-rim-width) 0 0 var(--material-specular-top),
+      inset 0 calc(-1 * var(--light-rim-width)) 0 0 var(--material-specular-bottom),
+      inset 0 0 calc(var(--material-rim-band) * 4) var(--material-rim-fill),
+      var(--well-shadow);
   }
 
   [data-role="overlay"] {
+    --surface-fill: var(--glass-overlay-fill);
+    --surface-backdrop: var(--glass-overlay-backdrop);
+    --surface-edge: var(--glass-overlay-edge);
+    --surface-shadow: var(--glass-overlay-shadow);
+    --surface-fallback: var(--glass-overlay-fallback);
     --l-h0: 12px;
     --l-relief: 1;
     --l-rim-w0: 1px;
@@ -120,37 +189,144 @@
     --material-blur-k: 1.5;
   }
 
-  /* The dialog frame owns one glass for every layout: layout chooses width, never fill. */
-  [data-slot="dialog-content"] {
-    --surface-fill: var(--dialog-surface-fill);
-  }
-
-  [data-role="control"] {
-    --l-h0: 2px;
+  :is([data-role="chrome"], [data-role="pill"]) {
     --l-relief: 1;
-    --l-rim-w0: 0.75px;
     --l-shade-w: 1px;
-    --l-sheen-k: 0.62;
     --l-edge: var(--l-edge-shadow);
     --l-drop: var(--l-drop-shadow);
-    --surface-light: var(--l-control-light);
-    --material-blur-k: 0.75;
-    /* Re-own the shared layers: a flattened ancestor inherits `none` into descendants. */
+    /* Re-own the shared layers: a flattened content ancestor inherits `none` downward. */
     --material-tint-layer: linear-gradient(var(--material-tint), var(--material-tint));
     --material-inset-edge:
-      inset 0 var(--light-rim-width) 0 0 var(--material-specular-top),
+      inset 0 var(--light-rim-width) 0 0 var(--material-specular-cool),
       inset 0 calc(-1 * var(--light-rim-width)) 0 0 var(--material-specular-bottom);
     --material-inner-glow: inset 0 0 calc(var(--material-rim-band) * 4) var(--material-rim-fill);
   }
 
-  /* A control on an opaque stack has nothing to blur: keep it on flat chrome. */
-  [data-stack="material"] [data-role="control"],
-  [data-role="well"] > [data-role="control"] {
-    --surface-fill: var(--material-chrome-fill);
-    --surface-backdrop: var(--material-chrome-backdrop);
-    --surface-sheen: var(--material-chrome-sheen);
-    --surface-shadow: var(--material-chrome-shadow);
-    --material-blur-k: 0;
+  [data-role="chrome"] {
+    --surface-fill: var(--glass-chrome-fill);
+    --surface-backdrop: var(--glass-chrome-backdrop);
+    --surface-edge: var(--glass-chrome-edge);
+    --surface-shadow: var(--glass-chrome-shadow);
+    --surface-fallback: var(--glass-chrome-fallback);
+    --surface-light: var(--l-overlay-light);
+    --l-h0: 10px;
+    --l-rim-w0: 1px;
+    --l-sheen-k: 0.46;
+    --material-blur-k: 1.2;
+  }
+
+  [data-role="pill"] {
+    --surface-fill: var(--glass-pill-fill);
+    --surface-backdrop: var(--glass-pill-backdrop);
+    --surface-edge: var(--glass-pill-edge);
+    --surface-shadow: var(--glass-pill-shadow);
+    --surface-fallback: var(--glass-pill-fallback);
+    --surface-light: var(--l-control-light);
+    --l-h0: 4px;
+    --l-rim-w0: 0.75px;
+    --l-sheen-k: 0.62;
+    --material-blur-k: 1;
+  }
+
+  /* The mobile shell paints one reference glass on the nav capsule, the header pills and the menu
+     circle. It rides each role's owned surface slots, so no second rim, filter or border is drawn. */
+  [data-shell="mobile"] [data-role="pill"] {
+    --surface-fill: var(--glass-ref-pill-fill);
+    --surface-backdrop: var(--glass-ref-backdrop);
+    --surface-edge: var(--glass-ref-highlight);
+    --surface-shadow: var(--glass-ref-pill-shadow);
+    --material-inset-edge: none;
+    --material-inner-glow: none;
+  }
+
+  [data-shell="mobile"] [data-role="chrome"] {
+    --surface-fill: var(--glass-ref-chrome-fill);
+    --surface-backdrop: var(--glass-ref-backdrop);
+    --surface-edge: var(--glass-ref-highlight);
+    --surface-shadow: var(--glass-ref-chrome-shadow);
+    --material-inset-edge: none;
+    --material-inner-glow: none;
+  }
+
+  [data-shell="mobile"] [data-role="overlay"] {
+    --surface-fill: var(--glass-ref-overlay-fill);
+    --surface-backdrop: var(--glass-ref-backdrop);
+    --surface-edge: var(--glass-ref-highlight);
+    --surface-shadow: var(--glass-ref-overlay-shadow);
+    --material-inset-edge: none;
+    --material-inner-glow: none;
+  }
+
+  /* A downgraded glass role lost its material above: it reads as a content surface, yet the pill
+     and the chrome keep their glass fill so the material alpha still reaches their tint. */
+  :is([data-role="chrome"], [data-role="pill"], [data-role="overlay"]):not([data-material]) {
+    --surface-light: var(--l-panel-light);
+    --l-h0: 4px;
+    --l-sheen-k: 0.56;
+  }
+
+  [data-role="chrome"]:not([data-material]) {
+    --surface-fill: var(--glass-chrome-fill);
+  }
+
+  [data-role="pill"]:not([data-material]) {
+    --surface-fill: var(--glass-pill-fill);
+  }
+
+  /* A downgraded overlay covers the page, so it is the one that goes solid. */
+  [data-role="overlay"]:not([data-material]) {
+    --surface-fill: var(--surface-elevated);
+  }
+
+  /* A downgraded shell control keeps the reference fill: losing `data-material` (a nested
+     surface downgrades it) must not swap the family back to the base material fill. */
+  [data-shell="mobile"] [data-role="pill"]:not([data-material]) {
+    --surface-fill: var(--glass-ref-pill-fill);
+  }
+
+  [data-shell="mobile"] [data-role="chrome"]:not([data-material]) {
+    --surface-fill: var(--glass-ref-chrome-fill);
+  }
+
+  /* Glass never stacks inside an overlay: an inner pill or chrome keeps its element and its
+     `data-material` metadata, but paints one content fill under the light rim and occlusion. */
+  [data-role="overlay"] :is([data-role="pill"], [data-role="chrome"]) {
+    --surface-fill: var(--content-fill);
+    --surface-backdrop: none;
+    --content-occlusion:
+      inset 0 calc(-1 * var(--material-occlusion-rim-w)) 0 0
+        color-mix(
+          in srgb,
+          var(--material-rim-occlusion)
+            calc(var(--surface-key-strength) * var(--material-occlusion-rim-alpha)),
+          transparent
+        ),
+      inset 0 calc(-1 * var(--material-occlusion-fade-reach)) var(--material-occlusion-fade-reach)
+        calc(-1 * var(--material-occlusion-fade-reach))
+        color-mix(
+          in srgb,
+          var(--material-rim-occlusion)
+            calc(var(--surface-key-strength) * var(--material-occlusion-fade-alpha)),
+          transparent
+        );
+    background-color: var(--surface-fill);
+    background-image: var(--surface-light);
+    box-shadow: var(--l-edge), var(--content-occlusion), var(--l-drop);
+    border: 0;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  /* The segmented indicator and slider thumb fill from these aliases; inside an overlay the
+     glass fill they were tuned for is replaced by content. */
+  [data-role="overlay"] [data-role="pill"] {
+    --segmented-pill-fill: var(--content-fill);
+    --slider-thumb-fill: var(--content-fill);
+  }
+
+  /* The dialog frame owns one glass for every layout: layout chooses width, never fill. */
+  [data-slot="dialog-content"] {
+    --surface-fill: var(--dialog-surface-fill);
   }
 
   [data-role="control"] [data-role="control"] {
@@ -160,37 +336,11 @@
     box-shadow: none;
   }
 
-  [data-role="well"] {
-    --l-h0: 0px;
-    --l-relief: -1;
-    --l-rim-w0: 1.4px;
-    --l-shade-w: 2px;
-    --l-sheen-k: 0.38;
-    --l-edge: var(--l-edge-shadow);
-    --l-drop: 0 0 transparent;
-    --surface-fill: var(--well-fill);
-    --surface-backdrop: none;
-    --surface-sheen: none;
-    --surface-light: var(--l-well-light);
-    --material-blur-k: 0;
-    box-shadow: var(--well-shadow);
-  }
-
-  [data-role="well"]:is([data-slot="input"], [data-slot="native-select"]) {
-    box-shadow:
-      var(--material-occlusion),
-      inset 0 var(--light-rim-width) 0 0 var(--material-specular-top),
-      inset 0 calc(-1 * var(--light-rim-width)) 0 0 var(--material-specular-bottom),
-      inset 0 0 calc(var(--material-rim-band) * 4) var(--material-rim-fill),
-      var(--well-shadow);
-  }
-
-  /* A field inside a control row is part of that one surface: the control owns the glass. */
+  /* A field inside a content control row is part of that one surface. */
   [data-role="control"] :is([data-slot="input"], [data-slot="native-select"]) {
     --surface-fill: transparent;
-    --surface-edge: 0 0 transparent;
-    --surface-shadow: 0 0 transparent;
-    --surface-backdrop: none;
+    --surface-light: none;
+    --content-occlusion: 0 0 transparent;
     background-color: transparent;
     background-image: none;
     box-shadow: none;
@@ -201,9 +351,11 @@
   :is(
     [data-role="pane"],
     [data-role="card"],
-    [data-role="overlay"],
     [data-role="control"],
-    [data-role="well"]
+    [data-role="well"],
+    [data-role="overlay"],
+    [data-role="chrome"],
+    [data-role="pill"]
   ) {
     --mat: 1;
     --l-height: calc(var(--l-h0) + var(--hover, 0) * 1px - var(--press, 0) * 3px / 2);
@@ -324,8 +476,7 @@
   }
 
   [data-role="overlay"][data-stack="material"],
-  :is([data-role="pane"], [data-role="card"], [data-role="overlay"])
-    :is([data-role="card"], [data-role="overlay"]):not([data-slot="dialog-content"]) {
+  [data-role="overlay"] [data-role="overlay"] {
     --surface-fill: var(--material-opaque-fill);
     --surface-backdrop: none;
     --surface-sheen: none;
@@ -333,6 +484,7 @@
     --surface-edge: var(--material-opaque-edge);
     --l-edge: 0 0 transparent;
     --l-drop: 0 0 transparent;
+    --content-occlusion: 0 0 transparent;
     --material-tint-layer: none;
     --material-inset-edge: none;
     --material-inner-glow: none;
@@ -346,11 +498,11 @@
     --surface-edge: var(--material-opaque-edge);
     --l-edge: 0 0 transparent;
     --l-drop: 0 0 transparent;
+    --content-occlusion: 0 0 transparent;
   }
 
   [data-role="overlay"][data-stack="material"],
-  :is([data-role="pane"], [data-role="card"], [data-role="overlay"])
-    :is([data-role="card"], [data-role="overlay"]):not([data-slot="dialog-content"]) {
+  [data-role="overlay"] [data-role="overlay"] {
     --surface-edge: var(--material-occlusion);
     --surface-key-strength: calc(var(--surface-key-raw) * 0.5);
     --surface-thickness: calc(var(--surface-thickness-raw) * 0.5);
@@ -373,16 +525,12 @@
     --surface-thickness: var(--surface-thickness-raw);
   }
 
-  /* The floating menu is opaque paper above the nav, so one lifted shadow replaces the rim. */
+  /* The floating menu lifts above the nav through one drop shadow instead of the glass rim. */
   [data-sheet="menu"] {
     box-shadow: var(--elev-3);
   }
 
-  [data-role="control"] {
-    --surface-key-strength: calc(var(--surface-key-raw) * (1 + 0.12 * var(--hover, 0)));
-  }
-
-  @media (hover: hover) {
+  @media (hover: hover) and (pointer: fine) {
     [data-role="control"]:not([data-semantic-fill]):hover:not(:disabled):not(
         [aria-disabled="true"]
       ) {
@@ -440,10 +588,6 @@
 
     [data-role="page"] {
       background-color: var(--surface-canvas);
-    }
-
-    [data-role="well"] {
-      background-color: var(--well-fill);
     }
   }
 }

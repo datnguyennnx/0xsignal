@@ -2,7 +2,12 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 
-import { resolveSurfaceRole, SURFACE_ROLES, type Material } from "../../components/surface/role";
+import {
+  GLASS_SURFACE_ROLES,
+  resolveSurfaceRole,
+  SURFACE_ROLES,
+  type Material,
+} from "../../components/surface/role";
 import * as appearanceModule from "../../lib/appearance";
 
 const MATERIALS: readonly Material[] = ["thin", "regular", "thick", "chrome", "opaque"];
@@ -222,18 +227,32 @@ describe("material core", () => {
 
     for (const material of MATERIALS) {
       const edge = declaration(sharedMaterial, `--material-${material}-edge`);
+      if (material === "chrome") {
+        expect(edge).toBe(
+          "inset 0 -0.5px 0 0 color-mix(in srgb, var(--material-rim-occlusion) 50%, transparent)",
+        );
+        continue;
+      }
       expect(edge === "0 0 transparent" || edge === "var(--material-occlusion)").toBe(true);
       expect(edge).not.toContain("inset 0 0 0 1px");
       expect(edge).not.toContain("oklch(");
     }
 
-    for (const material of ["thin", "regular", "thick", "chrome"]) {
+    for (const material of ["thin", "regular", "thick"]) {
       const shadow = declaration(sharedMaterial, `--material-${material}-shadow`);
       expect(shadow).toContain("var(--material-rim-bloom)");
       expect(shadow).toContain("var(--material-contact)");
       expect(shadow).not.toContain("inset");
       expect(shadow).not.toMatch(/\d+px\s+\d+px\s+0/);
     }
+    const chromeDrop = declaration(sharedMaterial, "--material-chrome-shadow");
+    expect(chromeDrop.match(/var\(--material-contact\)/g) ?? []).toHaveLength(2);
+    expect(chromeDrop).not.toContain("var(--material-rim-bloom)");
+    expect(chromeDrop).not.toContain("inset");
+    expect(chromeDrop).not.toMatch(/\d+px\s+\d+px\s+0/);
+    expect(declaration(sharedMaterial, "--material-pill-shadow")).toContain(
+      "var(--material-contact)",
+    );
     expect(declaration(sharedMaterial, "--material-opaque-shadow")).toBe("0 0 transparent");
 
     for (const rim of [
@@ -278,11 +297,12 @@ describe("material core", () => {
       "--surface-key-strength: calc(var(--surface-key-raw) * (1 + 0.12 * var(--hover, 0)))",
     );
     expect(source.paint).toMatch(
-      /@media \(hover: hover\)\s*{\s*\[data-role="control"\][^{]*{\s*--hover:\s*1/,
+      /@media \(hover: hover\) and \(pointer: fine\)\s*{\s*\[data-role="control"\][^{]*{\s*--hover:\s*1/,
     );
+    expect(source.paint).not.toMatch(/@media \(hover: hover\)\s*{/);
     expect(source.paint).not.toMatch(/hover[^{]*{[^}]*azimuth/);
     expect(source.paint).toMatch(
-      /:is\(\[data-role="pane"\], \[data-role="card"\], \[data-role="overlay"\]\)[\s\S]*?--surface-key-strength:\s*calc\(var\(--surface-key-raw\) \* 0\.5\)/,
+      /\[data-role="overlay"\]\[data-stack="material"\][\s\S]*?--surface-key-strength:\s*calc\(var\(--surface-key-raw\) \* 0\.5\)/,
     );
     expect(declaration(lightMaterial, "--ambient-color")).toContain("oklch(0.99 0 0");
     expect(declaration(darkMaterial, "--ambient-color")).toContain("oklch(0.42 0 0");
@@ -320,7 +340,9 @@ describe("material core", () => {
       expect(well).not.toContain("0 0 0");
     }
 
-    expect(declaration(sharedMaterial, "--material-chrome-edge")).toBe("var(--material-occlusion)");
+    expect(declaration(sharedMaterial, "--material-chrome-edge")).toBe(
+      "inset 0 -0.5px 0 0 color-mix(in srgb, var(--material-rim-occlusion) 50%, transparent)",
+    );
     expect(declaration(sharedMaterial, "--material-occlusion")).not.toContain("0 0 0");
     expect(source.paint).not.toMatch(/conic-gradient/);
     expect(all).not.toMatch(/\b360deg\b/);
@@ -476,12 +498,22 @@ describe("material core", () => {
     expect(declaration(shared, "--input")).toBe("var(--well-fill)");
   });
 
-  test("maps every role to a legal material", () => {
+  test("maps every role to a legal material or to no material at all", () => {
     expect(SURFACE_ROLES).toHaveLength(6);
     for (const role of SURFACE_ROLES) {
       const recipe = resolveSurfaceRole(role);
-      expect(MATERIALS).toContain(recipe.material);
       expect(recipe.role).toBe(role);
+      if (recipe.glass) {
+        expect(MATERIALS).toContain(recipe.material);
+      } else {
+        expect(recipe).not.toHaveProperty("material");
+      }
+    }
+
+    for (const role of GLASS_SURFACE_ROLES) {
+      const recipe = resolveSurfaceRole(role);
+      expect(recipe.glass).toBe(true);
+      expect(recipe.material).toBeDefined();
     }
   });
 
@@ -495,7 +527,7 @@ describe("material core", () => {
       source.paint.match(
         /\[data-role="well"\]:is\(\[data-slot="input"\], \[data-slot="native-select"\]\)\s*\{[^}]*}/,
       )?.[0] ?? "";
-    expect(fieldRule).toContain("var(--material-occlusion)");
+    expect(fieldRule).toContain("var(--content-occlusion)");
     expect(fieldRule).toContain("inset 0 var(--light-rim-width) 0 0 var(--material-specular-top)");
     expect(fieldRule).toContain(
       "inset 0 calc(-1 * var(--light-rim-width)) 0 0 var(--material-specular-bottom)",
@@ -504,6 +536,7 @@ describe("material core", () => {
     expect(fieldRule).toContain("var(--well-shadow)");
     expect(fieldRule).not.toMatch(/inset 0 0 0/);
     expect(fieldRule).not.toContain("var(--text-primary)");
+    expect(fieldRule).not.toMatch(/backdrop/);
 
     const insetEdge = declaration(sharedMaterial, "--material-inset-edge");
     expect(insetEdge).toContain("inset 0 var(--light-rim-width) 0 0 var(--material-specular-top)");
@@ -522,24 +555,28 @@ describe("material core", () => {
     }
   });
 
-  test("paints a control as glass with a real backdrop and edge", () => {
-    const control = resolveSurfaceRole("control");
-    expect(control.material).toBe("thin");
-    expect(control.blur).toBe(true);
+  test("keeps the backdrop for glass and separates content by light", () => {
+    expect(resolveSurfaceRole("control").glass).toBe(false);
+    expect(resolveSurfaceRole("control").blur).toBe(false);
     expect(declaration(sharedMaterial, "--material-thin-backdrop")).toBe(
       "blur(calc(var(--material-blur) * var(--material-blur-k, 1) * 0.7)) saturate(calc(var(--material-saturate) * 1.04))",
     );
     expect(declaration(source.material, "--material-backdrop")).toContain("blur(");
 
     const controlRule = source.paint.match(/\[data-role="control"\]\s*{[^}]*}/)?.[0] ?? "";
-    expect(controlRule).not.toContain("--surface-backdrop: none");
-    expect(controlRule).toMatch(/--material-blur-k:\s*0\.75/);
-    expect(controlRule).toContain("--material-inset-edge");
-    expect(controlRule).toContain("--material-inner-glow");
+    expect(controlRule).not.toContain("--surface-backdrop");
+    expect(controlRule).toContain("--surface-light: var(--l-control-light)");
+    expect(controlRule).not.toContain("--material-blur-k");
 
-    // Surface-on-surface flattening targets card/overlay only; a control keeps its glass.
-    expect(source.paint).toMatch(
-      /:is\(\[data-role="pane"\], \[data-role="card"\], \[data-role="overlay"\]\)\s*:is\(\[data-role="card"\], \[data-role="overlay"\]\)/,
+    // Only glass carries a material, and only glass carries a backdrop.
+    const glassRule = source.paint.match(/\[data-material\]\s*\{[^}]*}/)?.[0] ?? "";
+    expect(glassRule).toContain("backdrop-filter: var(--surface-backdrop)");
+    for (const role of ["overlay", "chrome", "pill"] as const) {
+      expect(resolveSurfaceRole(role).blur).toBe(true);
+      expect(resolveSurfaceRole(role).material).toBeDefined();
+    }
+    expect(source.paint).not.toMatch(
+      /:is\(\[data-role="pane"\], \[data-role="card"\], \[data-role="control"\]\)\s*{[^}]*backdrop/,
     );
     expect(source.paint).not.toMatch(/\[data-role="overlay"\] \[data-role="control"\]/);
   });
@@ -560,21 +597,164 @@ describe("material core", () => {
       "blur(calc(var(--material-blur)",
     );
     expect(declaration(sharedMaterial, "--material-blur")).toBe("24px");
+    expect(source.paint).toMatch(/\[data-role="overlay"\] \[data-role="overlay"\]/);
+  });
+
+  test("flattens a pill or chrome nested in an overlay to content paint", () => {
+    const flatten =
+      source.paint.match(
+        /\[data-role="overlay"\] :is\(\[data-role="pill"\], \[data-role="chrome"\]\)\s*\{[^}]*}/,
+      )?.[0] ?? "";
+    expect(flatten).not.toBe("");
+
+    // Content under glass: one tonal fill and its light, never a second backdrop or border.
+    expect(flatten).toContain("--surface-fill: var(--content-fill)");
+    expect(flatten).toContain("--surface-backdrop: none");
+    expect(flatten).toContain("background-color: var(--surface-fill)");
+    expect(flatten).toContain("background-image: var(--surface-light)");
+    expect(flatten).toContain("box-shadow: var(--l-edge), var(--content-occlusion), var(--l-drop)");
+    expect(flatten).toContain("-webkit-backdrop-filter: none");
+    expect(flatten).toContain("backdrop-filter: none");
+    expect(flatten).toContain("border: 0");
+    expect(flatten).not.toContain("var(--surface-backdrop)");
+    expect(flatten).not.toMatch(/--material-(?:tint-layer|inset-edge|inner-glow)/);
+    expect(flatten.slice(0, flatten.indexOf("{"))).not.toContain("data-material");
+
+    const innerFill =
+      source.paint.match(/\[data-role="overlay"\] \[data-role="pill"\]\s*\{[^}]*}/)?.[0] ?? "";
+    expect(innerFill).toContain("--segmented-pill-fill: var(--content-fill)");
+    expect(innerFill).toContain("--slider-thumb-fill: var(--content-fill)");
+
+    // The overlay shell stays glass, and a pill outside an overlay keeps its own backdrop.
     expect(source.paint).toMatch(
-      /:is\(\[data-role="pane"\], \[data-role="card"\], \[data-role="overlay"\]\)\s*:is\(\[data-role="card"\], \[data-role="overlay"\]\)/,
+      /\[data-role="overlay"\]\s*\{[^}]*--surface-backdrop:\s*var\(--glass-overlay-backdrop\)/,
+    );
+    expect(source.paint).toMatch(
+      /\[data-role="pill"\]\s*\{[^}]*--surface-backdrop:\s*var\(--glass-pill-backdrop\)[^}]*--material-blur-k:\s*1\b/,
+    );
+    expect(source.paint).toMatch(
+      /\[data-role="chrome"\]\s*\{[^}]*--surface-backdrop:\s*var\(--glass-chrome-backdrop\)/,
     );
   });
 
-  test("blurs thin surfaces and the pane at half the shared blur", () => {
-    expect(resolveSurfaceRole("pane").material).toBe("thin");
-    expect(resolveSurfaceRole("pane").blur).toBe(true);
+  test("fills a downgraded pill and chrome from the glass, the overlay from paper", () => {
+    const tail = source.paint.slice(
+      source.paint.indexOf(':is([data-role="chrome"], [data-role="pill"]) {'),
+    );
+    const downgrade =
+      tail.match(
+        /:is\(\[data-role="chrome"\], \[data-role="pill"\], \[data-role="overlay"\]\):not\(\[data-material\]\)\s*\{[^}]*}/,
+      )?.[0] ?? "";
+    expect(downgrade).toContain("--surface-light: var(--l-panel-light)");
+    expect(downgrade).not.toContain("var(--surface-elevated)");
+    expect(downgrade).not.toContain("--surface-fill");
+
+    expect(tail).toMatch(
+      /\[data-role="chrome"\]:not\(\[data-material\]\)\s*{\s*--surface-fill:\s*var\(--glass-chrome-fill\)/,
+    );
+    expect(tail).toMatch(
+      /\[data-role="pill"\]:not\(\[data-material\]\)\s*{\s*--surface-fill:\s*var\(--glass-pill-fill\)/,
+    );
+    expect(tail).toMatch(
+      /\[data-role="overlay"\]:not\(\[data-material\]\)\s*{\s*--surface-fill:\s*var\(--surface-elevated\)/,
+    );
+
+    // Downgraded glass still paints as content: no backdrop, one rim, one occlusion.
+    expect(source.paint).toMatch(
+      /:is\(\[data-role="chrome"\], \[data-role="pill"\], \[data-role="overlay"\]\):not\(\[data-material\]\)\s*{[^}]*backdrop-filter:\s*none/,
+    );
+  });
+
+  test("points the mobile menu at the overlay glass and the shared scrim", () => {
+    expect(declaration(source.scale, "--menu-sheet-fill")).toBe("var(--glass-overlay-fill)");
+    expect(declaration(source.scale, "--menu-scrim")).toBe("var(--scrim)");
+    expect(source.scale.match(/--menu-sheet-fill:/g)).toHaveLength(1);
+    expect(source.scale.match(/--menu-scrim:/g)).toHaveLength(1);
+    expect(declaration(sharedMaterial, "--glass-overlay-fallback")).toBe(
+      "var(--material-thick-fallback)",
+    );
+    expect(declaration(sharedMaterial, "--material-thick-fallback")).toBe("var(--surface-base)");
+
+    const sheet = readFileSync(
+      new URL("../../layouts/mobile/mobile-menu-sheet.tsx", import.meta.url),
+      "utf8",
+    );
+    expect(sheet).toContain('data-role="overlay"');
+    expect(sheet).toContain('data-material="thick"');
+    expect(sheet).not.toContain('data-role="pane"');
+    expect(sheet).not.toContain('"regular"');
+  });
+
+  test("tints the travelling pill from the nav slot the dials feed", () => {
+    const rule = source.utilities.match(/\.nav-active-pill\s*{[^}]*}/)?.[0] ?? "";
+    expect(rule).toContain("background-color: var(--nav-slot-selected-fill)");
+    expect(rule).toContain("box-shadow: var(--selected-shadow)");
+    expect(rule).not.toContain("background-color: var(--selected-fill)");
+
+    const nav = readFileSync(
+      new URL("../../layouts/mobile/mobile-bottom-nav.tsx", import.meta.url),
+      "utf8",
+    );
+    expect(nav).toContain("bg-(--nav-slot-selected-fill)");
+    expect(nav).not.toContain("bg-(--selected-fill)");
+
+    // Forced colours drop the mix, so the slot takes the system colour the selection already has.
+    expect(source.a11y).toContain("--nav-slot-selected-fill: Highlight;");
+  });
+
+  test("gives the dark shell its own pane and keeps one family across a downgrade", () => {
+    const refAt = source.material.indexOf('\n  [data-shell="mobile"] {');
+    const refDarkAt = source.material.indexOf(
+      '\n  :is([data-theme="dark"], .dark) [data-shell="mobile"] {',
+    );
+    expect(refAt).toBeGreaterThan(-1);
+    expect(refDarkAt).toBeGreaterThan(refAt);
+
+    const lightRef = source.material.slice(refAt, refDarkAt);
+    const darkRef = source.material.slice(refDarkAt);
+
+    // The theme override lands after the base recipe, so the dark pane is not the light one.
+    expect(declaration(lightRef, "--glass-ref-base")).toBe("246 244 239");
+    expect(declaration(darkRef, "--glass-ref-base")).toBe("58 55 49");
+    expect(declaration(darkRef, "--glass-ref-highlight")).toContain("/ 0.18");
+    expect(declaration(darkRef, "--glass-ref-alpha")).toBe("calc(var(--material-alpha) * 1.8)");
+
+    // The capsule, the pills and the overlay carry one recipe, and a downgrade cannot leave it.
+    for (const role of ["pill", "chrome", "overlay"] as const) {
+      expect(source.paint).toContain(`[data-shell="mobile"] [data-role="${role}"]`);
+      expect(source.paint).toContain(`--surface-fill: var(--glass-ref-${role}-fill)`);
+    }
+    expect(source.paint).toMatch(
+      /\[data-shell="mobile"\] \[data-role="pill"\]:not\(\[data-material\]\)\s*{\s*--surface-fill:\s*var\(--glass-ref-pill-fill\)/,
+    );
+    expect(source.paint).toMatch(
+      /\[data-shell="mobile"\] \[data-role="chrome"\]:not\(\[data-material\]\)\s*{\s*--surface-fill:\s*var\(--glass-ref-chrome-fill\)/,
+    );
+    expect(source.paint.match(/--surface-backdrop: var\(--glass-ref-backdrop\)/g)).toHaveLength(3);
+
+    // The selected slot is a step of the pane under full-strength ink, not a fill of its own.
+    expect(declaration(darkRef, "--nav-slot-selected-fill")).toContain(
+      "var(--glass-ref-slot-base)",
+    );
+
+    expect(declaration(darkRef, "--nav-slot-selected-fill")).not.toContain("var(--selected-fill)");
+    expect(declaration(darkRef, "--nav-slot-selected-fill")).not.toContain("var(--selected-ink)");
+    expect(declaration(darkRef, "--muted-foreground")).toContain("var(--p-graphite-300)");
+  });
+
+  test("keeps the pane and the card off the backdrop", () => {
+    expect(resolveSurfaceRole("pane").glass).toBe(false);
+    expect(resolveSurfaceRole("pane").blur).toBe(false);
     expect(declaration(sharedMaterial, "--material-thin-backdrop")).toBe(
       "blur(calc(var(--material-blur) * var(--material-blur-k, 1) * 0.7)) saturate(calc(var(--material-saturate) * 1.04))",
     );
     expect(source.paint).toMatch(
       /\[data-material="thin"\]\s*{[^}]*--surface-backdrop:\s*var\(--material-thin-backdrop\)/,
     );
-    expect(source.paint).toMatch(/\[data-role="pane"\]\s*{[^}]*--material-blur-k:\s*0\.5/);
+    expect(source.paint).toMatch(/\[data-role="pill"\]\s*{[^}]*--material-blur-k:\s*1\b/);
+    expect(source.paint).toMatch(
+      /\[data-role="pane"\]\s*{[^}]*--surface-light:\s*var\(--l-panel-light\)/,
+    );
     expect(declaration(source.material, "--material-backdrop")).toContain(
       "var(--material-blur-k, 1)",
     );
@@ -587,11 +767,10 @@ describe("material core", () => {
     expect(flatten).toHaveLength(1);
     expect(all.match(/prefers-reduced-transparency/g)).toHaveLength(1);
 
-    expect(source.a11y).toMatch(/@layer components\s*\{\s*:is\(/);
+    expect(source.a11y).toMatch(/@layer components\s*\{\s*(?:\/\*[\s\S]*?\*\/\s*)?:is\(/);
     expect(source.a11y).toMatch(
-      /:not\(\s*:where\(\s*\[data-state="checked"\],\s*\[data-state="active"\],\s*\[data-active\]/,
+      /\[data-material\]:not\(\s*\[data-role="page"\],[\s\S]*?border: 1px solid var\(--border-strong\)/,
     );
-    expect(source.a11y).toMatch(/:is\(\[data-role\], \.table-head\):not\(/);
     expect(checkboxSource).toContain('data-state={checked ? "checked" : "unchecked"}');
     expect(source.paint).toMatch(
       /\[data-role="control"\]:not\(\[data-semantic-fill\]\):is\([\s\S]*?--sel:\s*1/,
@@ -721,8 +900,8 @@ describe("material core", () => {
     expect(darkMaterial).toContain("--material-rim-top:");
 
     const controlRule = source.paint.match(/\[data-role="control"\]\s*{[^}]*}/)?.[0] ?? "";
-    expect(controlRule).not.toContain("--surface-backdrop: none");
-    expect(controlRule).toMatch(/--material-blur-k:\s*0\.75/);
+    expect(controlRule).not.toContain("--surface-backdrop");
+    expect(controlRule).toContain("--surface-light: var(--l-control-light)");
     expect(controlRule).not.toContain("border");
     expect(controlRule).not.toContain("material-chrome-edge");
     expect(source.paint).not.toMatch(/border(?:-width|-style)?:\s*[^;]*1px/);
@@ -736,11 +915,14 @@ describe("material core", () => {
       expect(well).not.toContain("--border");
     }
 
-    for (const material of ["thin", "regular", "thick", "chrome"]) {
+    for (const material of ["thin", "regular", "thick"]) {
       const shadow = declaration(sharedMaterial, `--material-${material}-shadow`);
       expect(shadow).toContain("var(--material-rim-bloom)");
       expect(shadow).not.toContain("inset");
     }
+    expect(declaration(sharedMaterial, "--material-chrome-shadow")).not.toContain(
+      "var(--material-rim-bloom)",
+    );
     expect(declaration(sharedMaterial, "--material-opaque-shadow")).toBe("0 0 transparent");
     expect(source.paint).not.toContain("--elev-2");
     expect(source.utilities).not.toMatch(
@@ -786,18 +968,20 @@ describe("material core", () => {
     expect(darkMaterial).not.toContain("--material-tint");
   });
 
-  test("scales the shared blur per surface role", () => {
+  test("scales the shared blur per glass role", () => {
     const roleRule = (role: string): string =>
-      source.paint.match(new RegExp(`\\[data-role="${role}"\\][^{}]*\\{[^}]*\\}`))?.[0] ?? "";
+      source.paint.match(new RegExp(`\\n  \\[data-role="${role}"\\] \\{[^}]*\\}`))?.[0] ?? "";
 
     for (const [role, key] of [
-      ["pane", "0.5"],
-      ["card", "1"],
       ["overlay", "1.5"],
-      ["control", "0"],
-      ["well", "0"],
+      ["chrome", "1.2"],
+      ["pill", "1"],
     ] as const) {
       expect(roleRule(role)).toContain(`--material-blur-k: ${key}`);
+    }
+
+    for (const role of ["pane", "card", "control", "well"]) {
+      expect(roleRule(role)).not.toContain("--material-blur-k");
     }
   });
 
@@ -815,7 +999,7 @@ describe("material core", () => {
   test("flattens to a solid surface when transparency is reduced", () => {
     const reduced = source.a11y.slice(source.a11y.indexOf("prefers-reduced-transparency"));
     expect(reduced).toContain("--material-backdrop: none");
-    expect(reduced).toContain("background-color: var(--surface-base)");
+    expect(reduced).toContain("var(--surface-fallback");
     expect(reduced).toContain("backdrop-filter: none");
   });
 

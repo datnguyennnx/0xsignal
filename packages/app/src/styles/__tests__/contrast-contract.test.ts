@@ -57,6 +57,59 @@ const lightMaterial = declarations(materialSource.slice(MATERIAL_LIGHT_AT, MATER
 const darkMaterial = declarations(materialSource.slice(MATERIAL_DARK_AT));
 const preferenceDefaults = declarations(preferencesSource.slice(0, PREFERENCES_DEFAULT_AT));
 
+const MOBILE_REF_AT = materialSource.indexOf('\n  [data-shell="mobile"] {');
+const MOBILE_REF_DARK_AT = materialSource.indexOf(
+  '\n  :is([data-theme="dark"], .dark) [data-shell="mobile"] {',
+);
+
+if (MOBILE_REF_AT === -1 || MOBILE_REF_DARK_AT <= MOBILE_REF_AT) {
+  throw new Error("mobile glass markers moved");
+}
+
+const mobileRefLight = declarations(materialSource.slice(MOBILE_REF_AT, MOBILE_REF_DARK_AT));
+const mobileRefDark = declarations(materialSource.slice(MOBILE_REF_DARK_AT));
+const MATERIAL_ALPHA = Number(materialShared.get("--material-alpha"));
+
+type RefRole = "pill" | "chrome" | "overlay";
+
+interface RefRecipe {
+  readonly base: readonly [number, number, number];
+  readonly highlight: number;
+  readonly fillAlpha: (role: RefRole) => number;
+}
+
+function refRecipe(map: Map<string, string>): RefRecipe {
+  const channels = (map.get("--glass-ref-base") ?? "").split(/\s+/).map(Number);
+  if (channels.length !== 3 || channels.some(Number.isNaN)) {
+    throw new Error("bad ref base");
+  }
+  const multiplier = Number(
+    /calc\(var\(--material-alpha\) \* ([\d.]+)\)/.exec(map.get("--glass-ref-alpha") ?? "")?.[1],
+  );
+  if (Number.isNaN(multiplier)) throw new Error("bad ref alpha");
+  const highlight = Number(
+    /rgb\(255 255 255 \/ ([\d.]+)\)/.exec(map.get("--glass-ref-highlight") ?? "")?.[1],
+  );
+  return {
+    base: [channels[0] as number, channels[1] as number, channels[2] as number],
+    highlight,
+    fillAlpha: (role) => {
+      const offset = /calc\(var\(--glass-ref-alpha\) ([+-]) ([\d.]+)\)/.exec(
+        map.get(`--glass-ref-${role}-fill`) ?? "",
+      );
+      const delta = offset === null ? 0 : Number(offset[2]) * (offset[1] === "-" ? -1 : 1);
+      return Math.min(1, MATERIAL_ALPHA * multiplier + delta);
+    },
+  };
+}
+
+function overSurface(fill: readonly [number, number, number], alpha: number, backdrop: Rgb): Rgb {
+  const under = backdrop.map(encode);
+  return [0, 1, 2].map((index) =>
+    decode(alpha * ((fill[index] ?? 0) / 255) + (1 - alpha) * (under[index] ?? 0)),
+  ) as Rgb;
+}
+
 type Lookup = (name: string) => string | undefined;
 
 function lookup(...maps: Map<string, string>[]): Lookup {
@@ -451,7 +504,7 @@ describe("AA contrast by construction", () => {
       "blur(calc(var(--material-blur) * var(--material-blur-k, 1) * 0.9)) saturate(calc(var(--material-saturate) * 1.01))",
     );
     expect(materialShared.get("--material-thick-backdrop")).toBe("var(--material-backdrop)");
-    expect(materialShared.get("--material-chrome-backdrop")).toBe("none");
+    expect(materialShared.get("--material-chrome-backdrop")).toBe("var(--material-backdrop)");
     expect(materialShared.get("--material-opaque-backdrop")).toBe("none");
   });
 
@@ -538,7 +591,7 @@ describe("AA contrast by construction", () => {
     );
     expect(materialShared.get("--material-occlusion")).toContain("var(--material-rim-occlusion)");
     expect(darkMaterial.has("--light-azimuth")).toBe(false);
-    for (const material of ["thin", "regular", "thick", "chrome"]) {
+    for (const material of ["thin", "regular", "thick"]) {
       expect(materialShared.get(`--material-${material}-shadow`)).toContain(
         "var(--material-rim-bloom)",
       );
@@ -546,6 +599,9 @@ describe("AA contrast by construction", () => {
         "var(--material-contact)",
       );
     }
+    const chromeShadow = materialShared.get("--material-chrome-shadow") ?? "";
+    expect(chromeShadow.match(/var\(--material-contact\)/g) ?? []).toHaveLength(2);
+    expect(chromeShadow).not.toContain("var(--material-rim-bloom)");
     expect(materialShared.get("--material-opaque-shadow")).toBe("0 0 transparent");
     expect(materialSheetSource).not.toMatch(/--elev-(?:1|2)\b/);
     expect(materialSheetSource).toContain("box-shadow: var(--elev-3);");
@@ -686,10 +742,57 @@ describe("AA contrast by construction", () => {
 
   test("flattens nested material instead of stacking alpha", () => {
     expect(materialSheetSource).toMatch(
-      /:is\(\[data-role="pane"\], \[data-role="card"\], \[data-role="overlay"\]\)\s*:is\(\[data-role="card"\], \[data-role="overlay"\]\):not\(\[data-slot="dialog-content"\]\)\s*{[^}]*--surface-fill:\s*var\(--material-opaque-fill\)/,
+      /\[data-role="overlay"\]\[data-stack="material"\],\s*\[data-role="overlay"\] \[data-role="overlay"\]\s*{[^}]*--surface-fill:\s*var\(--material-opaque-fill\)[^}]*--surface-backdrop:\s*none/,
     );
     expect(materialSheetSource).toMatch(/\[data-role="overlay"\]\[data-stack="material"\]/);
     expect(materialShared.get("--material-opaque-edge")).toBe("0 0 transparent");
     expect(materialShared.get("--material-opaque-backdrop")).toBe("none");
+  });
+
+  test("elevates the dark mobile glass above the canvas and keeps muted ink at AA", () => {
+    const light = refRecipe(mobileRefLight);
+    const dark = refRecipe(mobileRefDark);
+    const canvas = toLinear(resolve("--surface-canvas", "dark"));
+    const canvasEncoded = canvas.map(encode);
+
+    // The light recipe is untouched, so the dark pane is never a rename of it.
+    expect(light.base).toEqual([246, 244, 239]);
+    expect(light.highlight).toBeCloseTo(0.6, 5);
+    expect(mobileRefLight.get("--glass-ref-alpha")).toBe("calc(var(--material-alpha) * 2.75)");
+    expect(dark.base).toEqual([58, 55, 49]);
+    expect(dark.fillAlpha("pill")).toBeLessThan(dark.fillAlpha("chrome"));
+    expect(dark.fillAlpha("chrome")).toBeLessThan(dark.fillAlpha("overlay"));
+
+    const mutedRaw = mobileRefDark.get("--muted-foreground") ?? "";
+    expect(mutedRaw).toContain("var(--p-graphite-300)");
+    const find: Lookup = (name) => mobileRefDark.get(name) ?? byMode.dark(name);
+    const muted = toLinear(parseColor(mutedRaw, find));
+    const ink = toLinear(resolve("--selected-ink", "dark"));
+
+    for (const role of ["pill", "chrome", "overlay"] as const) {
+      const fill = overSurface(dark.base, dark.fillAlpha(role), canvas);
+      // A pane lighter than the page: at least 2.5x its luminance and a visible channel step.
+      expect(luminance(fill)).toBeGreaterThanOrEqual(luminance(canvas) * 2.5);
+      for (const index of [0, 1, 2] as const) {
+        expect(encode(fill[index] ?? 0) - (canvasEncoded[index] ?? 0)).toBeGreaterThanOrEqual(0.07);
+      }
+      expect(contrast(muted, fill)).toBeGreaterThanOrEqual(4.5);
+    }
+
+    // The selected slot is the pane one step lighter under full-strength ink, never a white fill.
+    const slotRaw = mobileRefDark.get("--nav-slot-selected-fill") ?? "";
+    expect(slotRaw).toContain("var(--glass-ref-slot-base)");
+    expect(slotRaw).not.toContain("var(--selected-fill)");
+    const slotBase = (mobileRefDark.get("--glass-ref-slot-base") ?? "").split(/\s+/).map(Number);
+    const slotAlpha = Number(/rgb\(var\(--glass-ref-slot-base\) \/ ([\d.]+)\)/.exec(slotRaw)?.[1]);
+    expect(slotBase.every((channel) => channel > (dark.base[0] ?? 0))).toBe(true);
+    const chrome = overSurface(dark.base, dark.fillAlpha("chrome"), canvas);
+    const slot = overSurface(
+      [slotBase[0] as number, slotBase[1] as number, slotBase[2] as number],
+      slotAlpha,
+      canvas,
+    );
+    expect(luminance(slot)).toBeGreaterThanOrEqual(luminance(chrome) * 2);
+    expect(contrast(ink, slot)).toBeGreaterThanOrEqual(4.5);
   });
 });

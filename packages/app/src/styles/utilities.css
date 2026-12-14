@@ -16,6 +16,9 @@
 
 :root {
   --press-scale: 0.96;
+  /* Landscape insets as tokens: fixed bars read one source instead of repeating env(). */
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
 }
 
 @layer utilities {
@@ -331,12 +334,7 @@
   [data-role="control"]:not([data-semantic-fill]):active:not(:disabled):not(
       [aria-disabled="true"]
     ) {
-    transition:
-      --hover var(--dur-fade) var(--spring-snap),
-      --press var(--dur-fast) var(--ease-out),
-      --sel var(--dur-slow) var(--spring-fluid),
-      color var(--dur-fast) var(--ease-out),
-      var(--motion-light-flow);
+    transition: var(--motion-state-active);
   }
 
   :is(
@@ -349,9 +347,7 @@
     opacity: clamp(0, var(--mat, 0), 1);
     transform: scale(1);
     transform-origin: var(--transform-origin, center);
-    transition:
-      --mat var(--motion-enter) var(--spring-fluid),
-      transform var(--motion-enter) var(--spring-fluid);
+    transition: var(--motion-overlay-enter);
   }
 
   :is(
@@ -359,10 +355,7 @@
     [data-slot="popover-content"],
     [data-slot="tooltip-content"]
   ) {
-    transition:
-      var(--motion-light-flow),
-      --mat var(--motion-enter) var(--spring-fluid),
-      transform var(--motion-enter) var(--spring-fluid);
+    transition: var(--motion-overlay-enter), var(--motion-light-flow);
   }
 
   :is(
@@ -383,9 +376,7 @@
   )[data-ending-style] {
     --mat: 0;
     transform: scale(0.98);
-    transition:
-      --mat var(--motion-exit) var(--ease-out),
-      transform var(--motion-exit) var(--ease-out);
+    transition: var(--motion-overlay-exit);
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -416,7 +407,7 @@
   }
 
   [data-sheet="nav"][data-open]:not([data-ending-style]) {
-    animation: nav-sheet-enter var(--dur-slow) var(--spring-liquid) both;
+    animation: nav-sheet-enter var(--dur-slow) var(--spring-damped) both;
   }
 
   [data-sheet="nav"][data-ending-style] {
@@ -457,7 +448,7 @@
     width: clamp(0px, calc(var(--puck-w, 0) * 1px), 100%);
     translate: calc(var(--puck-x, 0) * 1px) 0;
     border-radius: var(--r-inner);
-    background-color: var(--selected-fill);
+    background-color: var(--nav-slot-selected-fill);
     box-shadow: var(--selected-shadow);
     pointer-events: none;
     transition:
@@ -607,6 +598,14 @@
 
   .overscroll-none {
     overscroll-behavior: none;
+  }
+
+  /*
+   * The row-level hook the market picker and trade dropdown rows still wear; the
+   * app paints its own pressed state, so the platform tap flash stays hidden.
+   */
+  .tap-highlight {
+    -webkit-tap-highlight-color: transparent;
   }
 
   /* The selected page of a pagination control; one owner for that state. */
@@ -869,7 +868,7 @@
 @media (prefers-reduced-motion: no-preference) {
   .mobile-menu-sheet {
     animation-name: mobile-sheet-enter;
-    animation-timing-function: var(--spring-fluid);
+    animation-timing-function: var(--spring-damped);
   }
 
   .mobile-menu-sheet[data-closing] {
@@ -1018,7 +1017,7 @@
  * recipe instead of Sonner's opaque `--normal-bg` default.
  */
 [data-sonner-toaster] {
-  --normal-bg: var(--material-thick-fill);
+  --normal-bg: var(--glass-overlay-fill);
   --normal-border: transparent;
   --normal-text: var(--text-primary);
   --normal-shadow: var(--material-thick-edge), var(--material-thick-shadow);
@@ -1026,21 +1025,21 @@
 
 [data-sonner-toaster] [data-sonner-toast][data-styled="true"],
 [data-sonner-toast] {
-  --normal-bg: var(--material-thick-fill);
+  --normal-bg: var(--glass-overlay-fill);
   --normal-border: transparent;
   --normal-text: var(--text-primary);
   --normal-shadow: var(--material-thick-edge), var(--material-thick-shadow);
   --mat: 1;
   --surface-key-raw: var(--light-key-strength-2);
   --surface-thickness-raw: var(--light-thickness-2);
-  background-color: var(--material-thick-fill);
+  background-color: var(--glass-overlay-fill);
   background-image: var(--l-overlay-light), var(--material-thick-sheen);
   border-color: transparent;
   box-shadow: var(--material-thick-edge), var(--material-thick-shadow);
   color: var(--text-primary);
-  -webkit-backdrop-filter: var(--material-thick-backdrop);
-  backdrop-filter: var(--material-thick-backdrop);
-  transition: --mat var(--motion-enter) var(--spring-fluid);
+  -webkit-backdrop-filter: var(--glass-overlay-backdrop);
+  backdrop-filter: var(--glass-overlay-backdrop);
+  transition: --mat var(--motion-enter) var(--spring-damped);
 }
 
 [data-sonner-toast][data-mounted="false"] {
