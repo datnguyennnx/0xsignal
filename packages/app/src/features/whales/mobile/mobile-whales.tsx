@@ -50,7 +50,7 @@ export function MobileWhalePositions({ onSelectWallet }: MobileWhalePositionsPro
     <div data-mobile-whales className="flex min-h-0 flex-1 flex-col [--press-scale:0.96]">
       <div
         data-mobile-whale-list
-        className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain pb-3 scroll-pb-3"
+        className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain pb-6 scroll-pb-6"
       >
         <header className="flex shrink-0 flex-wrap items-baseline justify-between gap-inline">
           <h2 className={SECTION_LABEL}>Whale positions</h2>

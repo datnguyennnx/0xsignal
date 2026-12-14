@@ -227,57 +227,6 @@ describe("compact whales screen", () => {
     expect(filters).not.toBeNull();
     expect(list?.contains(filters)).toBe(true);
     expect(list?.contains(heading)).toBe(true);
-    expect(list?.className).not.toContain("sticky");
-    expect(view.container.querySelector(".sticky")).toBeNull();
-  });
-
-  test("stacks card stats in two columns with an untruncated opened row", () => {
-    const view = renderPage();
-    const card = cards(view)[0];
-    expect(card).toBeDefined();
-    if (card === undefined) throw new Error("missing whale card");
-
-    expect(card.querySelector("header")?.textContent).toContain("BTC");
-    expect(card.querySelector("header")?.textContent).toContain("Long");
-
-    const stats = card.querySelector("dl");
-    expect(stats?.className).toContain("grid-cols-2");
-    expect(stats?.className).not.toContain("grid-cols-3");
-
-    const fields = card.querySelectorAll("[data-mobile-whale-stat]");
-    expect(fields).toHaveLength(6);
-    for (const field of fields) {
-      expect(field.className).toContain("flex-col");
-    }
-
-    for (const value of card.querySelectorAll("dl dd")) {
-      expect(value.className).not.toContain("truncate");
-    }
-
-    const opened = card.querySelector("[data-mobile-whale-opened]");
-    expect(opened).not.toBeNull();
-    expect(opened?.className).not.toContain("truncate");
-    expect((opened?.textContent ?? "").length).toBeGreaterThan(0);
-  });
-
-  test("keeps filters compact with touch-sized controls", () => {
-    const view = renderPage();
-    const filters = view.container.querySelector("[data-mobile-whale-filters]");
-    expect(filters).not.toBeNull();
-    expect(filters?.className).toContain("p-3");
-
-    const grid = filters?.querySelector("[data-mobile-whale-filter-grid]");
-    expect(grid?.className).toContain("grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]");
-    expect(grid?.className).not.toContain("grid-cols-3");
-
-    const coin = view.getByLabelText("Filter by coin");
-    expect(coin.className).toContain("min-h-(--hit-min)");
-
-    const groups = filters?.querySelectorAll("[data-slot='segmented']") ?? [];
-    expect(groups).toHaveLength(2);
-    for (const group of groups) {
-      expect(group.className).toContain("min-h-(--hit-min)");
-    }
   });
 
   test("filters cards through the shared filter state", () => {

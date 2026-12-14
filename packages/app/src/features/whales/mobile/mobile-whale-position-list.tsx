@@ -24,6 +24,14 @@ import {
 import { whalePositionRowKey } from "../lib/coin-models";
 
 const SKELETON_KEYS = ["whale-card-0", "whale-card-1", "whale-card-2", "whale-card-3"] as const;
+const SKELETON_STAT_KEYS = [
+  "whale-stat-0",
+  "whale-stat-1",
+  "whale-stat-2",
+  "whale-stat-3",
+  "whale-stat-4",
+  "whale-stat-5",
+] as const;
 
 function MetaField({
   label,
@@ -35,9 +43,9 @@ function MetaField({
   tone?: string | undefined;
 }) {
   return (
-    <div data-mobile-whale-stat className="flex min-w-0 flex-col gap-0.5">
-      <dt className="type-label font-medium text-muted-foreground">{label}</dt>
-      <dd className={cn("type-data font-medium tabular-nums", tone)}>{value}</dd>
+    <div data-mobile-whale-stat className="flex min-w-0 items-baseline justify-between gap-2">
+      <dt className="shrink-0 type-label font-medium text-muted-foreground">{label}</dt>
+      <dd className={cn("min-w-0 text-right type-data font-medium tabular-nums", tone)}>{value}</dd>
     </div>
   );
 }
@@ -61,9 +69,9 @@ const MobileWhalePositionCard = memo(function MobileWhalePositionCard({
 
   return (
     <li data-mobile-whale-card data-coin={position.coin} className="relative">
-      <Surface surfaceRole="card" as="article" className="flex flex-col gap-3 p-3">
-        <div className="flex min-w-0 flex-col gap-1">
-          <header className="flex min-w-0 items-center gap-2">
+      <Surface surfaceRole="card" as="article" className="flex flex-col gap-2 p-2">
+        <header className="flex min-w-0 flex-col gap-0.5">
+          <div className="flex min-w-0 items-center gap-1.5">
             <Button
               type="button"
               variant="link"
@@ -87,7 +95,7 @@ const MobileWhalePositionCard = memo(function MobileWhalePositionCard({
             <span className="ml-auto shrink-0 type-label tabular-nums text-muted-foreground">
               #{index + 1}
             </span>
-          </header>
+          </div>
 
           <p
             className="truncate font-mono type-label text-muted-foreground"
@@ -95,20 +103,18 @@ const MobileWhalePositionCard = memo(function MobileWhalePositionCard({
           >
             {truncateAddress(position.userAddress)}
           </p>
-        </div>
+        </header>
 
         <div className="flex items-end justify-between gap-3">
           <div className="min-w-0">
-            <p className="type-label text-muted-foreground">Position</p>
             <p className="type-title font-semibold tabular-nums">
               {formatCompactUsd(position.notionalUsd)}
             </p>
-            <p className="type-label tabular-nums text-muted-foreground">
+            <p className="truncate type-label tabular-nums text-muted-foreground">
               {formatSize(position.size)} {position.coin}
             </p>
           </div>
           <div className={cn("shrink-0 text-right", toneClass(position.unrealizedPnl))}>
-            <p className="type-label text-muted-foreground">PNL</p>
             <p className="type-data font-semibold tabular-nums">
               {formatSignedUsd(position.unrealizedPnl)}
             </p>
@@ -118,7 +124,7 @@ const MobileWhalePositionCard = memo(function MobileWhalePositionCard({
           </div>
         </div>
 
-        <dl className="grid grid-cols-2 gap-x-4 gap-y-3 border-t border-border/40 pt-3">
+        <dl className="grid grid-cols-2 gap-x-3 gap-y-1 border-t border-border/40 pt-2">
           <MetaField label="Entry" value={formatPrice(Number(position.entryPx))} />
           <MetaField label="Mark" value={markPrice} />
           <MetaField label="Liq." value={liquidationPrice} />
@@ -141,8 +147,11 @@ const MobileWhalePositionCard = memo(function MobileWhalePositionCard({
             value={position.fundingFee == null ? "—" : formatSignedUsd(position.fundingFee)}
             tone={position.fundingFee == null ? undefined : toneClass(position.fundingFee)}
           />
-          <div className="col-span-2 flex min-w-0 items-center justify-between gap-3 border-t border-border/40 pt-2">
-            <dt className="type-label font-medium text-muted-foreground">Opened</dt>
+          <div
+            data-mobile-whale-stat
+            className="col-span-2 flex min-w-0 items-baseline justify-between gap-2"
+          >
+            <dt className="shrink-0 type-label font-medium text-muted-foreground">Opened</dt>
             <dd data-mobile-whale-opened className="type-data font-medium tabular-nums">
               {formatEntryTime(position.entryTime)}
             </dd>
@@ -170,27 +179,24 @@ const MobileWhalePositionCard = memo(function MobileWhalePositionCard({
 
 export function MobileWhalePositionsSkeleton(): JSX.Element {
   return (
-    <div aria-hidden="true" className="flex flex-col gap-2">
+    <div aria-hidden="true" className="flex flex-col gap-1.5">
       {SKELETON_KEYS.map((key) => (
-        <Surface key={key} surfaceRole="card" className="flex flex-col gap-3 p-3">
+        <Surface key={key} surfaceRole="card" className="flex flex-col gap-2 p-2">
           <div className="flex items-center justify-between gap-2">
             <Skeleton className="h-4 w-24" />
-            <Skeleton className="h-4 w-12" />
+            <Skeleton className="h-3 w-8" />
           </div>
           <Skeleton className="h-3 w-32" />
           <div className="flex items-end justify-between gap-3">
-            <Skeleton className="h-8 w-28" />
-            <Skeleton className="h-8 w-20" />
+            <Skeleton className="h-6 w-24" />
+            <Skeleton className="h-6 w-20" />
           </div>
-          <div className="grid grid-cols-2 gap-3 border-t border-border/40 pt-3">
-            <Skeleton className="h-7 w-full" />
-            <Skeleton className="h-7 w-full" />
-            <Skeleton className="h-7 w-full" />
-            <Skeleton className="h-7 w-full" />
-            <Skeleton className="h-7 w-full" />
-            <Skeleton className="h-7 w-full" />
+          <div className="grid grid-cols-2 gap-x-3 gap-y-1 border-t border-border/40 pt-2">
+            {SKELETON_STAT_KEYS.map((field) => (
+              <Skeleton key={field} className="h-4 w-full" />
+            ))}
+            <Skeleton className="col-span-2 h-4 w-full" />
           </div>
-          <Skeleton className="h-4 w-full" />
         </Surface>
       ))}
     </div>
@@ -209,7 +215,7 @@ export function MobileWhalePositionList({
   onOpenCoin,
 }: MobileWhalePositionListProps): JSX.Element {
   return (
-    <ul aria-label="Whale positions" className="flex flex-col gap-2">
+    <ul aria-label="Whale positions" className="flex flex-col gap-1.5">
       {rows.map((position, index) => (
         <MobileWhalePositionCard
           key={whalePositionRowKey(position)}

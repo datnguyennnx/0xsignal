@@ -1,4 +1,5 @@
-import { Navigate, useParams } from "react-router";
+import { useCallback } from "react";
+import { Navigate, useLocation, useNavigate, useParams } from "react-router";
 import { PageShell } from "@/components/page-shell";
 import { isValidAddress } from "@/core/utils/address";
 import { useWhaleStreamBridge } from "@/features/portfolio/hooks/use-portfolio-data";
@@ -14,18 +15,29 @@ export function WhaleDetailPage() {
   const { address } = useParams<{ address: string }>();
   const selected = address !== undefined && isValidAddress(address) ? address : undefined;
   const formFactor = useFormFactor();
+  const navigate = useNavigate();
+  const { key: historyKey } = useLocation();
 
   useWhaleStreamBridge(selected);
 
+  // An installed PWA can open this route with no history to pop, so fall back to the list.
+  const goBack = useCallback(() => {
+    if (historyKey === "default") {
+      void navigate("/whales", { replace: true });
+      return;
+    }
+    void navigate(-1);
+  }, [historyKey, navigate]);
+
   if (selected === undefined) return <Navigate to="/whales" replace />;
 
-  return (
-    <PageShell title="Whale portfolio" variant={formFactor === "expanded" ? "fill" : "flow"}>
-      {formFactor === "expanded" ? (
+  if (formFactor === "expanded") {
+    return (
+      <PageShell title="Whale portfolio" variant="fill">
         <PortfolioWhaleView address={selected} />
-      ) : (
-        <MobileWhaleDetail address={selected} />
-      )}
-    </PageShell>
-  );
+      </PageShell>
+    );
+  }
+
+  return <MobileWhaleDetail address={selected} onBack={goBack} />;
 }

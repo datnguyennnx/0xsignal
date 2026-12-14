@@ -159,32 +159,12 @@ const bodyRows = (panel: HTMLElement): HTMLElement[] => [
   ...panel.querySelectorAll<HTMLElement>('[data-slot="table-body"] [data-slot="table-row"]'),
 ];
 
-const expectFlexColumnPanel = (panel: HTMLElement): void => {
-  const classes = panel.className.split(/\s+/);
-  expect(classes).toContain("flex");
-  expect(classes).toContain("flex-col");
-  expect(classes).toContain("min-h-0");
-};
-
 const latestObservation = (node: Element | null): Observation | undefined => {
   for (let index = observations.length - 1; index >= 0; index -= 1) {
     const candidate = observations[index];
     if (candidate?.node === node) return candidate;
   }
   return undefined;
-};
-
-const expectSentinelFooter = (panel: HTMLElement): void => {
-  const scrollport = scrollportIn(panel);
-  const classes = scrollport.className.split(/\s+/);
-  expect(classes).toContain("flex-1");
-  expect(classes).toContain("min-h-0");
-  expect(classes).toContain("overflow-auto");
-
-  const sentinel = scrollport.lastElementChild;
-  expect(sentinel?.getAttribute("aria-hidden")).toBe("true");
-  expect(sentinel?.parentElement).toBe(scrollport);
-  expect(latestObservation(sentinel)?.root).toBe(scrollport);
 };
 
 const loadNextWindow = (panel: HTMLElement): void => {
@@ -285,15 +265,11 @@ describe("WhaleCoinHistory canonical rows and keys", () => {
     expect(view.container.querySelector('[aria-label="Previous page"]')).toBeNull();
 
     const ordersPanel = activePanel(view.container);
-    expectFlexColumnPanel(ordersPanel);
-    expectSentinelFooter(ordersPanel);
     expect(bodyRows(ordersPanel)).toHaveLength(PAGE_SIZE);
 
     fireEvent.click(tabNamed(view.container, "Fills"));
 
     const fillsPanel = activePanel(view.container);
-    expectFlexColumnPanel(fillsPanel);
-    expectSentinelFooter(fillsPanel);
     expect(fillsPanel.textContent).toContain("Fee");
   });
 

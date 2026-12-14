@@ -19,8 +19,10 @@ const SORT_OPTIONS: readonly SegmentedOption<WhalePositionSort>[] = [
   { value: "funding", label: "Funding" },
 ];
 
-const CONTROL_CLASS =
-  "h-(--control-h) min-h-(--hit-min) [--r-cap:calc(var(--radius-panel)-0.75rem)]";
+const ROW_CLASS = "flex min-w-0 items-center gap-1.5";
+/* 36px controls: the touch target comes from hit-area/hit-frame, not from forcing the visual height. */
+const FILTER_H = "h-[2.25rem]! [--ctl-h:2.25rem]";
+const SIDE_H = "h-(--ctl-sm)! [--ctl-h:var(--ctl-sm)]";
 
 interface MobileWhaleFiltersProps {
   filters: WhalePositionFilters;
@@ -46,14 +48,11 @@ export function MobileWhaleFilters({
     <Surface
       surfaceRole="card"
       data-mobile-whale-filters
-      className="flex shrink-0 flex-col gap-2 p-3"
+      className="flex shrink-0 flex-col gap-1.5 p-2"
     >
-      <div
-        data-mobile-whale-filter-grid
-        className="grid grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] items-end gap-2"
-      >
-        <div className="flex min-w-0 flex-col gap-1">
-          <label htmlFor={symbolId} className="type-label font-medium text-muted-foreground">
+      <div data-mobile-whale-filter-grid className={ROW_CLASS}>
+        <div className="min-w-0 flex-1">
+          <label htmlFor={symbolId} className="sr-only">
             Coin
           </label>
           <Input
@@ -65,7 +64,7 @@ export function MobileWhaleFilters({
             onKeyDown={(event) => {
               if (event.key === "Enter") onSymbolSubmit();
             }}
-            placeholder="e.g. BTC"
+            placeholder="Coin"
             aria-label="Filter by coin"
             aria-invalid={symbolUnknown}
             autoCapitalize="characters"
@@ -73,33 +72,10 @@ export function MobileWhaleFilters({
             enterKeyHint="search"
             spellCheck={false}
             {...(symbolUnknown ? { "aria-describedby": hintId } : {})}
-            className={`${CONTROL_CLASS} w-full rounded-[calc(var(--radius-panel)-0.75rem)]!`}
+            className={`${FILTER_H} w-full rounded-full! px-2.5`}
           />
         </div>
 
-        <div className="flex min-w-0 flex-col gap-1">
-          <span className="type-label font-medium text-muted-foreground">Side</span>
-          <Segmented
-            options={SIDE_OPTIONS}
-            value={filters.side}
-            onValueChange={(side) => {
-              onChange({ side });
-            }}
-            aria-label="Side"
-            sizing="fill"
-            className={`${CONTROL_CLASS} [&_[data-segmented-value]]:px-1`}
-          />
-        </div>
-      </div>
-
-      {symbolUnknown && (
-        <p id={hintId} className="type-label text-muted-foreground">
-          Unknown symbol
-        </p>
-      )}
-
-      <div className="flex flex-col gap-1">
-        <span className="type-label font-medium text-muted-foreground">Sort</span>
         <Segmented
           options={SORT_OPTIONS}
           value={filters.sort}
@@ -107,10 +83,30 @@ export function MobileWhaleFilters({
             onChange({ sort });
           }}
           aria-label="Sort"
-          sizing="fill"
-          className={CONTROL_CLASS}
+          sizing="intrinsic"
+          className={`${FILTER_H} shrink-0 [&_[data-segmented-value]]:px-1.5`}
         />
       </div>
+
+      <div className="flex min-w-0 items-center justify-between gap-2">
+        <span className="type-label font-medium text-muted-foreground">Side</span>
+        <Segmented
+          options={SIDE_OPTIONS}
+          value={filters.side}
+          onValueChange={(side) => {
+            onChange({ side });
+          }}
+          aria-label="Side"
+          sizing="intrinsic"
+          className={`${SIDE_H} shrink-0 [&_[data-segmented-value]]:px-2`}
+        />
+      </div>
+
+      {symbolUnknown && (
+        <p id={hintId} className="type-label text-muted-foreground">
+          Unknown symbol
+        </p>
+      )}
     </Surface>
   );
 }
