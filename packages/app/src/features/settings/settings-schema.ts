@@ -23,7 +23,6 @@ import { useAppStore } from "@/stores/use-app-store";
 import { useLayoutStore } from "@/stores/use-layout-store";
 
 export type SettingsScreenId =
-  | "appearance"
   | "display"
   | "material"
   | "material-surface"
@@ -89,7 +88,6 @@ export interface SettingsChoiceItem {
   readonly hint: string;
   readonly field: SettingsChoiceField;
   readonly options: readonly SettingsOption<SettingsChoiceValue>[];
-  readonly presentation?: "cards";
   readonly apply: (value: string) => void;
 }
 
@@ -240,7 +238,6 @@ const THEME_ITEM = {
   hint: "Color mode for this device.",
   field: "theme",
   options: THEME_OPTIONS,
-  presentation: "cards",
   apply: writeTheme,
 } as const satisfies SettingsChoiceItem;
 
@@ -560,11 +557,6 @@ export function rangeSpec(item: SettingsSliderItem): {
   };
 }
 
-const resetAppearance = (): void => {
-  useAppStore.getState().setTheme("system");
-  useAppearanceStore.getState().setWallpaper({ preset: DEFAULT_APPEARANCE.wallpaper.preset });
-};
-
 const resetDisplay = (): void => {
   useAppearanceStore.getState().update({
     density: DEFAULT_APPEARANCE.density,
@@ -622,17 +614,6 @@ export const RESET_ALL_SETTINGS: SettingsAction = {
     useAppearanceStore.getState().reset();
     useAppStore.getState().setTheme("system");
     useLayoutStore.getState().resetLayout();
-  },
-};
-
-const APPEARANCE_GROUP: SettingsGroup = {
-  footer: "Light, dark or system.",
-  items: [THEME_ITEM],
-  reset: {
-    id: "reset-appearance",
-    type: "action",
-    label: "Reset appearance",
-    run: resetAppearance,
   },
 };
 
@@ -709,12 +690,6 @@ const LIGHTING_GROUP: SettingsGroup = {
 };
 
 export const SETTINGS_SCREENS: readonly SettingsScreen[] = [
-  {
-    id: "appearance",
-    label: "Appearance",
-    summaryItemId: THEME_ITEM.id,
-    group: APPEARANCE_GROUP,
-  },
   {
     id: "display",
     label: "Display",
@@ -799,7 +774,6 @@ export const INTERFACE_GROUPS = {
 } as const satisfies Record<string, SettingsInterfaceGroup>;
 
 const SCREEN_IDS = [
-  "appearance",
   "display",
   "material",
   "material-surface",

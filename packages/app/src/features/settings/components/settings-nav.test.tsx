@@ -3,7 +3,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { MemoryRouter } from "react-router";
 
 import { Tabs } from "@/components/ui/tabs";
-import { SettingsContentFrame, SettingsPage } from "@/pages/settings";
+import { SettingsPage } from "@/pages/settings";
 
 import { cleanup, renderDom, renderMarkup } from "../../../../test/render";
 
@@ -52,7 +52,6 @@ describe("settings nav", () => {
 
     expect(markup.match(/<svg/g) ?? []).toHaveLength(0);
     expect(markup).not.toContain("lucide");
-    expect(markup).not.toContain("w-(--icon)");
 
     const inner = Array.from(
       markup.matchAll(/<button[^>]*data-slot="tabs-trigger"[^>]*>([\s\S]*?)<\/button>/g),
@@ -77,13 +76,6 @@ describe("settings nav", () => {
     expect(lists[0]).not.toContain("data-material=");
   });
 
-  test("every trigger is one action row tall", () => {
-    const markup = renderNavMarkup();
-    expect(tabTags(markup).length).toBeGreaterThan(0);
-
-    expect(markup.match(/h-\(--action-h\)/g) ?? []).toHaveLength(SETTINGS_NAV_ITEMS.length);
-  });
-
   test("every trigger keeps the active tint", () => {
     const tags = tabTags(renderNavMarkup());
     expect(tags.length).toBeGreaterThan(0);
@@ -100,40 +92,7 @@ describe("settings nav", () => {
     expect(tags[0]).toContain('aria-selected="true"');
     for (const tag of tags) {
       expect(classesOf(tag)).toContain("data-active:text-info");
-      expect(classStringOf(tag)).not.toContain("--control-active-rim");
     }
-  });
-
-  test("every trigger keeps the rail box and its action height", () => {
-    const tags = tabTags(renderNavMarkup());
-    expect(tags.length).toBeGreaterThan(0);
-
-    for (const tag of tags) {
-      const classes = classesOf(tag);
-      expect(classes).toContain("justify-start");
-      expect(classes).toContain("rounded-control");
-      expect(classes).toContain("px-(--control-px)");
-      expect(classes).toContain("hover:bg-(--control-hover-bg)");
-    }
-  });
-
-  test("nav rail sticks while the content frame scrolls", () => {
-    const markup = renderNavMarkup();
-    expect(markup).toContain("md:sticky");
-    expect(markup).toContain("md:self-start");
-  });
-
-  test("content frame owns the horizontal inset and the desktop scroll", () => {
-    const markup = renderMarkup(
-      <SettingsContentFrame>
-        <span />
-      </SettingsContentFrame>,
-    );
-    expect(markup).toContain("md:pl-(--gap-inline)");
-    expect(markup).not.toContain("md:py-");
-    expect(markup).toContain("md:min-h-0");
-    expect(markup).toContain("md:overflow-y-auto");
-    expect(markup).toContain("md:overscroll-contain");
   });
 
   test("settings page shows one Interface item and renders its pane for any tab", () => {

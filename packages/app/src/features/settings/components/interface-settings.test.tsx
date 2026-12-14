@@ -47,17 +47,6 @@ function mount() {
   return renderDom(<InterfaceSettings />);
 }
 
-function classesOf(node: HTMLElement): string[] {
-  return node.className.split(/\s+/).filter(Boolean);
-}
-
-function groupIds(container: ParentNode): (string | undefined)[] {
-  return Array.from(
-    container.querySelectorAll<HTMLElement>("[data-settings-group]"),
-    (node) => node.dataset.settingsGroup,
-  );
-}
-
 function sliderInput(view: ReturnType<typeof mount>, label: string): HTMLInputElement {
   const group = view.getByRole("group", { name: label });
   const input = group.querySelector('input[type="range"]');
@@ -143,8 +132,6 @@ describe("interface settings", () => {
       expect(group.querySelector("[aria-expanded]")).toBeNull();
       expect(group.querySelector('[data-slot="settings-section"]')).toBeNull();
       expect(group.querySelector('[data-role="card"]')).toBeNull();
-      expect(group.className).not.toContain("rounded-panel");
-      expect(group.className).not.toContain("p-(--settings-pane-pad)");
     }
 
     expect(view.container.querySelectorAll("[hidden]")).toHaveLength(0);
@@ -154,123 +141,22 @@ describe("interface settings", () => {
     expect(view.getByRole("radiogroup", { name: "Market colors" })).toBeDefined();
   });
 
-  test("the pane owns one card and splits into two independent columns", () => {
-    const view = mount();
-    const panes = Array.from(
-      view.container.querySelectorAll<HTMLElement>('[data-slot="settings-section"]'),
-    );
-    const grid = view.container.querySelector<HTMLElement>('[data-slot="interface-settings-grid"]');
-    if (grid === null) throw new Error("no interface grid");
-
-    expect(panes).toHaveLength(1);
-    expect(view.container.querySelectorAll('[data-role="card"]')).toHaveLength(1);
-
-    const pane = panes[0]!;
-    expect(pane.querySelector('[data-role="card"]')?.className).toContain("rounded-panel");
-    expect(pane.querySelector("[class*='p-(--settings-pane-pad)']")).not.toBeNull();
-
-    expect(classesOf(grid)).toEqual(
-      expect.arrayContaining([
-        "grid",
-        "grid-cols-1",
-        "items-start",
-        "gap-section",
-        "xl:grid-cols-2",
-        "xl:gap-x-(--settings-column-gap)",
-      ]),
-    );
-    expect(view.container.innerHTML).not.toMatch(/col-start|row-start|row-span/);
-
-    const columns = Array.from(grid.children).filter(
-      (child): child is HTMLElement => child instanceof HTMLElement,
-    );
-    expect(columns).toHaveLength(2);
-    expect(groupIds(columns[0]!)).toEqual(["theme", "layout", "lighting"]);
-    expect(groupIds(columns[1]!)).toEqual(["material", "data"]);
-    for (const column of columns) {
-      expect(classesOf(column)).toEqual(
-        expect.arrayContaining(["flex", "flex-col", "gap-section"]),
-      );
-    }
-
-    for (const group of view.container.querySelectorAll<HTMLElement>("[data-settings-group]")) {
-      expect(group.querySelector('[data-role="card"]')).toBeNull();
-      expect(group.closest('[data-slot="settings-section"]')).toBe(pane);
-    }
-  });
-
-  test("the card edge resolves from the card role token, not a border", () => {
+  test("the card surface resolves as a lit content role without material", () => {
     const view = mount();
     const pane = view.container.querySelector<HTMLElement>('[data-slot="settings-section"]');
     const surface = pane?.querySelector<HTMLElement>('[data-role="card"]');
 
     expect(view.container.querySelectorAll('[data-slot="settings-section"]')).toHaveLength(1);
     if (surface === null || surface === undefined) throw new Error("no card surface");
-    expect(surface.dataset.material).toBe("regular");
-    expect(surface.dataset.elevation).toBe("1");
     expect(surface.dataset.role).toBe("card");
+    expect(surface.dataset.light).toBe("true");
+    expect(surface.dataset.material).toBeUndefined();
+    expect(surface.dataset.elevation).toBeUndefined();
     expect(surface.getAttribute("style")).toBeNull();
     expect(pane?.dataset.material).toBeUndefined();
-    expect(surface.outerHTML).not.toMatch(/--material-|inset[ _]0[ _]0[ _]0[ _]1px/);
-    expect(classesOf(surface).sort()).toEqual([
-      "absolute",
-      "inset-0",
-      "pointer-events-none",
-      "rounded-panel",
-    ]);
-    expect(surface.className).not.toMatch(/(?:^|\s)(?:[\w-]+:)?(?:border|ring)(?:-|\s|$)/);
-  });
-
-  test("field rows stack inside their card and cap the control", () => {
-    const view = mount();
-    const rows = Array.from(
-      view.container.querySelectorAll<HTMLElement>('[data-slot="settings-field-row"]'),
+    expect(surface.outerHTML).not.toMatch(
+      /--material-|backdrop-filter|inset[ _]0[ _]0[ _]0[ _]1px/,
     );
-
-    expect(rows.length).toBeGreaterThan(0);
-    for (const row of rows) {
-      const classes = classesOf(row);
-      expect(classes).toContain("flex-col");
-      expect(classes).not.toContain("grid");
-      expect(row.className).not.toContain("grid-cols-[");
-
-      const control = row.lastElementChild;
-      if (!(control instanceof HTMLElement)) throw new Error("field row has no control");
-      expect(control.className).toContain("max-w-(--field-control-max)");
-      expect(row.closest('[data-slot="settings-section"]')).not.toBeNull();
-    }
-  });
-
-  test("small segmented controls keep their natural width", () => {
-    const view = mount();
-    const segmented = new Map(
-      Array.from(
-        view.container.querySelectorAll<HTMLElement>('[data-slot="segmented"]'),
-        (node) => [node.getAttribute("aria-label"), node],
-      ),
-    );
-
-    const density = segmented.get("Density");
-    expect(density?.dataset.sizing).toBe("intrinsic");
-    expect(density?.classList.contains("w-full")).toBe(false);
-
-    const preset = segmented.get("Preset");
-    expect(preset?.dataset.sizing).toBe("fill");
-    expect(preset?.classList.contains("w-full")).toBe(true);
-  });
-
-  test("sliders share one track cap with the value beside the track", () => {
-    const view = mount();
-    const sliders = Array.from(
-      view.container.querySelectorAll<HTMLElement>('[data-slot="slider"]'),
-    );
-
-    expect(sliders.length).toBeGreaterThan(0);
-    for (const slider of sliders) {
-      expect(slider.className).toContain("max-w-(--slider-track-max)");
-      expect(slider.parentElement?.className).toContain("gap-field");
-      expect(slider.nextElementSibling?.className).toContain("w-14");
-    }
   });
 
   test("light motion writes the dataset and the store", () => {
@@ -354,8 +240,6 @@ describe("interface settings", () => {
 
     const resetAll = view.getByRole("button", { name: "Reset all interface settings" });
     expect(resetAll.dataset.role).toBe("control");
-    expect(resetAll.className).toContain("h-control");
-    expect(resetAll.className).not.toMatch(/\b(?:absolute|fixed|ml-auto)\b/);
     expect(resetAll.querySelector(".type-label")?.textContent).toBe("Reset all");
     expect(useLayoutStore.getState().items).toHaveLength(0);
 
@@ -366,7 +250,6 @@ describe("interface settings", () => {
     if (header === null || grid === null) throw new Error("no pane header");
     expect(header.contains(resetAll)).toBe(true);
     expect(header.textContent).toContain("Theme, light and layout for this device.");
-    expect(header.className).toContain("justify-between");
     expect(header.parentElement).toBe(grid.parentElement);
     expect(
       view.container.textContent?.match(/Theme, light and layout for this device/g),

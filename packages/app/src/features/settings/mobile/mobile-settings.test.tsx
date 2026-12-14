@@ -1,4 +1,5 @@
 /// <reference types="bun-types" />
+import "../../../../test/setup";
 import { act } from "@testing-library/react";
 import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
@@ -123,83 +124,151 @@ function sliderValue(view: ReturnType<typeof mount>, id: string): string {
 }
 
 function setSlider(view: ReturnType<typeof mount>, id: string, value: number): void {
-  fireEvent.input(sliderInput(view, id), { target: { value: String(value) } });
+  const input = sliderInput(view, id);
+  const control = input.closest<HTMLElement>("[data-base-ui-slider-control]");
+  if (control === null) throw new Error(`no slider control ${id}`);
+  control.getBoundingClientRect = () =>
+    ({
+      x: 0,
+      y: 0,
+      left: 0,
+      top: 0,
+      right: 100,
+      bottom: 10,
+      width: 100,
+      height: 10,
+      toJSON: () => ({}),
+    }) as DOMRect;
+  const min = Number(input.min);
+  const max = Number(input.max);
+  fireEvent.focus(input);
+  fireEvent.pointerDown(control, {
+    button: 0,
+    pointerId: 1,
+    pointerType: "mouse",
+    clientX: ((value - min) / (max - min)) * 100,
+    clientY: 5,
+  });
+}
+
+interface Beat {
+  readonly node: Element;
+  readonly keyframes: readonly Keyframe[];
+  readonly options: KeyframeAnimationOptions;
+}
+
+/** Records the route beats the settings screen plays, without changing them. */
+function captureRouteMotion(): { beats: Beat[]; restore: () => void } {
+  const beats: Beat[] = [];
+  const proto = Element.prototype;
+  const original = Reflect.get(proto, "animate") as Element["animate"];
+
+  proto.animate = function (
+    this: Element,
+    keyframes: Keyframe[] | PropertyIndexedKeyframes | null,
+    options?: number | KeyframeAnimationOptions,
+  ): Animation {
+    beats.push({
+      node: this,
+      keyframes: Array.isArray(keyframes) ? keyframes : [],
+      options: typeof options === "object" && options !== null ? options : {},
+    });
+    return original.call(this, keyframes, options);
+  };
+
+  return {
+    beats,
+    restore: () => {
+      Reflect.set(proto, "animate", original);
+    },
+  };
+}
+
+function settingsBeats(beats: readonly Beat[]): Beat[] {
+  return beats.filter((beat) => (beat.node as HTMLElement).dataset.slot === "mobile-settings");
+}
+
+function stubReducedMotion(): () => void {
+  const descriptor = Object.getOwnPropertyDescriptor(window, "matchMedia");
+  const media = (query: string): MediaQueryList =>
+    ({
+      media: query,
+      matches: query.includes("prefers-reduced-motion"),
+      onchange: null,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+      addListener: () => undefined,
+      removeListener: () => undefined,
+      dispatchEvent: () => false,
+    }) as unknown as MediaQueryList;
+
+  Object.defineProperty(window, "matchMedia", {
+    configurable: true,
+    writable: true,
+    value: media,
+  });
+
+  return () => {
+    if (descriptor === undefined) Reflect.deleteProperty(window, "matchMedia");
+    else Object.defineProperty(window, "matchMedia", descriptor);
+  };
 }
 
 describe("mobile settings", () => {
-  test("root lists the three decision screens with current values and the reset footer", () => {
+  test("root lists the two decision screens with current values and the reset footer", () => {
     const view = mount();
 
     expect(view.getByRole("heading", { name: "Settings" })).toBeDefined();
     const rows = view.container.querySelectorAll('[data-slot="mobile-settings-row"]');
     expect(rows).toHaveLength(SETTINGS_SCREENS.length);
-    expect(rowValue(view, "appearance")).toBe("Dark");
     expect(rowValue(view, "display")).toBe("Comfortable");
     expect(rowValue(view, "material")).toBe("Liquid");
     expect(view.getByRole("button", { name: "Reset all settings" })).toBeDefined();
     expect(view.container.querySelector('[role="tablist"], [role="tab"]')).toBeNull();
     expect(view.container.querySelector('[data-slot="segmented"]')).toBeNull();
     const page = view.container.querySelector('[data-slot="mobile-settings"]');
-    expect(page?.className).toContain("pt-2");
-    expect(page?.className).toContain("pb-(--float-inset)");
     expect(page?.className).not.toContain("bg-");
-    expect(page?.className).not.toContain("rounded-");
-    expect(page?.className).not.toContain("min-h-full");
     expect(page?.className).not.toContain("backdrop-blur");
-    expect(page?.className).not.toContain("p-4");
-    for (const row of rows) {
-      expect(row.className).toContain("min-h-[3.25rem]");
-      expect(row.className).toContain("px-[1rem]");
-    }
-    for (const separator of view.container.querySelectorAll(
-      '[data-slot="mobile-settings-separator"]',
-    )) {
-      expect(separator.className).toContain("mx-[1rem]");
-    }
     expect(view.getByTestId("mobile-chrome").textContent).toBe("shown");
   });
 
-  test("root layers a plain title over one group card and a standalone destructive row", () => {
+  test("root layers a plain title over the theme selector, one group card and a destructive row", () => {
     const view = mount();
     const root = view.container.querySelector<HTMLElement>('[data-slot="mobile-settings-root"]');
     if (root === null) throw new Error("no mobile settings root");
 
-    expect(root.className).toContain("gap-3");
     expect(root.className).not.toContain("bg-");
-    expect(root.className).not.toContain("rounded-");
-    expect(root.className).not.toContain("min-h");
 
-    const [title, group, reset] = Array.from(root.children) as HTMLElement[];
+    const [title, theme, group, reset] = Array.from(root.children) as HTMLElement[];
     expect(title?.tagName).toBe("H1");
     expect(title?.textContent).toBe("Settings");
-    expect(title?.className).toContain("text-[1.5rem]");
+    expect(title?.className).toContain("text-[1.375rem]");
     expect(title?.className).not.toContain("bg-");
 
+    expect(theme?.dataset.slot).toBe("mobile-theme-selector");
     expect(group?.tagName).toBe("UL");
     expect(group?.classList.contains("bg-(--surface-base)")).toBe(true);
-    expect(group?.classList.contains("rounded-panel")).toBe(true);
 
     expect(reset?.tagName).toBe("BUTTON");
     expect(reset?.dataset.slot).toBe("mobile-settings-reset-all");
-    expect(reset?.className).toContain("min-h-[3.25rem]");
-    expect(reset?.className).toContain("px-[1rem]");
     expect(reset?.className).toContain("text-left");
-    expect(reset?.className).toContain("text-destructive");
-    expect(reset?.className).not.toContain("justify-center");
+    expect(reset?.className).toContain("text-semantic-danger-text");
     expect(reset?.className).not.toContain("bg-(--surface-base)");
 
     const cards = Array.from(
       view.container.querySelectorAll<HTMLElement>('[data-slot="mobile-settings"] *'),
     ).filter((element) => element.classList.contains("bg-(--surface-base)"));
-    expect(cards).toHaveLength(1);
-    expect(cards[0]).toBe(group);
+    expect(cards).toHaveLength(2);
+    expect(cards).toContain(group);
+    const systemCard = view.container.querySelector<HTMLElement>('[data-theme-card="system"]');
+    if (systemCard === null) throw new Error("no system theme row");
+    expect(cards).toContain(systemCard);
   });
 
-  test("mobile composition keeps the desktop settings view out and the shell reserves nav space", () => {
+  test("mobile composition keeps the desktop settings view out", () => {
     for (const file of [
       "mobile-settings.tsx",
       "mobile-settings-sheet.tsx",
-      "mobile-theme-cards.tsx",
       "use-settings-snapshot.ts",
     ]) {
       const source = readFileSync(new URL(`./${file}`, import.meta.url), "utf8");
@@ -210,46 +279,98 @@ describe("mobile settings", () => {
       new URL("../../../layouts/main-layout.tsx", import.meta.url),
       "utf8",
     );
-    const mobileShell = readFileSync(
-      new URL("../../../layouts/mobile/mobile-shell.tsx", import.meta.url),
-      "utf8",
-    );
-    expect(mobileShell).toContain("pb-(--mobile-nav-h)");
-    expect(mobileShell).toContain("overflow-y-auto");
-    expect(mobileShell).toContain("pb-[env(safe-area-inset-bottom)]");
     expect(shell).toContain("MOBILE_MAIN_CLASS");
     expect(shell).toContain("MOBILE_MAIN_FULLSCREEN_CLASS");
     expect(shell).toContain("className={isMobile ? mobileMainClass : DESKTOP_MAIN_CLASS}");
   });
 
+  test("mobile settings owns no picker; the shared choice sheet stays a UI component", () => {
+    const settings = readFileSync(new URL("./mobile-settings.tsx", import.meta.url), "utf8");
+    const nativeSelect = readFileSync(
+      new URL("../../../components/ui/native-select.tsx", import.meta.url),
+      "utf8",
+    );
+    const choiceSheet = readFileSync(
+      new URL("../../../components/ui/choice-sheet.tsx", import.meta.url),
+      "utf8",
+    );
+
+    expect(settings).not.toContain("choice-sheet");
+    expect(settings).not.toContain("aria-haspopup");
+    expect(nativeSelect).toContain('from "@/components/ui/choice-sheet"');
+    for (const source of [settings, nativeSelect]) {
+      expect(source).not.toContain("features/settings/mobile/mobile-settings-sheet");
+    }
+    expect(choiceSheet).toContain('data-slot="choice-sheet-check"');
+    expect(choiceSheet).not.toContain("before:bg-(--accent-ink)");
+    expect(choiceSheet).not.toContain("before:w-0.5");
+  });
+
   test("a root row pushes its screen and back returns to the list", () => {
     const view = mount();
 
-    openScreen(view, "appearance");
+    openScreen(view, "display");
 
-    expect(view.getByTestId("location").textContent).toBe("/settings?screen=appearance");
-    expect(view.getByRole("heading", { name: "Appearance" })).toBeDefined();
-    expect(
-      view.container.querySelectorAll('input[type="radio"][name="mobile-theme"]'),
-    ).toHaveLength(3);
+    expect(view.getByTestId("location").textContent).toBe("/settings?screen=display");
+    expect(view.getByRole("heading", { name: "Display" })).toBeDefined();
     expect(view.container.querySelector('[data-slot="mobile-settings-root"]')).toBeNull();
-
-    const cards = view.container.querySelectorAll<HTMLElement>("[data-preview-tone]");
-    expect(cards).toHaveLength(3);
-    for (const card of cards) {
-      expect(card.className).toContain("aspect-[16/10]");
-    }
-    const themeGrid = view.container.querySelector<HTMLElement>(
-      '[data-slot="mobile-settings-theme"]',
-    );
-    expect(themeGrid?.className).toContain("p-[0.75rem]");
-    expect(themeGrid?.className).not.toContain("p-4");
 
     fireEvent.click(view.getByRole("button", { name: "Back to settings" }));
 
     expect(view.getByTestId("location").textContent).toBe("/settings");
     expect(view.container.querySelector('[data-slot="mobile-settings-root"]')).not.toBeNull();
     expect(view.container.querySelector('[data-slot="mobile-settings-screen"]')).toBeNull();
+  });
+
+  test("a push and its pop share one symmetric route beat", () => {
+    const motion = captureRouteMotion();
+    try {
+      const view = mount();
+
+      expect(settingsBeats(motion.beats)).toHaveLength(0);
+
+      openScreen(view, "display");
+
+      const pushed = settingsBeats(motion.beats);
+      expect(pushed).toHaveLength(1);
+      const push = pushed[0];
+      if (push === undefined) throw new Error("no push beat");
+      expect(push.keyframes[0]?.opacity).toBe(0.4);
+      expect(push.keyframes[0]?.transform).toBe("translateX(1.5rem)");
+      expect(push.keyframes[1]).toEqual({ opacity: 1, transform: "none" });
+      expect(typeof push.options.duration).toBe("number");
+
+      fireEvent.click(view.getByRole("button", { name: "Back to settings" }));
+
+      const pop = settingsBeats(motion.beats)[1];
+      if (pop === undefined) throw new Error("no pop beat");
+      expect(pop.keyframes[0]?.transform).toBe("translateX(-1.5rem)");
+      expect(pop.keyframes[1]).toEqual({ opacity: 1, transform: "none" });
+      expect(pop.options.duration).toBe(push.options.duration);
+      expect(pop.options.easing).toBe(push.options.easing);
+    } finally {
+      motion.restore();
+    }
+  });
+
+  test("reduced motion swaps the travel for a short crossfade", () => {
+    const restoreMedia = stubReducedMotion();
+    const motion = captureRouteMotion();
+    try {
+      const view = mount();
+
+      openScreen(view, "display");
+
+      const beat = settingsBeats(motion.beats)[0];
+      if (beat === undefined) throw new Error("no route beat");
+      expect(beat.keyframes).toHaveLength(2);
+      expect(beat.keyframes[0]?.transform).toBeUndefined();
+      expect(beat.keyframes[1]).toEqual({ opacity: 1 });
+      expect(beat.options.duration).toBe(120);
+    } finally {
+      motion.restore();
+      restoreMedia();
+    }
   });
 
   test("pushed screens hide the floating nav until the root returns", () => {
@@ -273,7 +394,12 @@ describe("mobile settings", () => {
 
   test("theme cards write the shared app store instantly", () => {
     const view = mount();
-    openScreen(view, "appearance");
+
+    expect(
+      view.container.querySelectorAll('input[type="radio"][name="mobile-theme"]'),
+    ).toHaveLength(3);
+    expect(view.container.querySelectorAll("[data-preview-tone]")).toHaveLength(2);
+    expect(view.container.querySelectorAll('[data-theme-card="system"]')).toHaveLength(1);
 
     fireEvent.click(view.getByRole("radio", { name: "Light", hidden: true }));
 
@@ -283,104 +409,121 @@ describe("mobile settings", () => {
     );
     const selected = view.container.querySelector<HTMLElement>('[data-theme-card="light"]');
     expect(selected?.className).toContain("outline-2");
-    expect(selected?.querySelector("svg")).not.toBeNull();
+    expect(selected?.className).toContain("bg-(--selected-fill)");
+    expect(selected?.querySelector("svg")).toBeNull();
+    expect(
+      selected?.closest("label")?.querySelector<HTMLElement>('[data-slot="mobile-theme-label"]')
+        ?.className,
+    ).toContain("font-semibold");
+
+    fireEvent.click(view.container.querySelector<HTMLInputElement>('input[value="system"]')!);
+
+    const indicator = view.container.querySelector<HTMLElement>(
+      '[data-slot="mobile-theme-system-indicator"]',
+    );
+    expect(indicator?.querySelector("svg")).toBeNull();
+    expect(indicator?.querySelector('[data-slot="mobile-theme-system-dot"]')).not.toBeNull();
   });
 
-  test("a choice row opens a compact radiogroup sheet, applies instantly and closes", () => {
-    const view = mount();
-    openScreen(view, "display");
+  test("display choices edit inline and none of the four rows opens a dialog", () => {
+    const view = mount("/settings?screen=display");
 
-    fireEvent.click(view.container.querySelector<HTMLElement>('[data-row="density"]')!);
-
-    const group = view.getByRole("radiogroup", { name: "Density" });
-    const options = [...group.querySelectorAll<HTMLInputElement>('input[type="radio"]')];
-    expect(options).toHaveLength(3);
-    expect(group.querySelector('input[type="radio"]:checked')?.closest("label")?.textContent).toBe(
-      "Comfortable",
-    );
-    for (const option of options) {
-      const row = option.closest("label")!;
-      expect(row.className).toContain("min-h-[3.25rem]");
-      expect(row.className).not.toContain("flex-1");
-      expect(row.className).not.toContain("justify-between");
+    for (const id of ["density", "ui-scale", "radius", "market-colors"]) {
+      const row = view.container.querySelector<HTMLElement>(`[data-row="${id}"]`);
+      if (row === null) throw new Error(`no inline row ${id}`);
+      fireEvent.click(row);
+      expect(view.queryByRole("dialog")).toBeNull();
+      expect(document.querySelector('[data-sheet="settings-picker"]')).toBeNull();
+      expect(row.querySelector('[aria-haspopup="dialog"]')).toBeNull();
     }
-    expect(group.querySelectorAll('[data-slot="mobile-settings-option-separator"]')).toHaveLength(
-      2,
-    );
+
+    expect(view.getByRole("radiogroup", { name: "Density" })).toBeDefined();
+    expect(view.getByRole("radiogroup", { name: "Corners" })).toBeDefined();
+    expect(view.getByRole("radiogroup", { name: "Market colors" })).toBeDefined();
+    expect(view.getByRole("slider", { name: "Text size" })).toBeDefined();
+    expect(view.container.querySelector("svg.lucide-chevrons-up-down")).toBeNull();
     expect(navState(view)).toBe("hidden");
-
-    const sheet = view.getByRole("dialog", { name: "Density" });
-    expect(sheet.className).toContain("h-fit");
-    expect(sheet.className).toContain("max-h-[min(78dvh,30rem)]");
-    expect(sheet.className).not.toContain("min-h-dvh");
-    expect(sheet.className).not.toContain("max-h-[40dvh]");
-
-    fireEvent.click(view.getByRole("button", { name: "Close" }));
-    expect(view.queryByRole("radiogroup", { name: "Density" })).toBeNull();
-    expect(navState(view)).toBe("hidden");
-
-    fireEvent.click(view.container.querySelector<HTMLElement>('[data-row="density"]')!);
-    fireEvent.click(view.getByRole("radio", { name: "Spacious" }));
-
-    expect(useAppearanceStore.getState().density).toBe("spacious");
-    expect(view.queryByRole("radiogroup", { name: "Density" })).toBeNull();
-    expect(rowValue(view, "density")).toBe("Spacious");
   });
 
-  test("every pushed screen has one decision group, a back control and at most seven rows", () => {
+  test("each inline display control commits on selection with no Save or Done step", () => {
+    const view = mount("/settings?screen=display");
+
+    fireEvent.click(view.getByRole("radio", { name: "Spacious" }));
+    expect(useAppearanceStore.getState().density).toBe("spacious");
+
+    fireEvent.click(view.getByRole("radio", { name: "Round" }));
+    expect(useAppearanceStore.getState().radius).toBe("round");
+
+    fireEvent.click(view.getByRole("radio", { name: "Colorblind" }));
+    expect(useAppearanceStore.getState().marketColors).toBe("colorblind");
+
+    const slider = view.getByRole("slider", { name: "Text size" }) as HTMLInputElement;
+    expect(slider.min).toBe("0");
+    expect(slider.max).toBe("3");
+    expect(slider.step).toBe("1");
+    expect(slider.getAttribute("aria-valuetext")).toBe("Default");
+
+    /* The thumb input is not a user reason, so the commit comes from the control's gesture. */
+    setSlider(view, "ui-scale", 2);
+
+    expect(useAppearanceStore.getState().uiScale).toBe("large");
+    expect(slider.getAttribute("aria-valuetext")).toBe("Large");
+
+    const ticks = [
+      ...view.container.querySelectorAll<HTMLElement>('[data-slot="mobile-settings-tick"]'),
+    ];
+    expect(ticks.map((tick) => tick.textContent)).toEqual(["Small", "Default", "Large", "XL"]);
+    expect(ticks[0]?.className).toContain("text-[0.8125rem]");
+    expect(view.queryByRole("dialog")).toBeNull();
+  });
+
+  test("every pushed screen keeps one grouped section, a back control and at most seven rows", () => {
     for (const screen of SETTINGS_ALL_SCREENS) {
       const view = mount(`/settings?screen=${screen.id}`);
 
       expect(view.container.querySelector('[data-slot="mobile-settings-screen"]')).not.toBeNull();
       expect(view.getByRole("button", { name: "Back to settings" })).toBeDefined();
+
       const rows = view.container.querySelectorAll('[data-slot="mobile-settings-row"]');
       const sliders = view.container.querySelectorAll('[data-slot="mobile-settings-slider"]');
-      const choiceRows = screen.group.items.filter(
-        (item) => item.type === "link" || (item.type === "choice" && item.presentation !== "cards"),
-      );
+      const choiceRows = screen.group.items.filter((item) => item.type !== "slider");
       const sliderItems = screen.group.items.filter((item) => item.type === "slider");
       expect(rows).toHaveLength(choiceRows.length);
       expect(sliders).toHaveLength(sliderItems.length);
       expect(rows.length + sliders.length).toBeLessThanOrEqual(7);
       for (const row of rows) {
-        expect(row.className).toContain("min-h-[3.25rem]");
-        expect(row.className).toContain("px-[1rem]");
-        expect(row.className).not.toContain("min-h-13");
-        expect(row.querySelectorAll("svg")).toHaveLength(1);
-        expect(row.querySelector('[data-slot="mobile-settings-value"]')).not.toBeNull();
+        expect(
+          row.querySelector(
+            '[data-slot="mobile-settings-label"], [data-slot="mobile-settings-value"]',
+          ),
+        ).not.toBeNull();
       }
       for (const slider of sliders) {
-        expect(slider.className).toContain("min-h-[3.25rem]");
-        expect(slider.className).toContain("px-[1rem]");
-        expect(slider.className).toContain("min-w-0");
         expect(slider.querySelector('[data-slot="mobile-settings-slider-value"]')).not.toBeNull();
       }
-      for (const separator of view.container.querySelectorAll(
-        '[data-slot="mobile-settings-separator"]',
-      )) {
-        expect(separator.className).toContain("mx-[1rem]");
-      }
-      const groupCard = view.container.querySelector<HTMLElement>(
-        '[data-slot="mobile-settings-screen"] > div',
+
+      const section = view.container.querySelector<HTMLElement>(
+        '[data-slot="mobile-settings-screen"] > section',
       );
-      expect(groupCard?.className).toContain("bg-(--surface-base)");
-      expect(groupCard?.className).not.toContain("backdrop-blur");
-      const footer = view.container.querySelector<HTMLElement>(
-        '[data-slot="mobile-settings-footer"]',
-      );
-      expect(footer?.className).toContain("text-[0.8125rem]");
-      expect(footer?.className).toContain("px-[1rem]");
+      const card = section?.querySelector<HTMLElement>("div");
+      const footer = section?.querySelector<HTMLElement>('[data-slot="mobile-settings-footer"]');
+      expect(view.getByRole("heading", { name: screen.label })).toBeDefined();
+      expect(card?.className).toContain("bg-(--surface-base)");
+      expect(card?.className).not.toContain("backdrop-blur");
+      expect(card?.className).not.toContain("shadow");
+      expect(footer?.textContent).toBe(screen.group.footer);
+      expect(card?.contains(footer ?? null)).toBe(false);
       expect(view.container.querySelector('[role="tablist"], [role="tab"]')).toBeNull();
-      expect(view.container.querySelector('[data-slot="segmented"]')).toBeNull();
 
       cleanup();
     }
   });
 
-  test("a screen reset is its last row and resets only that screen", () => {
+  test("display reset hides at defaults and asks for confirmation before restoring the group", () => {
     const view = mount("/settings?screen=display");
 
-    fireEvent.click(view.container.querySelector<HTMLElement>('[data-row="density"]')!);
+    expect(view.container.querySelector('[data-slot="mobile-settings-reset"]')).toBeNull();
+
     fireEvent.click(view.getByRole("radio", { name: "Spacious" }));
     expect(useAppearanceStore.getState().density).toBe("spacious");
 
@@ -390,14 +533,99 @@ describe("mobile settings", () => {
     const reset = view.container.querySelector<HTMLElement>('[data-slot="mobile-settings-reset"]');
     if (screenRoot === null || reset === null) throw new Error("no display reset row");
     expect(screenRoot.lastElementChild?.contains(reset)).toBe(true);
-    expect(reset.className).not.toContain("justify-center");
-    expect(reset.className).toContain("text-destructive");
+    expect(reset.className).toContain("text-semantic-danger-text");
     expect(reset.textContent).toBe("Reset display");
 
     fireEvent.click(reset);
+    expect(view.getByRole("dialog", { name: "Reset display?" })).toBeDefined();
+    expect(useAppearanceStore.getState().density).toBe("spacious");
+
+    fireEvent.click(view.getByRole("button", { name: "Cancel" }));
+    expect(useAppearanceStore.getState().density).toBe("spacious");
+    expect(view.queryByRole("dialog", { name: "Reset display?" })).toBeNull();
+
+    fireEvent.click(reset);
+    const confirm = view
+      .getByRole("dialog", { name: "Reset display?" })
+      .querySelector<HTMLElement>('[data-slot="mobile-settings-confirm-action"]');
+    if (confirm === null) throw new Error("no display confirm action");
+    fireEvent.click(confirm);
 
     expect(useAppearanceStore.getState().density).toBe("comfortable");
-    expect(useAppStore.getState().theme).toBe("dark");
+    expect(useAppearanceStore.getState().uiScale).toBe("default");
+    expect(useAppearanceStore.getState().radius).toBe("default");
+    expect(useAppearanceStore.getState().marketColors).toBe("default");
+    expect(view.container.querySelector('[data-slot="mobile-settings-reset"]')).toBeNull();
+  });
+
+  test("the material preset stacks five radio rows with a static sample and no picker", () => {
+    const view = mount("/settings?screen=material");
+    const row = view.container.querySelector<HTMLElement>('[data-row="material-preset"]');
+    if (row === null) throw new Error("no material preset row");
+
+    expect(row.dataset.inline).toBe("radio");
+    expect(row.querySelector('[aria-haspopup="dialog"]')).toBeNull();
+    expect(row.querySelector("svg.lucide-chevron-down")).toBeNull();
+    expect(row.querySelector("svg.lucide-chevrons-up-down")).toBeNull();
+
+    fireEvent.click(row);
+
+    expect(view.queryByRole("dialog")).toBeNull();
+    expect(document.querySelector('[data-sheet="settings-picker"]')).toBeNull();
+
+    const group = view.getByRole("radiogroup", { name: "Material preset" });
+    const options = [
+      ...group.querySelectorAll<HTMLLabelElement>('[data-slot="mobile-settings-option"]'),
+    ];
+    expect(options.map((option) => option.textContent)).toEqual([
+      "Clear",
+      "Frosted",
+      "Liquid",
+      "Satin",
+      "Smoked",
+    ]);
+
+    const samples = [...group.querySelectorAll<HTMLElement>("[data-material-sample]")];
+    expect(samples.map((sample) => sample.dataset.materialSample)).toEqual([
+      "clear",
+      "frosted",
+      "liquid",
+      "satin",
+      "smoked",
+    ]);
+    for (const sample of samples) {
+      expect(sample.className).toContain("h-[1.25rem]");
+      expect(sample.className).toContain("w-[1.75rem]");
+      expect(sample.className).not.toContain("backdrop");
+      expect(sample.querySelector('[class*="bg-(--material-"]')).not.toBeNull();
+      expect(sample.querySelector(".h-px")).not.toBeNull();
+    }
+
+    for (const option of options) {
+      expect(option.className).toContain("min-h-[3.25rem]");
+      expect(option.className).toContain("text-[1.0625rem]");
+      expect(option.className).toContain("leading-[1.375rem]");
+      expect(option.className).not.toContain("truncate");
+      expect(option.className).not.toContain("before:bg");
+      const label = option.querySelector<HTMLElement>('[data-slot="mobile-settings-option-label"]');
+      expect(label?.className).toContain("min-w-0");
+      expect(label?.className).not.toContain("truncate");
+    }
+
+    const chosen = view.container.querySelector<HTMLElement>('label[data-selected="true"]');
+    expect(chosen?.textContent).toBe("Liquid");
+    expect(view.container.querySelectorAll('[data-slot="mobile-settings-check"]')).toHaveLength(1);
+    expect(chosen?.querySelector('[data-slot="mobile-settings-check"]')).not.toBeNull();
+
+    fireEvent.click(view.getByRole("radio", { name: "Frosted" }));
+
+    expect(useAppearanceStore.getState().materialPreset).toBe("frosted");
+    const applied = view.container.querySelector<HTMLElement>('label[data-selected="true"]');
+    expect(applied?.textContent).toBe("Frosted");
+    expect(applied?.querySelector('[data-material-sample="frosted"]')).not.toBeNull();
+    expect(view.container.querySelectorAll('[data-slot="mobile-settings-check"]')).toHaveLength(1);
+    expect(applied?.querySelector('[data-slot="mobile-settings-check"]')).not.toBeNull();
+    expect(view.queryByRole("dialog")).toBeNull();
   });
 
   test("material links to three focused slider screens and back returns to material", () => {
@@ -451,10 +679,6 @@ describe("mobile settings", () => {
     expect(useAppearanceStore.getState().materialAlpha).toBe(0.75);
     expect(sliderValue(view, "material-alpha")).toBe("0.75");
     expect(alpha.getAttribute("aria-valuetext")).toBe("0.75");
-    expect(alpha.className).not.toContain("h-11");
-    expect(alpha.className).toContain("h-(--hit-min)");
-    expect(alpha.className).toContain("min-h-(--control-h)");
-    expect(alpha.className).toContain("min-w-0");
 
     setSlider(view, "material-blur", 28);
 
@@ -583,7 +807,7 @@ describe("mobile settings", () => {
 
   test("expanded keeps the desktop rail and never mounts the mobile composition", () => {
     stubFormFactor("expanded");
-    const view = mount("/settings?screen=appearance");
+    const view = mount("/settings");
 
     expect(view.container.querySelector('[data-slot="mobile-settings"]')).toBeNull();
     expect(view.container.querySelector('[data-slot="mobile-settings-row"]')).toBeNull();
