@@ -2,6 +2,8 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 
+import { motionFor, REDUCED_MOTION, reducedMotionCss } from "../../lib/motion/adaptive";
+
 function read(name: string): string {
   return readFileSync(new URL(`../${name}`, import.meta.url), "utf8");
 }
@@ -103,5 +105,61 @@ describe("reduced motion scope", () => {
     );
     expect(animations.length).toBeGreaterThan(0);
     for (const value of animations) expect(value.startsWith("none")).toBe(true);
+  });
+});
+
+describe("the one reduced-motion map", () => {
+  const ROLES = ["state", "overlay", "drag", "light", "theme", "skeleton"] as const;
+
+  test("answers every role without travel or overshoot", () => {
+    expect(Object.keys(REDUCED_MOTION).sort()).toEqual([...ROLES].sort());
+    for (const role of ROLES) {
+      expect({ role, travel: REDUCED_MOTION[role].travel }).toEqual({ role, travel: false });
+      expect({ role, overshoot: REDUCED_MOTION[role].overshoot }).toEqual({
+        role,
+        overshoot: false,
+      });
+    }
+  });
+
+  test("is instant where a value changes and 120ms where a surface arrives", () => {
+    for (const role of ["state", "drag", "light", "theme", "skeleton"] as const) {
+      expect({ role, ms: REDUCED_MOTION[role].ms }).toEqual({ role, ms: 0 });
+    }
+    expect(REDUCED_MOTION.overlay.ms).toBe(120);
+    expect(REDUCED_MOTION.overlay.crossFade).toBe(true);
+  });
+
+  test("defers to the authored motion when the person did not ask", () => {
+    expect(motionFor(true)).toBe(REDUCED_MOTION);
+    expect(motionFor(false)).toBeNull();
+  });
+
+  test("is the same declarations a11y.css carries", () => {
+    const flat = reduced.replaceAll(/\s+/g, " ");
+    const declarations = reducedMotionCss()
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => line.startsWith("--"));
+
+    expect(declarations).toHaveLength(11);
+    for (const declaration of declarations) expect(flat).toContain(declaration);
+  });
+
+  test("collapses every spring and keeps the cross-fade on the surface", () => {
+    for (const match of reduced.matchAll(/--spring-[\w-]+:\s*([^;]+);/g)) {
+      expect(match[1]?.trim()).toBe("ease-out");
+    }
+    expect(reduced).toContain("transition: --mat var(--dur-fast) linear;");
+    expect(reduced).toContain("--motion-state-active:");
+  });
+
+  test("no reduced overlay recipe transitions transform", () => {
+    for (const role of ["--motion-overlay-enter", "--motion-overlay-exit"]) {
+      const pattern = new RegExp(`${role}:\\s*([^;]+);`);
+      const value = pattern.exec(reduced)?.[1] ?? "";
+      expect(value).not.toContain("transform");
+      expect(value).toContain("linear");
+    }
   });
 });

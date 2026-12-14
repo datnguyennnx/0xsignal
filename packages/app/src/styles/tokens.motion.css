@@ -1,3 +1,35 @@
+/*
+ * The motion contract. Every rule below inherits from this file.
+ *
+ * Ownership: each animated property has exactly one animator.
+ *   CSS transition   --hover --press --sel --mat, the light vector
+ *                    (--l-x --l-y --l-z --l-i) and transform on controls and
+ *                    overlay surfaces, through --motion-state,
+ *                    --motion-state-active, --motion-light-flow and the overlay
+ *                    recipes below.
+ *   RAF / pointer    --puck-x and --puck-w targets, the light registry's --l-*
+ *                    samples, and transform while a finger is down. A gesture
+ *                    writes its property with the transition off and hands the
+ *                    same property back to CSS on release; the two never run
+ *                    at once.
+ *   WAAPI            an imperative opacity/transform beat. It never targets a
+ *                    property that the same element also transitions.
+ *   View Transition  the route and theme cross-fade snapshot layers. It owns
+ *                    ::view-transition-* only, never a live element's property.
+ *
+ * Overshoot: momentum only. --spring-damped is the default, critically damped
+ * (zeta = 1): monotonic, never past rest. Press, hover, select, menu and
+ * overlay enter/exit stay on a damped curve, because a surface that merely
+ * appeared must not bounce. --spring-fluid and --spring-liquid do overshoot and
+ * belong to motion the finger carried: the segmented puck, a drag settle,
+ * momentum projection. A state role never takes them.
+ *
+ * Reduced motion (a11y.css) remaps every spring to ease-out, collapses each
+ * beat to --dur-instant and drops --motion-light-flow. A spring or role added
+ * here belongs in that block too: the reduced path keeps the comprehension cues
+ * (color, opacity) and removes the travel, not the feedback.
+ */
+
 @property --hover {
   syntax: "<number>";
   inherits: false;
@@ -71,6 +103,34 @@
 }
 
 :root {
+  /*
+   * Critically damped step response with 60% initial velocity: fast off the
+   * mark, monotonic, settles at rest with no overshoot. This is the default
+   * curve for state; duration alone decides how long it takes.
+   */
+  --spring-damped: linear(
+    0,
+    0.204,
+    0.377,
+    0.519,
+    0.632,
+    0.721,
+    0.79,
+    0.843,
+    0.883,
+    0.913,
+    0.936,
+    0.953,
+    0.966,
+    0.975,
+    0.982,
+    0.987,
+    0.99,
+    0.993,
+    0.995,
+    0.996,
+    1
+  );
   --spring-snap: linear(
     0,
     0.049,
@@ -176,9 +236,22 @@
   --motion-exit: var(--dur-fast);
   --motion-hold: var(--dur-slow);
   --motion-pulse: calc(var(--dur-slow) * 6);
+  /* Damped both ways: a release settles at rest, never past it. */
   --motion-state:
-    --hover var(--dur-fade) var(--spring-snap), --press var(--dur-slow) var(--spring-fluid),
-    --sel var(--dur-slow) var(--spring-fluid), color var(--dur-fast) var(--ease-out);
+    --hover var(--dur-fade) var(--spring-snap), --press var(--dur-slow) var(--spring-damped),
+    --sel var(--dur-slow) var(--spring-damped), color var(--dur-fast) var(--ease-out);
+  /* Press-in acknowledges on contact; the release above owns the settle. */
+  --motion-state-active:
+    --hover var(--dur-fade) var(--spring-snap), --press var(--dur-fast) var(--ease-out),
+    --sel var(--dur-slow) var(--spring-damped), color var(--dur-fast) var(--ease-out),
+    var(--motion-light-flow);
+  /* Menus, popovers and dialogs materialize on the damped curve, leave on the
+     short ease. */
+  --motion-overlay-enter:
+    --mat var(--motion-enter) var(--spring-damped),
+    transform var(--motion-enter) var(--spring-damped);
+  --motion-overlay-exit:
+    --mat var(--motion-exit) var(--ease-out), transform var(--motion-exit) var(--ease-out);
   --motion-light-flow:
     --l-x var(--dur-fast) var(--ease-out), --l-y var(--dur-fast) var(--ease-out),
     --l-z var(--dur-fast) var(--ease-out), --l-i var(--dur-fast) var(--ease-out);

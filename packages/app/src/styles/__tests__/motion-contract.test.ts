@@ -70,10 +70,16 @@ function roleValue(name: string): string {
 }
 
 const STATE = roleValue("--motion-state");
+const STATE_ACTIVE = roleValue("--motion-state-active");
 const LIGHT_FLOW = roleValue("--motion-light-flow");
+const OVERLAY_ENTER = roleValue("--motion-overlay-enter");
+const OVERLAY_EXIT = roleValue("--motion-overlay-exit");
 
 function transitionProperties(declaration: string): string[] {
   const resolved = declaration
+    .replaceAll("var(--motion-overlay-enter)", OVERLAY_ENTER)
+    .replaceAll("var(--motion-overlay-exit)", OVERLAY_EXIT)
+    .replaceAll("var(--motion-state-active)", STATE_ACTIVE)
     .replaceAll("var(--motion-state)", STATE)
     .replaceAll("var(--motion-light-flow)", LIGHT_FLOW);
   return resolved.split(",").map((part) => part.trim().split(/\s+/)[0] ?? "");
@@ -251,7 +257,7 @@ describe("material and state recipes", () => {
     );
   });
 
-  test("materializes overlays through --mat and transform transitions, not keyframes", () => {
+  test("materializes overlays through the shared overlay roles, not keyframes", () => {
     const overlay = (suffix: string) =>
       ruleBodies(
         utilities,
@@ -259,18 +265,19 @@ describe("material and state recipes", () => {
           selector.includes('[data-slot="dialog-content"]') && selector.endsWith(suffix),
       );
 
-    const enter = overlay(")").filter((body) => body.includes("var(--motion-enter)"));
+    const enter = overlay(")").filter((body) => body.includes("var(--motion-overlay-enter)"));
     expect(enter).toHaveLength(1);
-    expect(enter[0]).toContain(
-      "transition: --mat var(--motion-enter) var(--spring-fluid), transform var(--motion-enter) var(--spring-fluid);",
-    );
+    expect(enter[0]).toContain("transition: var(--motion-overlay-enter);");
+    expect(enter[0]).not.toContain("--spring-fluid");
     expect(enter[0]).not.toContain("animation");
+
+    expect(utilities).toContain(
+      "transition: var(--motion-overlay-enter), var(--motion-light-flow);",
+    );
 
     const exit = overlay("[data-ending-style]").filter((body) => body.includes("--mat"));
     expect(exit).toHaveLength(1);
-    expect(exit[0]).toContain(
-      "transition: --mat var(--motion-exit) var(--ease-out), transform var(--motion-exit) var(--ease-out);",
-    );
+    expect(exit[0]).toContain("transition: var(--motion-overlay-exit);");
     expect(exit[0]).not.toContain("animation");
 
     const starting = overlay("[data-starting-style]");
@@ -279,6 +286,42 @@ describe("material and state recipes", () => {
     expect(starting[0]).toContain("transform: scale(0.96)");
     expect(utilities).toContain("[data-open]");
     expect(utilities).toContain("transform-origin: var(--transform-origin");
+  });
+
+  test("keeps state and overlay roles on the damped spring, never overshooting", () => {
+    for (const role of [
+      "--motion-state",
+      "--motion-state-active",
+      "--motion-overlay-enter",
+      "--motion-overlay-exit",
+    ]) {
+      expect(roleValue(role)).not.toMatch(/--spring-(fluid|liquid)/);
+    }
+
+    expect(roleValue("--motion-overlay-enter")).toContain("var(--spring-damped)");
+    expect(roleValue("--motion-overlay-exit")).toContain("var(--ease-out)");
+    expect(roleValue("--motion-state-active")).toContain("--press var(--dur-fast) var(--ease-out)");
+    expect(roleValue("--motion-state")).toContain("--sel var(--dur-slow) var(--spring-damped)");
+  });
+
+  test("reserves the overshooting springs for the finger-carried recipes", () => {
+    const carriers = [...utilities.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+      .filter((match) => /--spring-(fluid|liquid)/.test(match[2] ?? ""))
+      .map((match) => (match[1] ?? "").replaceAll(/\s+/g, " ").trim());
+
+    expect(carriers).toEqual([".segmented-indicator", ".nav-active-pill"]);
+    expect(material).not.toMatch(/--spring-(fluid|liquid)/);
+  });
+
+  test("ships a monotonic state spring and keeps overshoot on the gesture curves", () => {
+    const curve = (name: string): number[] => {
+      const match = new RegExp(`${name}:\\s*linear\\(([^)]*)\\)`).exec(motion);
+      return (match?.[1] ?? "").split(",").map((step) => Number(step.trim()));
+    };
+
+    expect(Math.max(...curve("--spring-damped"))).toBeLessThanOrEqual(1);
+    expect(Math.max(...curve("--spring-fluid"))).toBeGreaterThan(1);
+    expect(Math.max(...curve("--spring-liquid"))).toBeGreaterThan(1);
   });
 
   test("keeps exactly the surviving keyframes and retires the overlay and toast ones", () => {
