@@ -70,8 +70,7 @@ function OrderFormCard({ variant }: OrderFormCardProps) {
       <div
         className={cn(
           "shrink-0 p-panel-rail @container",
-          variant === "flow" &&
-            "sticky bottom-0 z-(--z-local) bg-(--surface-fill) backdrop-blur-(--material-blur)",
+          variant === "flow" && "sticky bottom-0 z-(--z-local) bg-(--content-fill)",
         )}
       >
         <OrderFormSummary

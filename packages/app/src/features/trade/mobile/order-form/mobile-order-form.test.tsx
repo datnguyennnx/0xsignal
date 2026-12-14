@@ -162,8 +162,36 @@ function dialogBySheet(view: View, sheet: string): HTMLElement | undefined {
   return view.getAllByRole("dialog").find((element) => element.dataset.sheet === sheet);
 }
 
+/** The sheet contract has no X: header, drag handle and backdrop carry the dismissal. */
+function assertNoCloseAffordance(sheet: HTMLElement): void {
+  expect(within(sheet).queryByRole("button", { name: /^close$/i }) === null).toBe(true);
+  expect(sheet.querySelector("[data-sheet-drag-handle]")).not.toBeNull();
+  expect(sheet.querySelector("[data-sheet-header] button") === null).toBe(true);
+}
+
+function dismissSheet(sheet: HTMLElement): void {
+  fireEvent.keyDown(sheet, { key: "Escape" });
+}
+
+function orderTypeChip(container: HTMLElement): HTMLElement {
+  const [chip] = within(container).queryAllByRole("button", { name: /order type|^market/i });
+  if (chip === undefined) throw new Error("missing order type chip");
+  return chip;
+}
+
 function ControllerProbe() {
-  const { side, orderType, size, price, reduceOnly, showTpSl, setSide } = useOrderFormController();
+  const {
+    side,
+    orderType,
+    size,
+    price,
+    reduceOnly,
+    showTpSl,
+    tpPrice,
+    tpPercent,
+    slPrice,
+    setSide,
+  } = useOrderFormController();
   return (
     <div>
       <div
@@ -174,6 +202,9 @@ function ControllerProbe() {
         data-price={price}
         data-reduce-only={String(reduceOnly)}
         data-show-tp-sl={String(showTpSl)}
+        data-tp-price={tpPrice}
+        data-tp-percent={tpPercent}
+        data-sl-price={slPrice}
       />
       <button type="button" onClick={() => setSide("buy")}>
         Set controller side buy
@@ -309,13 +340,27 @@ describe("mobile order form over the shared controller", () => {
     inline.getByRole("spinbutton", { name: "Size percentage" });
 
     entry.getByRole("group", { name: "Order side" });
-    entry.getByRole("combobox", { name: "Order type" });
     entry.getByLabelText("Price");
     entry.getByLabelText(/^Size \(/);
     entry.getByRole("button", { name: "Margin mode Cross" });
     entry.getByRole("button", { name: "Leverage 20x" });
     expect(entry.queryByRole("button", { name: /^Risk/ }) === null).toBe(true);
     expect(entry.queryByRole("button", { name: "Advanced" }) === null).toBe(true);
+
+    const entryPrice = entry.getByLabelText("Price") as HTMLInputElement;
+    expect(entryPrice.className).toContain("text-[length:var(--text-title-lg)]");
+    const entrySize = entry.getByRole("spinbutton", { name: /^Size \(/ });
+    expect(entrySize.className).toContain("text-[length:var(--text-title-lg)]");
+    const entrySizeAsset = entry.getByRole("combobox", { name: "Size asset" });
+    expect(entrySizeAsset.className).toContain("text-[length:var(--text-data)]");
+    expect(entrySizeAsset.className).not.toContain("text-[11px]");
+
+    const entryTypeChip = orderTypeChip(sheetDialog(view));
+    expect(entryTypeChip.getAttribute("aria-haspopup")).toBe("listbox");
+    expect(entryTypeChip.getAttribute("aria-expanded")).toBe("false");
+    expect(entryTypeChip.textContent ?? "").toContain("Market");
+    expect(entry.queryByRole("radiogroup", { name: "Order type" }) === null).toBe(true);
+    expect(entry.queryAllByRole("radio", { name: /^(Market|Limit)$/ })).toHaveLength(0);
 
     fireEvent.click(inline.getByRole("button", { name: /^Sell/ }));
     expect(probe(view).side).toBe("sell");
@@ -324,6 +369,23 @@ describe("mobile order form over the shared controller", () => {
 
     fireEvent.click(inline.getByRole("tab", { name: "Limit" }));
     expect(probe(view).orderType).toBe("limit");
+    expect(entryTypeChip.textContent ?? "").toContain("Limit");
+    inline.getByLabelText("Price");
+
+    fireEvent.click(entryTypeChip);
+    expect(entryTypeChip.getAttribute("aria-expanded")).toBe("true");
+    const entryTypeList = entry.getByRole("listbox");
+    expect(within(entryTypeList).getAllByRole("option")).toHaveLength(2);
+    fireEvent.click(within(entryTypeList).getByRole("option", { name: "Market" }));
+    expect(probe(view).orderType).toBe("market");
+    expect(entryTypeChip.getAttribute("aria-expanded")).toBe("false");
+    expect(entryTypeChip.textContent ?? "").toContain("Market");
+    expect(inline.queryByLabelText("Price") === null).toBe(true);
+
+    fireEvent.click(entryTypeChip);
+    fireEvent.click(within(entry.getByRole("listbox")).getByRole("option", { name: "Limit" }));
+    expect(probe(view).orderType).toBe("limit");
+    expect(entryTypeChip.textContent ?? "").toContain("Limit");
     inline.getByLabelText("Price");
 
     fireEvent.change(inline.getByLabelText("Price"), { target: { value: "120" } });
@@ -344,16 +406,104 @@ describe("mobile order form over the shared controller", () => {
       (inline.getByRole("checkbox", { name: /Reduce Only/i }) as HTMLInputElement).checked,
     ).toBe(true);
 
-    fireEvent.click(entry.getByRole("checkbox", { name: /Take Profit/ }));
+    expect(entry.queryByRole("checkbox", { name: /Take Profit/ }) === null).toBe(true);
+    expect(entry.queryByLabelText("Take profit price") === null).toBe(true);
+    expect(entry.queryByLabelText("Stop loss price") === null).toBe(true);
+
+    const tpSlTrigger = entry.getByRole("button", { name: /^TP\/SL/ });
+    expect(tpSlTrigger.getAttribute("aria-haspopup")).toBe("dialog");
+    expect(tpSlTrigger.getAttribute("aria-expanded")).toBe("false");
+    expect(tpSlTrigger.textContent ?? "").toContain("TP/SL");
+    expect(tpSlTrigger.textContent ?? "").not.toContain("Off");
+
+    fireEvent.click(tpSlTrigger);
     expect(probe(view).showTpSl).toBe("true");
     expect(probe(view).reduceOnly).toBe("false");
     expect(
+      (inline.getByRole("checkbox", { name: /Reduce Only/i }) as HTMLInputElement).checked,
+    ).toBe(false);
+    expect(
       (inline.getByRole("checkbox", { name: /Take Profit/ }) as HTMLInputElement).checked,
     ).toBe(true);
-    entry.getByLabelText("Take profit price");
-    entry.getByLabelText("Stop loss price");
+    expect(tpSlTrigger.getAttribute("aria-expanded")).toBe("true");
 
-    fireEvent.click(entry.getByRole("button", { name: "Close" }));
+    const tpSlDialog = dialogBySheet(view, "tp-sl");
+    expect(tpSlDialog).toBeDefined();
+    const sheetRoot = tpSlDialog as HTMLElement;
+    expect(sheetRoot.dataset.presentation).toBe("sheet");
+    expect(sheetRoot.dataset.detent).toBe("medium");
+    expect(sheetRoot.querySelector("[data-sheet-footer]") === null).toBe(true);
+    assertNoCloseAffordance(sheetRoot);
+
+    const tpSl = within(sheetRoot);
+    tpSl.getByRole("heading", { name: "Take Profit / Stop Loss" });
+    tpSl.getByRole("heading", { name: "Take Profit" });
+    tpSl.getByRole("heading", { name: "Stop Loss" });
+
+    const tpPrice = tpSl.getByLabelText("Take profit price") as HTMLInputElement;
+    const tpGain = tpSl.getByLabelText("Take profit gain percent");
+    const slPrice = tpSl.getByLabelText("Stop loss price");
+    const slLoss = tpSl.getByLabelText("Stop loss percent");
+
+    const tpPair = tpPrice.closest(".grid") as HTMLElement;
+    expect(tpPrice.closest(".grid")).toBe(tpGain.closest(".grid"));
+    expect(slPrice.closest(".grid")).toBe(slLoss.closest(".grid"));
+    expect(tpPair).not.toBe(slPrice.closest(".grid"));
+    expect(tpPair.className).toContain("grid-cols-[1.6fr_1fr]");
+    expect(tpPair.textContent ?? "").toContain("%");
+
+    const saveTpSl = tpSl.getByRole("button", { name: "Save" }) as HTMLButtonElement;
+    expect(saveTpSl.disabled).toBe(true);
+    expect(saveTpSl.parentElement?.className ?? "").toContain("sticky bottom-0");
+
+    const levels = tpPrice.closest("fieldset") as HTMLFieldSetElement;
+    const tpSlEnabled = tpSl.getByRole("checkbox", { name: "Enable TP/SL" }) as HTMLInputElement;
+    expect(tpSlEnabled.checked).toBe(true);
+    expect(levels.disabled).toBe(false);
+    fireEvent.click(tpSlEnabled);
+    expect(probe(view).showTpSl).toBe("false");
+    expect(levels.disabled).toBe(true);
+    fireEvent.click(tpSlEnabled);
+    expect(probe(view).showTpSl).toBe("true");
+    expect(levels.disabled).toBe(false);
+
+    fireEvent.change(tpPrice, { target: { value: "90" } });
+    expect(probe(view).tpPrice).toBe("90");
+    expect(probe(view).tpPercent).toBe("+500.00%");
+    expect(saveTpSl.disabled).toBe(false);
+
+    dismissSheet(sheetRoot);
+    expect(dialogBySheet(view, "tp-sl")).toBeUndefined();
+    expect(tpSlTrigger.getAttribute("aria-expanded")).toBe("false");
+    expect(tpSlTrigger.textContent ?? "").toContain("TP");
+
+    fireEvent.click(tpSlTrigger);
+    const reopenedSheet = dialogBySheet(view, "tp-sl") as HTMLElement;
+    const reopened = within(reopenedSheet);
+    expect((reopened.getByLabelText("Take profit price") as HTMLInputElement).value).toBe("90");
+    expect(probe(view).tpPercent).toBe("+500.00%");
+
+    fireEvent.change(reopened.getByLabelText("Take profit gain percent"), {
+      target: { value: "50" },
+    });
+    expect(probe(view).tpPercent).toBe("50");
+    expect(Number(probe(view).tpPrice!.replaceAll(/[^0-9.]/g, ""))).toBeCloseTo(117);
+
+    fireEvent.change(reopened.getByLabelText("Take profit price"), { target: { value: "" } });
+    fireEvent.change(reopened.getByLabelText("Stop loss price"), { target: { value: "110" } });
+    expect(probe(view).tpPercent).toBe("");
+    expect(probe(view).slPrice).toBe("110");
+
+    const saveReopened = reopened.getByRole("button", { name: "Save" }) as HTMLButtonElement;
+    expect(saveReopened.disabled).toBe(false);
+    fireEvent.click(saveReopened);
+    expect(dialogBySheet(view, "tp-sl")).toBeUndefined();
+    expect(tpSlTrigger.getAttribute("aria-expanded")).toBe("false");
+    expect(tpSlTrigger.textContent ?? "").toContain("SL");
+
+    const entrySheet = sheetDialog(view);
+    assertNoCloseAffordance(entrySheet);
+    dismissSheet(entrySheet);
     expect(view.queryByRole("dialog") === null).toBe(true);
   });
 
@@ -364,7 +514,9 @@ describe("mobile order form over the shared controller", () => {
     expect(probe(view).side).toBe("sell");
     expect(pressed(inlinePanel(view), "sell")).toBe(true);
     expect(entrySidePressed(view, "sell")).toBe(true);
-    expect(within(sheetDialog(view)).getByRole("combobox", { name: "Order type" })).toBeDefined();
+    const sheetChip = orderTypeChip(sheetDialog(view));
+    expect(sheetChip.getAttribute("aria-haspopup")).toBe("listbox");
+    expect(sheetChip.getAttribute("aria-expanded")).toBe("false");
 
     fireEvent.click(view.getByRole("button", { name: "Set controller side buy" }));
     expect(probe(view).side).toBe("buy");
@@ -380,19 +532,22 @@ describe("mobile order form over the shared controller", () => {
     const modeSheet = dialogBySheet(view, "margin-mode");
     expect(modeSheet).toBeDefined();
     expect(dialogBySheet(view, "leverage")).toBeUndefined();
+    assertNoCloseAffordance(modeSheet as HTMLElement);
     const mode = within(modeSheet as HTMLElement);
     mode.getByRole("button", { name: "Use cross margin" });
     mode.getByRole("button", { name: "Use isolated margin" });
-    fireEvent.click(mode.getByRole("button", { name: "Close" }));
+    dismissSheet(modeSheet as HTMLElement);
     expect(view.getAllByRole("dialog")).toHaveLength(1);
 
     fireEvent.click(entry.getByRole("button", { name: "Leverage 20x" }));
     const leverageSheet = dialogBySheet(view, "leverage");
     expect(leverageSheet).toBeDefined();
     expect(dialogBySheet(view, "margin-mode")).toBeUndefined();
+    assertNoCloseAffordance(leverageSheet as HTMLElement);
     const leverage = within(leverageSheet as HTMLElement);
     leverage.getByRole("spinbutton", { name: "Leverage" });
-    fireEvent.click(leverage.getByRole("button", { name: "Close" }));
+    dismissSheet(leverageSheet as HTMLElement);
+    expect(view.getAllByRole("dialog")).toHaveLength(1);
 
     fireEvent.click(entry.getByRole("button", { name: "Margin mode Cross" }));
     const reopenedMode = within(dialogBySheet(view, "margin-mode") as HTMLElement);
@@ -417,7 +572,8 @@ describe("mobile order form over the shared controller", () => {
     within(entry).getByText("Order value");
     within(entry).getByText("$123.00");
 
-    fireEvent.click(within(entry).getByRole("button", { name: "Close" }));
+    assertNoCloseAffordance(entry);
+    dismissSheet(entry);
     expect(view.queryByRole("dialog") === null).toBe(true);
     expect(probe(view).side).toBe("sell");
     expect(probe(view).size).toBe("123");
@@ -441,11 +597,21 @@ describe("mobile order form over the shared controller", () => {
     fireEvent.change(inline.getByLabelText("Price"), { target: { value: "120" } });
     fireEvent.change(inline.getByLabelText(/^Size \(/), { target: { value: "240" } });
 
-    fireEvent.click(entry.getByRole("checkbox", { name: /Take Profit/ }));
-    fireEvent.change(entry.getByLabelText("Take profit price"), { target: { value: "130" } });
+    fireEvent.click(entry.getByRole("button", { name: /^TP\/SL/ }));
     expect(probe(view).showTpSl).toBe("true");
     expect(entry.queryByRole("button", { name: "Place Order" }) === null).toBe(true);
-    fireEvent.click(entry.getByRole("button", { name: "Close" }));
+
+    const tpSlDialog = dialogBySheet(view, "tp-sl");
+    expect(tpSlDialog).toBeDefined();
+    const tpSl = within(tpSlDialog as HTMLElement);
+    fireEvent.change(tpSl.getByLabelText("Take profit price"), { target: { value: "130" } });
+    expect(probe(view).showTpSl).toBe("true");
+    expect(tpSl.queryByRole("button", { name: "Place Order" }) === null).toBe(true);
+    dismissSheet(tpSlDialog as HTMLElement);
+    expect(dialogBySheet(view, "tp-sl")).toBeUndefined();
+    const entrySheet = sheetDialog(view);
+    assertNoCloseAffordance(entrySheet);
+    dismissSheet(entrySheet);
 
     fireEvent.click(inline.getByRole("button", { name: "Place Order" }));
     expect(submitSpy).toHaveBeenCalledTimes(1);

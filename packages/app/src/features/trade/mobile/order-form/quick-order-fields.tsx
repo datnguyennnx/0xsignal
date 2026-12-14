@@ -6,6 +6,7 @@ import { MobileOrderSummary } from "./entry-sheet-summary";
 import { MobileLeverageSheet } from "./leverage-sheet";
 import { MobileMarginModeSheet } from "./margin-mode-sheet";
 import {
+  MOBILE_CHIP_CLASS,
   MobileCostRows,
   MobileOrderTypeSelect,
   MobilePriceField,
@@ -19,11 +20,9 @@ import { MobileRiskSection } from "./risk-section";
 
 type SettingsSheet = "margin-mode" | "leverage" | null;
 
-const SETTINGS_CHIP_CLASS =
-  "hit-area focus-ring inline-flex h-[36px] min-w-0 flex-1 items-center justify-center gap-1 rounded-full border border-border/60 px-2 text-[12px] font-semibold tabular-nums text-foreground";
 const LABEL_CLASS =
-  "text-[10px] font-medium uppercase tracking-(--tracking-label) text-muted-foreground";
-const GROUP_CLASS = "flex w-full min-w-0 flex-col gap-1.5 border-t border-border/40";
+  "text-[length:var(--text-label)] font-medium uppercase tracking-(--tracking-label) text-muted-foreground";
+const GROUP_CLASS = "flex w-full min-w-0 flex-col gap-1";
 
 export function MobileQuickOrderFields() {
   const {
@@ -56,7 +55,7 @@ export function MobileQuickOrderFields() {
 
   return (
     <div ref={rootRef} className="flex w-full min-w-0 flex-col">
-      <fieldset aria-label="Order settings" className="flex w-full min-w-0 items-center gap-2">
+      <fieldset aria-label="Order settings" className="grid w-full min-w-0 grid-cols-2 gap-1.5">
         <button
           type="button"
           aria-haspopup="dialog"
@@ -64,7 +63,7 @@ export function MobileQuickOrderFields() {
           onClick={() => {
             setSettingsSheet("margin-mode");
           }}
-          className={SETTINGS_CHIP_CLASS}
+          className={MOBILE_CHIP_CLASS}
         >
           {modeLabel}
         </button>
@@ -75,7 +74,7 @@ export function MobileQuickOrderFields() {
           onClick={() => {
             setSettingsSheet("leverage");
           }}
-          className={SETTINGS_CHIP_CLASS}
+          className={MOBILE_CHIP_CLASS}
         >
           {effectiveLeverage}x
         </button>
@@ -83,29 +82,29 @@ export function MobileQuickOrderFields() {
 
       <MobileSigningNotice disabled={signingDisabled} />
 
-      <fieldset disabled={signingDisabled} className="flex w-full min-w-0 flex-col gap-2 pt-2">
+      <fieldset disabled={signingDisabled} className="flex w-full min-w-0 flex-col gap-1.5 pt-1">
         <MobileSideToggle side={side} onSideChange={setSide} />
-
-        <div className={GROUP_CLASS}>
-          <span aria-hidden="true" className={LABEL_CLASS}>
-            Order type
-          </span>
-          <MobileOrderTypeSelect orderType={orderType} onOrderTypeChange={setOrderType} />
-        </div>
 
         <div className={GROUP_CLASS}>
           <span aria-hidden="true" className={LABEL_CLASS}>
             Price
           </span>
-          <MobilePriceField
-            orderType={orderType}
-            price={price}
-            onPriceChange={(value) => {
-              setPrice(value);
-              setPriceInvalid(false);
-            }}
-            invalid={priceInvalid}
-          />
+          <div className="flex w-full min-w-0 items-center gap-1">
+            <MobilePriceField
+              orderType={orderType}
+              price={price}
+              onPriceChange={(value) => {
+                setPrice(value);
+                setPriceInvalid(false);
+              }}
+              invalid={priceInvalid}
+            />
+            <MobileOrderTypeSelect
+              orderType={orderType}
+              onOrderTypeChange={setOrderType}
+              disabled={signingDisabled}
+            />
+          </div>
         </div>
 
         <div className={GROUP_CLASS}>
@@ -126,14 +125,12 @@ export function MobileQuickOrderFields() {
 
         <MobileRiskSection />
 
-        <div className={`${GROUP_CLASS} [&>div]:gap-1.5 [&_span]:text-[12px]`}>
+        <div className={`${GROUP_CLASS} [&>div]:gap-1 [&_span]:text-[length:var(--text-label)]`}>
           <MobileOrderSummary />
         </div>
       </fieldset>
 
-      <div className="pt-2">
-        <MobileQuickOrderSummary />
-      </div>
+      <MobileQuickOrderSummary />
 
       {settingsSheet === "margin-mode" && (
         <MobileMarginModeSheet open onOpenChange={closeSettings} />

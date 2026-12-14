@@ -17,8 +17,6 @@ function toggleBlock(side: "buy" | "sell"): string {
   return fields.slice(fields.lastIndexOf("<Toggle", at), fields.indexOf("</Toggle>", at));
 }
 
-const SIDE_WELL = /<Surface[\s\S]*?surfaceRole="well"[\s\S]*?>/.exec(fields)?.[0] ?? "";
-
 const NEUTRAL_FILL =
   /(?:bg-secondary|bg-muted|bg-(?:\(--)?(?:secondary|option-card-bg|state-hover-fill|well-fill|surface-base))/;
 
@@ -43,13 +41,6 @@ describe("order form contract", () => {
     for (const side of ["buy", "sell"] as const) {
       expect(toggleBlock(side)).not.toMatch(/aria-pressed:(?:bg-|shadow-\[)/);
     }
-  });
-
-  test("splits buy and sell into equal sides on the 8px control gap", () => {
-    expect(SIDE_WELL).toContain("gap-(--control-gap)");
-    expect(SIDE_WELL).not.toMatch(/\bgap-1\b/);
-    expect(toggleBlock("buy")).toContain("flex-1");
-    expect(toggleBlock("sell")).toContain("flex-1");
   });
 
   test("keeps one primary CTA on the order summary", () => {

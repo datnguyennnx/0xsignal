@@ -350,7 +350,9 @@ describe("risk editors", () => {
     const leverage = view.getByRole("dialog");
     expect(leverage.dataset.presentation).toBe("sheet");
     expect(leverage.textContent).toContain("Adjust Leverage");
-    fireEvent.click(within(leverage).getByRole("button", { name: "Close" }));
+    expect(within(leverage).queryByRole("button", { name: /^close$/i })).toBeNull();
+    expect(leverage.querySelector('[aria-label="Close"]')).toBeNull();
+    fireEvent.keyDown(leverage, { key: "Escape" });
     expect(view.queryByRole("dialog") === null).toBe(true);
     expect(probe(view).side).toBe("sell");
     expect(probe(view).size).toBe("50");
@@ -361,7 +363,9 @@ describe("risk editors", () => {
     const margin = view.getByRole("dialog");
     expect(margin.dataset.presentation).toBe("dialog");
     expect(margin.textContent).toContain("Margin Mode");
-    fireEvent.click(within(margin).getByRole("button", { name: "Close" }));
+    expect(within(margin).queryByRole("button", { name: /^close$/i })).toBeNull();
+    expect(margin.querySelector('[aria-label="Close"]')).toBeNull();
+    fireEvent.keyDown(margin, { key: "Escape" });
     expect(view.queryByRole("dialog") === null).toBe(true);
     expect(probe(view).side).toBe("sell");
     expect(probe(view).size).toBe("50");
