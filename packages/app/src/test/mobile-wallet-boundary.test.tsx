@@ -7,6 +7,11 @@ const SOURCE = readFileSync(
   "utf8",
 );
 
+const ORDERBOOK_DETAIL_SOURCE = readFileSync(
+  new URL("../features/trade/mobile/mobile-orderbook-detail.tsx", import.meta.url),
+  "utf8",
+);
+
 const WALLET_IMPORT =
   /import\s*\{[^}]*\bWalletProvider\b[^}]*\}\s*from\s*["']@\/components\/wallet-provider["']/;
 
@@ -62,13 +67,16 @@ describe("mobile wallet boundary", () => {
     expect(SOURCE).not.toContain("<MobilePositionsPanel");
   });
 
-  test("exposes the flat trade screen, split, pushed layer and chart bar", () => {
+  test("exposes the flat trade screen, split, pushed layer and chart order entry", () => {
     expect(SOURCE).toMatch(/data-testid=["']mobile-trade-screen["']/);
     expect(SOURCE).toMatch(/data-mode=/);
     expect(SOURCE).toMatch(/data-trade-split=/);
     expect(SOURCE).toMatch(/data-testid=["']mobile-quick-order["']/);
     expect(SOURCE).toMatch(/data-mobile-scroll-pushed/);
-    expect(SOURCE).toMatch(/chart-focus-quick-bar/);
+    expect(SOURCE).not.toMatch(/chart-focus-quick-bar/);
+    expect(SOURCE).toMatch(/<MobileOrderbookDetail[^>]*layout="symmetric"/);
+    expect(ORDERBOOK_DETAIL_SOURCE).toMatch(/layout === "symmetric" \? controller : null/);
+    expect(ORDERBOOK_DETAIL_SOURCE).toMatch(/<OrderEntrySheet/);
     expect(SOURCE).toMatch(/data-view=\{view\}/);
   });
 });

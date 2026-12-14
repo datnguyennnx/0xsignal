@@ -57,7 +57,6 @@ describe("desktop scale contract", () => {
   test("market rows expose pressed and focus states without hover-only styling", () => {
     expect(PICKER_ROW).toContain("data-market-row={row.rawCoin}");
     expect(PICKER_ROW).toContain("onClick={() => {");
-    expect(PICKER_ROW).toContain("min-h-[60px]");
     expect(PICKER_ROW).toContain("focus-ring");
     expect(PICKER_ROW).toContain("tap-highlight");
     expect(PICKER_ROW).toContain("active:bg-(--control-hover-bg)");

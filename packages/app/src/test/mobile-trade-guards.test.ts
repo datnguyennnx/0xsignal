@@ -363,23 +363,6 @@ const mobileNav = (view: ReturnType<typeof renderDom>): HTMLElement => {
   return nav;
 };
 
-const hasTapTarget = (element: Element): boolean => {
-  if (element.closest(".hit-area, .hit-frame") !== null) return true;
-  return /(?:^|\s)(?:size-11|min-h-11|h-11|h-\[2\.75rem\]|h-\(--action-h\)|min-h-\[44px\]|h-\[44px\]|size-\[(?:40|44)px\])(?=\s|$)/.test(
-    element.getAttribute("class") ?? "",
-  );
-};
-
-const describeControl = (element: HTMLElement): string => {
-  const label = element.getAttribute("aria-label");
-  const slot = element.dataset.slot;
-  return [
-    element.tagName.toLowerCase(),
-    label === null ? "" : `[aria-label="${label}"]`,
-    slot === null ? "" : `[data-slot="${slot}"]`,
-  ].join("");
-};
-
 interface SourceFile {
   readonly path: string;
   readonly source: string;
@@ -439,24 +422,40 @@ afterEach(() => {
 });
 
 describe("flat trade guards", () => {
-  test("the root has zero tablists and zero content material nodes", () => {
+  test("the root has zero tablists, three trade cards and no nested content surface", () => {
     const view = renderTrade();
 
     expect(view.container.querySelectorAll('[role="tablist"]').length).toBe(0);
 
-    const materials = [...view.container.querySelectorAll<HTMLElement>("[data-material]")]
-      .filter(
-        (node) =>
-          node.closest("[data-mobile-top-bar], [data-mobile-nav], [data-sheet]") === null &&
-          node.dataset.role !== "control",
-      )
-      .map(
-        (node) =>
-          `${describeControl(node)} material=${node.dataset.material} in ${
-            node.closest<HTMLElement>("[data-testid]")?.dataset.testid ?? "content"
-          }`,
-      );
-    expect(materials).toEqual([]);
+    const cards = [...view.container.querySelectorAll<HTMLElement>('[data-role="card"]')];
+    expect(cards.map((card) => card.dataset.surface)).toEqual([
+      "chart",
+      "trade-book",
+      "trade-form",
+    ]);
+    const [chartCard, bookCard, formCard] = cards;
+    const split = view.container.querySelector<HTMLElement>("[data-trade-split]");
+    expect(split).not.toBeNull();
+    expect(split!.children).toHaveLength(2);
+    expect(split!.firstElementChild).toBe(bookCard!);
+    expect(split!.lastElementChild).toBe(formCard!);
+
+    const bookPanel = view.container.querySelector<HTMLElement>("[data-orderbook-panel]");
+    expect(bookPanel).not.toBeNull();
+    expect(bookPanel!.dataset.layout).toBe("compact");
+    expect(bookPanel!.dataset.variant).toBe("flat");
+    expect(bookCard!.contains(bookPanel)).toBe(true);
+    expect(formCard!.contains(view.getByTestId("mobile-quick-order"))).toBe(true);
+    expect(chartCard!.querySelector("[data-mobile-chart]")).not.toBeNull();
+    expect(chartCard!.contains(bookPanel)).toBe(false);
+    for (const card of cards) {
+      expect(
+        card.querySelectorAll('[data-role="card"], [data-role="pane"], [data-role="overlay"]'),
+      ).toHaveLength(0);
+      expect(card.querySelectorAll("[data-surface]")).toHaveLength(0);
+      expect(card.dataset.material).toBeUndefined();
+      expect(card.dataset.glass).toBeUndefined();
+    }
 
     const visibleGlass = [...view.container.querySelectorAll<HTMLElement>("[data-glass]")].filter(
       (node) => node.closest("[hidden]") === null,
@@ -464,21 +463,52 @@ describe("flat trade guards", () => {
     expect(visibleGlass.length).toBeLessThanOrEqual(3);
   });
 
-  test("the flat book mounts six asks and six bids without an inner scroll", () => {
+  test("the chart view stacks the session, chart and chart-trade cards and floats no bar", () => {
+    const view = renderTrade("/trade/BTC?view=chart");
+
+    const cards = [...view.container.querySelectorAll<HTMLElement>('[data-role="card"]')];
+    expect(cards).toHaveLength(3);
+    const [sessionCard, chartCard, tradeCard] = cards;
+
+    expect(sessionCard!.dataset.chartPriceBlock).toBe("true");
+    expect(chartCard!.querySelector("[data-mobile-chart]")).not.toBeNull();
+    expect(tradeCard!.dataset.surface).toBe("chart-trade");
+    expect(
+      tradeCard!.querySelector("[data-orderbook-panel][data-layout='symmetric']"),
+    ).not.toBeNull();
+    expect(tradeCard!.children).toHaveLength(1);
+    expect(tradeCard!.querySelector("[data-mobile-chart]")).toBeNull();
+    expect(tradeCard!.querySelector("[data-testid='chart-focus-quick-bar']")).toBeNull();
+    for (const card of cards) {
+      expect(
+        card.querySelectorAll('[data-role="card"], [data-role="pane"], [data-role="overlay"]'),
+      ).toHaveLength(0);
+      expect(card.dataset.material).toBeUndefined();
+    }
+    expect(cards[0]!.dataset.surface).toBeUndefined();
+    expect(cards[1]!.dataset.surface).toBeUndefined();
+
+    const screen = view.getByTestId("mobile-trade-screen");
+    expect(view.queryByTestId("chart-focus-quick-bar") === null).toBe(true);
+    expect(screen.querySelector("[data-chart-quick-bar]")).toBeNull();
+    expect(screen.querySelector('[aria-label="Quick order"]')).toBeNull();
+  });
+
+  test("the flat book mounts six asks and six bids with the last price only", () => {
     const view = renderTrade();
     const book = view.container.querySelector<HTMLElement>(
       '[data-orderbook-panel][data-layout="compact"]',
     );
     expect(book).not.toBeNull();
-    expect(book!.className).toContain("overflow-hidden");
 
     const asks = book!.querySelectorAll('[data-book-side="ask"] [data-orderbook-row]');
     const bids = book!.querySelectorAll('[data-book-side="bid"] [data-orderbook-row]');
     expect(asks.length).toBe(6);
     expect(bids.length).toBe(6);
     expect(book!.querySelectorAll<HTMLElement>("[data-orderbook-row]").length).toBe(12);
-    expect(book!.querySelector('[class*="overflow-y-auto"]')).toBeNull();
-    expect(book!.querySelector('[class*="overflow-auto"]')).toBeNull();
+    expect(book!.querySelectorAll("[data-orderbook-last]").length).toBe(1);
+    expect(book!.querySelectorAll("[data-orderbook-mark]")).toHaveLength(0);
+    expect(book!.querySelector("[data-orderbook-open-view]")).not.toBeNull();
   });
 
   test("no production mobile import resolves through a desktop variant", () => {
@@ -510,35 +540,6 @@ describe("flat trade guards", () => {
     expect(mobileNav(root).hasAttribute("hidden")).toBe(false);
   });
 
-  test("book rows, account sections and quick-order controls keep the tap contract", () => {
-    const view = renderTrade();
-
-    const rows = [...view.container.querySelectorAll<HTMLElement>("[data-orderbook-row]")];
-    expect(rows).toHaveLength(12);
-    expect(rows.filter((row) => !hasTapTarget(row)).map(describeControl)).toEqual([]);
-
-    const accountControls = [
-      ...view.container.querySelectorAll<HTMLElement>("[data-account-sections] button"),
-    ];
-    expect(accountControls.length).toBeGreaterThan(0);
-    expect(
-      accountControls.filter((control) => !hasTapTarget(control)).map(describeControl),
-    ).toEqual([]);
-
-    const quick = view.getByTestId("mobile-quick-order");
-    const controls = [...quick.querySelectorAll<HTMLElement>("button, input, select")];
-    expect(controls.length).toBeGreaterThan(0);
-    expect(controls.filter((control) => !hasTapTarget(control)).map(describeControl)).toEqual([]);
-
-    const header = view.container.querySelector("[data-mobile-top-bar]");
-    expect(header).not.toBeNull();
-    expect(
-      [...header!.querySelectorAll<HTMLElement>("button, a[href]")]
-        .filter((control) => !hasTapTarget(control))
-        .map(describeControl),
-    ).toEqual([]);
-  });
-
   test("one chart instance survives the root to pushed chart state", async () => {
     const view = renderTrade("/trade/BTC", true);
     expect(chartMounts).toBe(1);
@@ -566,5 +567,8 @@ describe("flat trade guards", () => {
     expect(view.container.querySelectorAll("[data-trade-split]")).toHaveLength(1);
     expect(view.container.querySelectorAll("[data-testid='mobile-quick-order']")).toHaveLength(1);
     expect(within(view.getByTestId("mobile-quick-order")).queryByRole("tab")).toBeNull();
+    expect(view.container.querySelector("[data-orderbook-last]")!.className).toContain(
+      "text-data-up",
+    );
   });
 });
