@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { isContentRole, type SurfaceRole } from "./role";
 
 const PAINT_UTILITIES = [
   "bg-",
@@ -16,6 +17,8 @@ const PAINT_UTILITIES = [
 const RAW_ALPHA =
   /(?:^|:)(?:bg|border|text|fill|stroke|ring|shadow|divide|outline|from|via|to)-[^/\s:]+[/]\d+/;
 const RAW_COLOR = /oklch\(|rgb\(|hsl\(|#/;
+const GLASS_PAINT =
+  /--(?:glass-[a-z0-9-]+|material-[a-z0-9-]*?(?:fill|backdrop|sheen|edge|shadow|fallback)[a-z0-9-]*)/i;
 
 const PAINT_STYLE: readonly (keyof CSSProperties)[] = [
   "background",
@@ -83,9 +86,43 @@ function findPaintStyle(style: CSSProperties | undefined): string | undefined {
   return undefined;
 }
 
+function glassIn(value: string): string | undefined {
+  return GLASS_PAINT.exec(value)?.[0];
+}
+
+function findContentGlass(
+  className: string | undefined,
+  style: CSSProperties | undefined,
+): string | undefined {
+  if (className !== undefined) {
+    for (const token of className.split(/\s+/)) {
+      if (token === "") continue;
+      if (utilityName(token).startsWith("backdrop-")) return token;
+      const glass = glassIn(token);
+      if (glass !== undefined) return glass;
+    }
+  }
+
+  if (style !== undefined) {
+    for (const [property, value] of Object.entries(style)) {
+      const glass = glassIn(property) ?? (typeof value === "string" ? glassIn(value) : undefined);
+      if (glass !== undefined) return glass;
+    }
+  }
+
+  return undefined;
+}
+
+export function assertNoNestedGlass(parent: SurfaceRole | null, child: SurfaceRole): void {
+  throw new Error(
+    `Glass surface "${child}" cannot nest inside "${parent ?? "overlay"}"; paint the child as content.`,
+  );
+}
+
 export function assertSurfacePaint(
   className: string | undefined,
   style: CSSProperties | undefined,
+  role?: SurfaceRole,
 ): void {
   const token = className === undefined ? undefined : findPaintToken(className);
   if (token !== undefined) {
@@ -97,5 +134,13 @@ export function assertSurfacePaint(
   const property = findPaintStyle(style);
   if (property !== undefined) {
     throw new Error(`Surface style is layout-only; found inline paint "${property}".`);
+  }
+
+  if (role === undefined || !isContentRole(role)) return;
+  const glass = findContentGlass(className, style);
+  if (glass !== undefined) {
+    throw new Error(
+      `Content surface "${role}" cannot carry glass paint "${glass}"; content separates through --l-*, --light-* and --content-*.`,
+    );
   }
 }

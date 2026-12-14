@@ -1,8 +1,16 @@
-import { memo, type ComponentPropsWithoutRef, type ElementType, type JSX } from "react";
+import {
+  createContext,
+  memo,
+  useCallback,
+  useContext,
+  type ComponentPropsWithoutRef,
+  type ElementType,
+  type JSX,
+} from "react";
 import { cn } from "cn";
-import { useLightRef } from "@/lib/light/use-light-ref";
-import { assertSurfacePaint } from "./paint-guard";
-import type { SurfaceRole } from "./role";
+import { registerLight } from "@/lib/light/registry";
+import { assertNoNestedGlass, assertSurfacePaint } from "./paint-guard";
+import { resolveSurfaceRole, type SurfaceRole } from "./role";
 import { surfaceAttrs, type SurfaceAttrs } from "./surface-attrs";
 
 type SurfaceRadius = "panel" | "overlay" | "control" | "chip";
@@ -18,10 +26,13 @@ const ROLE_RADIUS: Record<SurfaceRole, SurfaceRadius> = {
   control: "control",
   well: "control",
   overlay: "overlay",
+  chrome: "overlay",
+  pill: "chip",
 };
 
 const ROLE_SHAPE: Partial<Record<SurfaceRole, SurfaceShape>> = {
   control: "capsule",
+  pill: "capsule",
 };
 
 const RADIUS_CLASS: Partial<Record<SurfaceRadius, string>> = {
@@ -30,15 +41,28 @@ const RADIUS_CLASS: Partial<Record<SurfaceRadius, string>> = {
   chip: "rounded-chip",
 };
 
-const ROLE_ATTRS = new Map<SurfaceRole, SurfaceAttrs>();
+const SurfaceAncestry = createContext<SurfaceRole | null>(null);
 
-const attrsForRole = (role: SurfaceRole): SurfaceAttrs => {
-  const cached = ROLE_ATTRS.get(role);
+const ROLE_ATTRS = new Map<string, SurfaceAttrs>();
+
+const attrsForRole = (role: SurfaceRole, nested: boolean): SurfaceAttrs => {
+  const key = `${role}:${nested ? "downgraded" : "native"}`;
+  const cached = ROLE_ATTRS.get(key);
   if (cached !== undefined) return cached;
-  const attrs = surfaceAttrs({ role });
-  ROLE_ATTRS.set(role, attrs);
+  const attrs = surfaceAttrs({ role, nested });
+  ROLE_ATTRS.set(key, attrs);
   return attrs;
 };
+
+function useLightAttachment(enabled: boolean): (node: HTMLElement | null) => () => void {
+  return useCallback(
+    (node: HTMLElement | null) => {
+      if (!enabled || node === null || typeof window === "undefined") return () => {};
+      return registerLight(node);
+    },
+    [enabled],
+  );
+}
 
 type SurfaceBaseProps = ComponentPropsWithoutRef<"div"> & {
   radius?: SurfaceRadius;
@@ -61,26 +85,35 @@ export const Surface = memo(function Surface({
   ...rest
 }: SurfaceProps): JSX.Element {
   const Component: ElementType = as ?? "div";
-  const lightRef = useLightRef();
+  const recipe = resolveSurfaceRole(surfaceRole);
+  const ancestor = useContext(SurfaceAncestry);
+  const glass = recipe.glass && ancestor !== "overlay";
+  const nested = recipe.glass && !glass;
 
-  if (DEV) assertSurfacePaint(className, style);
+  if (DEV) {
+    assertSurfacePaint(className, style, surfaceRole);
+    if (nested) assertNoNestedGlass(ancestor, surfaceRole);
+  }
 
-  const attrs = attrsForRole(surfaceRole);
+  const lightRef = useLightAttachment(recipe.light);
+  const attrs = attrsForRole(surfaceRole, nested);
   const resolvedRadius = radius ?? ROLE_RADIUS[surfaceRole];
   const radiusClass = RADIUS_CLASS[resolvedRadius];
   const shape = shapeProp ?? ROLE_SHAPE[surfaceRole];
 
   return (
-    <Component
-      {...rest}
-      {...attrs}
-      ref={surfaceRole === "page" ? undefined : lightRef}
-      data-radius={resolvedRadius}
-      data-shape={shape}
-      className={cn(radiusClass, className)}
-      style={style}
-    >
-      {children}
-    </Component>
+    <SurfaceAncestry.Provider value={glass ? surfaceRole : ancestor}>
+      <Component
+        {...rest}
+        {...attrs}
+        ref={lightRef}
+        data-radius={resolvedRadius}
+        data-shape={shape}
+        className={cn(radiusClass, className)}
+        style={style}
+      >
+        {children}
+      </Component>
+    </SurfaceAncestry.Provider>
   );
 });
