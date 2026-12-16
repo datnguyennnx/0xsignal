@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useConnection } from "wagmi";
+import { useWalletConnection } from "@/components/wallet-provider";
 import type { CancelOrdersRequest } from "@0xsignal/shared";
 import { useHyperliquidMeta } from "./use-hyperliquid-meta";
 import {
@@ -10,7 +10,7 @@ import { UnauthenticatedError } from "@/lib/api-base";
 
 export function useCancelOrdersMutation() {
   const queryClient = useQueryClient();
-  const { address, chainId } = useConnection();
+  const { address, chainId } = useWalletConnection();
   const { getAssetIndex } = useHyperliquidMeta();
   return useMutation({
     mutationFn: async (params: CancelOrdersRequest) => {

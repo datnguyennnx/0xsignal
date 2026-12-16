@@ -1,7 +1,11 @@
 import { useEffect, useRef, type RefObject } from "react";
 import { cn } from "cn";
 
-import { CONNECT_WALLET_KEYS, openConnectWallet } from "@/components/connect-wallet-loader";
+import {
+  CONNECT_WALLET_KEYS,
+  openConnectWallet,
+  warmConnectDialog,
+} from "@/components/connect-wallet-loader";
 import { Surface } from "@/components/surface/surface";
 import { Button } from "@/components/ui/button";
 import { useOwnAddress } from "@/hooks/use-effective-address";
@@ -191,6 +195,8 @@ export function OrderFormPanel({
             variant="outline"
             size="auto"
             className="min-h-(--control-h-sm) shrink-0 rounded-(--r-inner) bg-(--option-card-bg) px-2 type-label font-medium"
+            onPointerDown={warmConnectDialog}
+            onTouchStart={warmConnectDialog}
             onClick={() => {
               openConnectWallet(CONNECT_WALLET_KEYS.tradeOrderForm);
             }}

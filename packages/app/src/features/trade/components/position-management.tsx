@@ -6,6 +6,7 @@ import {
   CONNECT_WALLET_KEYS,
   ConnectWalletMount,
   openConnectWallet,
+  warmConnectDialog,
 } from "@/components/connect-wallet-loader";
 import { useOwnAddress } from "@/hooks/use-effective-address";
 import { useAuthStore } from "@/stores/use-auth-store";
@@ -38,7 +39,13 @@ function PositionManagementEmpty({ variant }: { variant: "fill" | "flow" }) {
   const rootClass = variant === "fill" ? `h-full ${ROOT_CLASS.flow}` : ROOT_CLASS.flow;
 
   return (
-    <Surface surfaceRole="card" radius="panel" className={`${rootClass} [&_thead]:hidden`}>
+    <Surface
+      surfaceRole="card"
+      radius="panel"
+      className={`${rootClass} [&_thead]:hidden`}
+      onPointerDown={warmConnectDialog}
+      onTouchStart={warmConnectDialog}
+    >
       <BalanceTable
         isChLoading={false}
         marginSummary={null}
@@ -68,6 +75,8 @@ function PositionManagementSignIn({ variant }: { variant: "fill" | "flow" }) {
           type="button"
           variant="outline"
           className="mt-2"
+          onPointerDown={warmConnectDialog}
+          onTouchStart={warmConnectDialog}
           onClick={() => {
             openConnectWallet(CONNECT_WALLET_KEYS.tradePositionManagement);
           }}

@@ -2,10 +2,10 @@
 import "../../test/setup";
 
 import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { act, waitFor } from "@testing-library/react";
+import { act, fireEvent, waitFor } from "@testing-library/react";
 import { createElement } from "react";
 
-import { CONNECT_WALLET_KEYS, ConnectWalletMount } from "@/components/connect-wallet-loader";
+import * as connectWalletLoader from "@/components/connect-wallet-loader";
 import type { AuthUser } from "@/lib/auth-session";
 import { refreshTokenPath } from "@/lib/route-registry";
 import { useAuthStore } from "@/stores/use-auth-store";
@@ -13,6 +13,8 @@ import { useAuthStore } from "@/stores/use-auth-store";
 import { jsonResponse, stubFetch } from "./fixtures";
 import { cleanup, renderDom } from "../../test/render";
 import { stubModule } from "../../test/isolate";
+
+const { CONNECT_WALLET_KEYS, ConnectWalletMount } = connectWalletLoader;
 
 const CH_DATA = {
   marginSummary: {
@@ -180,6 +182,28 @@ describe("public trade auth boundary", () => {
     await waitFor(() => {
       expect(view.queryByText("Sign in to trade")).toBeNull();
     });
+  });
+
+  test("the order-form connect CTA warms the flow on pointerdown and touchstart", () => {
+    resetAuth();
+    ownAddress = undefined;
+    let warmCalls = 0;
+    const warmStub = stubModule(connectWalletLoader, () => ({
+      warmConnectDialog: () => {
+        warmCalls += 1;
+      },
+    }));
+    try {
+      const view = renderOrderForm();
+      const button = view.getByRole("button", { name: "Connect Wallet" });
+
+      fireEvent.pointerDown(button);
+      fireEvent.touchStart(button);
+
+      expect(warmCalls).toBe(2);
+    } finally {
+      warmStub.restore();
+    }
   });
 });
 

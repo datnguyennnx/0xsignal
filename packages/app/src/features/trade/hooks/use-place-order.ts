@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useConnection } from "wagmi";
+import { useWalletConnection } from "@/components/wallet-provider";
 import type { PlaceOrderRequest } from "@/services/api";
 import { UnauthenticatedError } from "@/lib/api-base";
 import { useHyperliquidMeta } from "./use-hyperliquid-meta";
@@ -15,7 +15,7 @@ import { cancelAndInvalidateUserQueries, placeOrderUserQueryKeys } from "./user-
  */
 export function usePlaceOrder(onError?: (err: Error) => void) {
   const queryClient = useQueryClient();
-  const { address, chainId } = useConnection();
+  const { address, chainId } = useWalletConnection();
   const { getPrecision } = useHyperliquidMeta();
 
   return useMutation({

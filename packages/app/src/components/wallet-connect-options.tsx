@@ -1,16 +1,15 @@
-import type { CSSProperties, ReactNode } from "react";
-import { WalletCoinbase, WalletMetamask } from "@web3icons/react";
+import type { ReactNode } from "react";
 
+import { Coinbase, Metamask } from "@/components/icons/brands";
 import { WALLET_LABELS, type WalletId } from "@/components/connect-wallet-utils";
 import { surfaceAttrs } from "@/components/surface/surface-attrs";
-import { useLightRef } from "@/lib/light/use-light-ref";
 
 export type { ConnectStatus, WalletId } from "@/components/connect-wallet-utils";
 export { walletIdForConnector } from "@/components/connect-wallet-utils";
 
 const WALLET_ICONS = {
-  metamask: WalletMetamask,
-  coinbase: WalletCoinbase,
+  metamask: Metamask,
+  coinbase: Coinbase,
 } as const;
 
 const CONTROL_SURFACE = surfaceAttrs({ role: "control" });
@@ -22,7 +21,6 @@ const ROW_CLASS =
   "motion-control flex min-h-(--control-h-cta) w-full cursor-pointer items-center gap-(--control-gap) px-(--control-px) py-(--control-gap) text-left text-foreground focus-ring data-active:text-(--selected-ink) disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-(--state-disabled-opacity)";
 
 export interface ConnectOptionRowProps {
-  readonly index: number;
   readonly selected: boolean;
   readonly disabled?: boolean;
   readonly tabIndex: number;
@@ -33,7 +31,6 @@ export interface ConnectOptionRowProps {
 }
 
 export function ConnectOptionRow({
-  index,
   selected,
   disabled = false,
   tabIndex,
@@ -42,11 +39,6 @@ export function ConnectOptionRow({
   onFocus,
   children,
 }: ConnectOptionRowProps) {
-  const lightRef = useLightRef();
-  const staggerStyle: CSSProperties & Record<`--${string}`, string> = {
-    "--i": String(index),
-  };
-
   return (
     <button
       type="button"
@@ -54,16 +46,11 @@ export function ConnectOptionRow({
       aria-selected={selected}
       data-active={selected ? "" : undefined}
       {...CONTROL_SURFACE}
-      ref={(node) => {
-        const cleanup = lightRef(node);
-        buttonRef(node);
-        return cleanup;
-      }}
+      ref={buttonRef}
       data-shape="rect"
       tabIndex={tabIndex}
       disabled={disabled}
-      style={staggerStyle}
-      className={`${ROW_CLASS} state-enter connect-option-enter`}
+      className={ROW_CLASS}
       onClick={onSelect}
       onFocus={onFocus}
     >
@@ -81,7 +68,7 @@ export function WalletOptionRow({
   return (
     <ConnectOptionRow {...row}>
       <span className={CONNECT_ICON_TILE_CLASS}>
-        <Icon size={32} aria-hidden="true" className="size-(--icon-lg)" />
+        <Icon aria-hidden="true" className="size-(--icon-lg)" />
       </span>
       <span className="min-w-0 flex-1 truncate type-control font-medium">
         {WALLET_LABELS[wallet]}

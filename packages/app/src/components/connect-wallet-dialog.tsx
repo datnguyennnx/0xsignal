@@ -1,4 +1,6 @@
-import { ConnectWalletDialogPanels } from "@/components/connect-wallet-panels";
+import { createElement, useEffect, useSyncExternalStore } from "react";
+
+import { ConnectWalletPanelsSkeleton } from "@/components/connect-wallet-loading";
 import { ConnectWalletSheet } from "@/components/connect-wallet-sheet";
 import {
   Dialog,
@@ -13,6 +15,41 @@ import { resolveOverlayPresentation } from "@/components/overlays/overlay-policy
 import { WalletProvider } from "@/components/wallet-provider";
 import { useFormFactor } from "@/lib/form-factor";
 
+type ConnectWalletPanelsModule = typeof import("@/components/connect-wallet-panels");
+type ConnectWalletPanelsComponent = ConnectWalletPanelsModule["ConnectWalletDialogPanels"];
+
+let loadedPanels: ConnectWalletPanelsComponent | null = null;
+let panelsPromise: Promise<ConnectWalletPanelsModule> | null = null;
+const panelsListeners = new Set<() => void>();
+
+function loadConnectWalletPanels(): Promise<ConnectWalletPanelsModule> {
+  panelsPromise ??= import("@/components/connect-wallet-panels").then(
+    (module) => {
+      loadedPanels = module.ConnectWalletDialogPanels;
+      for (const listener of panelsListeners) listener();
+      return module;
+    },
+    (error: unknown) => {
+      panelsPromise = null;
+      throw error;
+    },
+  );
+  return panelsPromise;
+}
+
+void loadConnectWalletPanels();
+
+function subscribeLoadedPanels(listener: () => void): () => void {
+  panelsListeners.add(listener);
+  return () => {
+    panelsListeners.delete(listener);
+  };
+}
+
+function loadedPanelsSnapshot(): ConnectWalletPanelsComponent | null {
+  return loadedPanels;
+}
+
 interface ConnectWalletDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -22,9 +59,25 @@ const CONNECT_WALLET_TITLE = "Connect Wallet";
 const CONNECT_WALLET_DESCRIPTION = "Connect a wallet to trade, or sign in to keep your data.";
 
 export function ConnectWalletDialog(props: ConnectWalletDialogProps) {
+  return <ConnectWalletDialogContent {...props} />;
+}
+
+function ConnectWalletPanels({
+  open,
+  onOpenChange,
+  layout,
+}: ConnectWalletDialogProps & { readonly layout: "split" | "stacked" }) {
+  const Panels = useSyncExternalStore(subscribeLoadedPanels, loadedPanelsSnapshot, () => null);
+
+  useEffect(() => {
+    if (Panels !== null) return;
+    void loadConnectWalletPanels().catch(() => null);
+  }, [Panels]);
+
+  const fallback = <ConnectWalletPanelsSkeleton layout={layout} />;
   return (
-    <WalletProvider>
-      <ConnectWalletDialogContent {...props} />
+    <WalletProvider fallback={fallback}>
+      {Panels === null ? fallback : createElement(Panels, { open, onOpenChange, layout })}
     </WalletProvider>
   );
 }
@@ -41,7 +94,7 @@ function ConnectWalletDialogContent({ open, onOpenChange }: ConnectWalletDialogP
         title={CONNECT_WALLET_TITLE}
         description={CONNECT_WALLET_DESCRIPTION}
       >
-        <ConnectWalletDialogPanels open={open} onOpenChange={onOpenChange} layout="stacked" />
+        <ConnectWalletPanels open={open} onOpenChange={onOpenChange} layout="stacked" />
       </ConnectWalletSheet>
     );
   }
@@ -56,7 +109,7 @@ function ConnectWalletDialogContent({ open, onOpenChange }: ConnectWalletDialogP
           <DialogDescription>{CONNECT_WALLET_DESCRIPTION}</DialogDescription>
         </DialogHeader>
         <DialogBody>
-          <ConnectWalletDialogPanels open={open} onOpenChange={onOpenChange} layout="split" />
+          <ConnectWalletPanels open={open} onOpenChange={onOpenChange} layout="split" />
         </DialogBody>
       </DialogContent>
     </Dialog>

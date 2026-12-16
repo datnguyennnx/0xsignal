@@ -29,6 +29,7 @@ const openNavConnectWallet = (): void => {
 interface AccountMenuItem {
   label: string;
   onSelect: () => void;
+  onWarm?: () => void;
 }
 
 function AccountMenu({ label, items }: { label: string; items: AccountMenuItem[] }) {
@@ -42,6 +43,8 @@ function AccountMenu({ label, items }: { label: string; items: AccountMenuItem[]
           <DropdownMenuItem
             key={item.label}
             onClick={item.onSelect}
+            onPointerDown={item.onWarm}
+            onTouchStart={item.onWarm}
             className="flex cursor-pointer items-center gap-inline px-2 py-1 type-label font-medium text-muted-foreground hover:bg-(--control-hover-bg) hover:text-foreground motion-control"
           >
             {item.label}
@@ -59,7 +62,13 @@ interface ConnectWalletActionProps {
 
 export function ConnectWalletAction({ onConnect, onWarm }: ConnectWalletActionProps) {
   return (
-    <Button variant="accent" className={ACTION_CLASS} onPointerDown={onWarm} onClick={onConnect}>
+    <Button
+      variant="accent"
+      className={ACTION_CLASS}
+      onPointerDown={onWarm}
+      onTouchStart={onWarm}
+      onClick={onConnect}
+    >
       Connect Wallet
     </Button>
   );
@@ -132,6 +141,7 @@ function WalletNav({ onConnect, onWarm }: ConnectWalletActionProps) {
           {
             label: "Connect Wallet",
             onSelect: onConnect,
+            onWarm,
           },
           ...signOutItem,
         ]}

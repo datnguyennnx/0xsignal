@@ -7,6 +7,7 @@ import {
   CONNECT_WALLET_KEYS,
   ConnectWalletMount,
   openConnectWallet,
+  warmConnectDialog,
 } from "@/components/connect-wallet-loader";
 import { WalletProvider } from "@/components/wallet-provider";
 import { useOwnAddress } from "@/hooks/use-effective-address";
@@ -33,7 +34,13 @@ export function PortfolioView() {
       <PortfolioOverview />
 
       {address === undefined ? (
-        <Surface surfaceRole="card" radius="panel" className={POSITION_PANEL_FLOW_CLASS}>
+        <Surface
+          surfaceRole="card"
+          radius="panel"
+          className={POSITION_PANEL_FLOW_CLASS}
+          onPointerDown={warmConnectDialog}
+          onTouchStart={warmConnectDialog}
+        >
           <Region
             state={POSITIONS_EMPTY}
             label="Position management"
@@ -65,6 +72,8 @@ export function PortfolioView() {
                 <Button
                   type="button"
                   variant="outline"
+                  onPointerDown={warmConnectDialog}
+                  onTouchStart={warmConnectDialog}
                   onClick={() => {
                     openConnectWallet(CONNECT_WALLET_KEYS.portfolioPositions);
                   }}

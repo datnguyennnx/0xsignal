@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useConnection } from "wagmi";
 
 import { ConnectWalletAddressForm } from "@/components/connect-wallet-address-form";
@@ -14,6 +14,7 @@ import {
   SocialDetail,
   SocialOptionRow,
   WalletLinkNotice,
+  WalletLinkRetryMount,
   type AuthPanelState,
   useSignInPanel,
 } from "@/components/login-providers";
@@ -187,6 +188,7 @@ export function ConnectWalletDialogPanels({
 
   return (
     <div className="@container" data-wallet-layout={layout}>
+      {pendingAddress !== null && <WalletLinkRetryMount />}
       {layout === "split" ? (
         <div className="grid grid-cols-1 gap-stack @min-[36rem]:grid-cols-[minmax(0,4fr)_1px_minmax(0,6fr)]">
           {optionsColumn}
@@ -255,10 +257,6 @@ function ConnectOptionsColumn({
     focusOption(next);
   };
 
-  const addressStaggerStyle: CSSProperties & Record<`--${string}`, string> = {
-    "--i": String(options.length),
-  };
-
   return (
     <div className="flex min-w-0 flex-col gap-stack">
       <div
@@ -274,7 +272,6 @@ function ConnectOptionsColumn({
             {walletOptions.map((selection, index) => (
               <WalletOptionRow
                 key={selectionKey(selection)}
-                index={index}
                 wallet={selection.wallet}
                 selected={selectedKey === selectionKey(selection)}
                 disabled={walletPending}
@@ -309,7 +306,6 @@ function ConnectOptionsColumn({
                 return (
                   <SocialOptionRow
                     key={selectionKey(selection)}
-                    index={flatIndex}
                     provider={selection.provider}
                     selected={selectedKey === selectionKey(selection)}
                     disabled={authPending}
@@ -334,10 +330,7 @@ function ConnectOptionsColumn({
       {pendingAddress !== null && !isAuthenticated && (
         <WalletLinkNotice busy={authPending} onSelect={onSelectSocial} />
       )}
-      <fieldset
-        style={addressStaggerStyle}
-        className="state-enter connect-option-enter flex flex-col gap-(--control-gap) border-0 p-0"
-      >
+      <fieldset className="flex flex-col gap-(--control-gap) border-0 p-0">
         <legend className="type-label text-muted-foreground">Address</legend>
         <ConnectWalletAddressForm onNavigate={onAddressNavigate} />
       </fieldset>

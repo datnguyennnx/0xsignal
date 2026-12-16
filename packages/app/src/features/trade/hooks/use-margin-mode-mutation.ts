@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useConnection } from "wagmi";
+import { useWalletConnection } from "@/components/wallet-provider";
 import { toast } from "sonner";
 import type { UpdateLeverageRequest } from "@/services/api";
 import { cancelAndInvalidateUserQueries, marginModeUserQueryKeys } from "./user-query-invalidation";
@@ -25,7 +25,7 @@ export function useMarginModeMutation({
   onOpenChange,
 }: UseMarginModeMutationParams) {
   const queryClient = useQueryClient();
-  const { address, chainId } = useConnection();
+  const { address, chainId } = useWalletConnection();
 
   const mutation = useMutation({
     mutationFn: async (params: UpdateLeverageRequest) => {

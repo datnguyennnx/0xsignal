@@ -74,8 +74,6 @@ export function useSignInPanel(): SignInPanel {
   const [state, setState] = useState<AuthPanelState>({ kind: "idle" });
   const controllerRef = useRef<AbortController | null>(null);
 
-  useWalletLinkRetry();
-
   useEffect(
     () => () => {
       controllerRef.current?.abort();
@@ -157,6 +155,11 @@ export function useSignInPanel(): SignInPanel {
   };
 
   return { isAuthenticated, state, start, cancel };
+}
+
+export function WalletLinkRetryMount() {
+  useWalletLinkRetry();
+  return null;
 }
 
 export function SocialOptionRow({

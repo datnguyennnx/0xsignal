@@ -1,6 +1,7 @@
 import { memo } from "react";
 import { TableBody, TableRow, TableCell } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
+import { warmConnectDialog } from "@/components/connect-wallet-loader";
 import { EmptyState } from "@/components/empty-state";
 import { formatCompactUsd } from "@/core/utils/formatters";
 import { useOwnAddress, useWhaleAddress } from "@/hooks/use-effective-address";
@@ -22,6 +23,8 @@ export function PositionsConnectAction({ context }: { context: ConnectWalletKey 
   return (
     <Button
       variant="outline"
+      onPointerDown={warmConnectDialog}
+      onTouchStart={warmConnectDialog}
       onClick={() => {
         useAppStore.getState().openConnectWallet(context);
       }}

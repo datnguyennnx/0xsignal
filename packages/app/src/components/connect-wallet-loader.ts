@@ -1,29 +1,54 @@
-import {
-  createElement,
-  lazy,
-  Suspense,
-  useCallback,
-  useEffect,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { createElement, useCallback, useEffect, useState, useSyncExternalStore } from "react";
 
+import { ConnectWalletLoadingShell } from "@/components/connect-wallet-loading";
+import { requestWalletRuntime, scheduleIdlePrewarm } from "@/components/wallet-runtime";
 import { useAppStore, CONNECT_WALLET_KEYS, type ConnectWalletKey } from "@/stores/use-app-store";
 
 export { CONNECT_WALLET_KEYS, type ConnectWalletKey };
 
-const loadConnectDialog = () => import("@/components/connect-wallet-dialog");
+type ConnectWalletDialogModule = typeof import("@/components/connect-wallet-dialog");
+type ConnectWalletDialogComponent = ConnectWalletDialogModule["ConnectWalletDialog"];
 
-const ConnectWalletDialogLazy = lazy(async () => {
-  const { ConnectWalletDialog } = await loadConnectDialog();
-  return { default: ConnectWalletDialog };
-});
+let loadedDialog: ConnectWalletDialogComponent | null = null;
+let dialogPromise: Promise<ConnectWalletDialogModule> | null = null;
+const dialogListeners = new Set<() => void>();
+
+function loadConnectDialog(): Promise<ConnectWalletDialogModule> {
+  dialogPromise ??= import("@/components/connect-wallet-dialog").then(
+    (module) => {
+      loadedDialog = module.ConnectWalletDialog;
+      for (const listener of dialogListeners) listener();
+      return module;
+    },
+    (error: unknown) => {
+      dialogPromise = null;
+      throw error;
+    },
+  );
+  return dialogPromise;
+}
+
+const loadConnectPanels = () => import("@/components/connect-wallet-panels");
+
+function subscribeLoadedDialog(listener: () => void): () => void {
+  dialogListeners.add(listener);
+  return () => {
+    dialogListeners.delete(listener);
+  };
+}
+
+function loadedDialogSnapshot(): ConnectWalletDialogComponent | null {
+  return loadedDialog;
+}
 
 export function warmConnectDialog(): void {
-  void loadConnectDialog();
+  requestWalletRuntime();
+  void loadConnectDialog().catch(() => null);
+  void loadConnectPanels().catch(() => null);
 }
 
 export function openConnectWallet(mountKey: ConnectWalletKey): void {
+  warmConnectDialog();
   useAppStore.getState().openConnectWallet(mountKey);
 }
 
@@ -67,6 +92,7 @@ function subscribeClaims(listener: () => void): () => void {
 
 export function ConnectWalletMount({ mountKey }: { mountKey: ConnectWalletKey }) {
   const [owner] = useState(() => Symbol(mountKey));
+  const Dialog = useSyncExternalStore(subscribeLoadedDialog, loadedDialogSnapshot, () => null);
 
   const owns = useSyncExternalStore(
     subscribeClaims,
@@ -81,21 +107,25 @@ export function ConnectWalletMount({ mountKey }: { mountKey: ConnectWalletKey })
     };
   }, [mountKey, owner]);
 
+  useEffect(() => scheduleIdlePrewarm(warmConnectDialog), []);
+
   const open = useAppStore((s) => s.connectWalletOpen[mountKey] ?? false);
   const close = useCallback(() => {
     useAppStore.getState().closeConnectWallet(mountKey);
   }, [mountKey]);
 
-  if (!owns || !open) return null;
+  useEffect(() => {
+    if (!owns || !open || Dialog !== null) return;
+    void loadConnectDialog().catch(() => null);
+  }, [Dialog, open, owns]);
 
-  return createElement(
-    Suspense,
-    { fallback: null },
-    createElement(ConnectWalletDialogLazy, {
-      open: true,
-      onOpenChange: (next: boolean) => {
-        if (!next) close();
-      },
-    }),
-  );
+  if (!owns || !open) return null;
+  if (Dialog === null) return createElement(ConnectWalletLoadingShell);
+
+  return createElement(Dialog, {
+    open: true,
+    onOpenChange: (next: boolean) => {
+      if (!next) close();
+    },
+  });
 }

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Loader2 } from "lucide-react";
-import { WalletCoinbase, WalletMetamask } from "@web3icons/react";
 
+import { Coinbase, Metamask } from "@/components/icons/brands";
 import {
   WALLET_INSTALL_URLS,
   WALLET_LABELS,
@@ -19,10 +19,10 @@ const HEADING_CLASS = "type-title font-semibold text-balance";
 const BODY_CLASS = "type-body text-pretty text-muted-foreground";
 
 function WalletIcon({ wallet }: { wallet: WalletId }) {
-  const Icon = wallet === "metamask" ? WalletMetamask : WalletCoinbase;
+  const Icon = wallet === "metamask" ? Metamask : Coinbase;
   return (
     <span className={CONNECT_ICON_TILE_CLASS}>
-      <Icon size={32} aria-hidden="true" className="size-(--icon-lg)" />
+      <Icon aria-hidden="true" className="size-(--icon-lg)" />
     </span>
   );
 }

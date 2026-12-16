@@ -1,6 +1,16 @@
 /// <reference types="bun-types" />
 import "../../test/setup";
-import { afterAll, afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  mock,
+  spyOn,
+  test,
+} from "bun:test";
 import { Window } from "happy-dom";
 import { createElement, useState } from "react";
 import { MemoryRouter, useLocation } from "react-router";
@@ -198,6 +208,7 @@ const sonner = stubModule(realSonner, () => ({
 }));
 
 const realLink = await import("@/services/wallet/link");
+const walletRuntime = await import("@/components/wallet-runtime");
 const realLinkWallet = realLink.linkWalletWithSignature;
 let linkCalls = 0;
 let linkMode: "real" | "linked" = "real";
@@ -234,6 +245,7 @@ function setEthereum(provider: InjectedWallet): void {
 
 const { ConnectWalletDialog } = await import("./connect-wallet-dialog");
 const { useAuthStore } = await import("@/stores/use-auth-store");
+const { useAppStore } = await import("@/stores/use-app-store");
 const { cleanup, fireEvent, renderDom } = await import("../../test/render");
 
 const INVALID_ERROR = "Enter a valid address (0x followed by 40 hex characters).";
@@ -388,10 +400,20 @@ async function typeAddress(
   return input;
 }
 
+beforeAll(async () => {
+  setViewport(120);
+  const view = renderDom(dialogUi());
+  await waitFor(() => {
+    expect(view.getByRole("tab", { name: "MetaMask" })).not.toBeNull();
+  });
+  cleanup();
+});
+
 beforeEach(() => {
   reducedMotion.matches = false;
   setViewport(120);
   document.body.style.overflow = "";
+  useAppStore.setState({ connectWalletOpen: {} });
   signInStore();
   toastErrors = [];
   linkCalls = 0;
@@ -409,6 +431,7 @@ afterEach(() => {
   cleanup();
   restoreViewport();
   signOutStore();
+  useAppStore.setState({ connectWalletOpen: {} });
   globalThis.fetch = realFetch;
   if (savedOpen !== null) window.open = savedOpen;
   savedOpen = null;
@@ -447,6 +470,75 @@ describe("ConnectWalletDialog", () => {
     expect(dialog.dataset.layout).toBe("split");
     expect(dialog.querySelector('[data-wallet-layout="split"]')).not.toBeNull();
     expect(document.querySelector('[data-presentation="sheet"]')).toBeNull();
+  });
+
+  test("paints the shell and a panels skeleton while the panels chunk loads", async () => {
+    const specifier = "./connect-wallet-dialog?panels-pending";
+    const pendingDialog = (await import(specifier)) as typeof import("./connect-wallet-dialog");
+    const view = renderDom(
+      createElement(
+        QueryClientProvider,
+        { client: queryClient },
+        createElement(
+          MemoryRouter,
+          { initialEntries: ["/"] },
+          createElement(pendingDialog.ConnectWalletDialog, { open: true, onOpenChange: () => {} }),
+        ),
+      ),
+    );
+
+    expect(view.getByRole("dialog", { name: "Connect Wallet" })).not.toBeNull();
+    const skeleton = view.baseElement.querySelector<HTMLElement>("[data-wallet-panels-loading]");
+    expect(skeleton).not.toBeNull();
+    expect(skeleton?.getAttribute("aria-busy")).toBe("true");
+    expect(view.getByText("Loading wallet options")).not.toBeNull();
+    expect(view.queryAllByRole("tab")).toHaveLength(0);
+
+    await waitFor(() => {
+      expect(view.getByRole("tab", { name: "MetaMask" })).not.toBeNull();
+    });
+    expect(view.baseElement.querySelector("[data-wallet-panels-loading]")).toBeNull();
+  });
+
+  test("the wallet mount paints a loading shell while the dialog chunk loads", async () => {
+    const specifier = "./connect-wallet-loader?loading-shell";
+    const loader = (await import(specifier)) as typeof import("./connect-wallet-loader");
+    const key = loader.CONNECT_WALLET_KEYS.nav;
+    useAppStore.getState().openConnectWallet(key);
+    const view = renderDom(
+      createElement(
+        QueryClientProvider,
+        { client: queryClient },
+        createElement(
+          MemoryRouter,
+          { initialEntries: ["/"] },
+          createElement(loader.ConnectWalletMount, { mountKey: key }),
+        ),
+      ),
+    );
+
+    const loading = view.baseElement.querySelector<HTMLElement>("[data-wallet-loading]");
+    expect(loading).not.toBeNull();
+    expect(loading?.getAttribute("aria-busy")).toBe("true");
+    expect(view.getByText("Loading wallet connect")).not.toBeNull();
+
+    await waitFor(() => {
+      expect(view.getByRole("dialog", { name: "Connect Wallet" })).not.toBeNull();
+    });
+    expect(view.baseElement.querySelector("[data-wallet-loading]")).toBeNull();
+  });
+
+  test("option rows and the address fieldset paint visible with no stagger", () => {
+    const view = renderDialog();
+    const row = view.getByRole("tab", { name: "MetaMask" });
+    const address = view.getByRole("group", { name: "Address" });
+
+    for (const element of [row, address]) {
+      expect(element.className).not.toContain("connect-option-enter");
+      expect(element.className).not.toContain("state-enter");
+      expect(element.className).not.toContain("opacity-0");
+      expect(element.getAttribute("style")).toBeNull();
+    }
   });
 
   test("is one named dialog with the grouped options and the explainer", () => {
@@ -858,6 +950,57 @@ describe("ConnectWalletDialog", () => {
       expect(sheet.dataset.detent).toBe("large");
     });
 
+    test("preloaded mounts open the sheet and tabs synchronously on every mount", async () => {
+      const specifier = "./connect-wallet-loader?preloaded-sheet";
+      const loader = (await import(specifier)) as typeof import("./connect-wallet-loader");
+      const key = loader.CONNECT_WALLET_KEYS.nav;
+      const runtimeStub = stubModule(walletRuntime, () => ({
+        requestWalletRuntime: () => {},
+      }));
+      try {
+        loader.warmConnectDialog();
+        await act(async () => {
+          await new Promise((resolve) => {
+            setTimeout(resolve, 0);
+          });
+        });
+      } finally {
+        runtimeStub.restore();
+      }
+      const mount = () => {
+        useAppStore.getState().openConnectWallet(key);
+        return renderDom(
+          createElement(
+            QueryClientProvider,
+            { client: queryClient },
+            createElement(
+              MemoryRouter,
+              { initialEntries: ["/"] },
+              createElement(loader.ConnectWalletMount, { mountKey: key }),
+            ),
+          ),
+        );
+      };
+
+      const first = mount();
+
+      expect(first.baseElement.querySelector("[data-wallet-loading]")).toBeNull();
+      expect(first.queryByText("Loading wallet connect")).toBeNull();
+      expect(first.baseElement.querySelector("[data-wallet-panels-loading]")).toBeNull();
+      expect(first.getByRole("dialog", { name: "Connect Wallet" }).dataset.presentation).toBe(
+        "sheet",
+      );
+      expect(first.getByRole("tab", { name: "MetaMask" })).not.toBeNull();
+
+      first.unmount();
+      useAppStore.setState({ connectWalletOpen: {} });
+      const second = mount();
+
+      expect(second.queryByText("Loading wallet connect")).toBeNull();
+      expect(second.baseElement.querySelector("[data-wallet-panels-loading]")).toBeNull();
+      expect(second.getByRole("tab", { name: "MetaMask" })).not.toBeNull();
+    });
+
     test("renders one sheet and no desktop dialog frame", () => {
       signOutStore();
       const view = renderDialog();
@@ -907,7 +1050,7 @@ describe("ConnectWalletDialog", () => {
       expect(sheet.contains(document.activeElement)).toBe(true);
       expect(sheet.querySelector("[data-sheet-drag-handle]")).not.toBeNull();
       expect(within(sheet).queryByRole("button", { name: "Close" })).toBeNull();
-      expect(sheet.querySelector('[aria-label="Close"]')).toBeNull();
+      expect(sheet.querySelector('[data-slot="sheet-header-close"]')).toBeNull();
 
       fireEvent.keyDown(sheet, { key: "Escape" });
 
