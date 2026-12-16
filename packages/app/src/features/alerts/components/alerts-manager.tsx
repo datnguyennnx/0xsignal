@@ -1,6 +1,10 @@
 import { EmptyState } from "@/components/empty-state";
 import { ErrorState } from "@/components/error-state";
-import { CONNECT_WALLET_KEYS, openConnectWallet } from "@/components/connect-wallet-loader";
+import {
+  CONNECT_WALLET_KEYS,
+  openConnectWallet,
+  warmConnectDialog,
+} from "@/components/connect-wallet-loader";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { AsyncState } from "@/lib/async-state";
@@ -13,18 +17,26 @@ import { AlertRow } from "./alert-row";
 
 const SKELETON_KEYS = ["alert-skeleton-1", "alert-skeleton-2", "alert-skeleton-3"];
 
+function AlertSkeletonRow() {
+  return (
+    <div className="flex min-h-[3.5rem] items-center gap-4 py-3">
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <Skeleton className="h-[1.25em] w-2/5 type-control" />
+        <Skeleton className="h-[1.2em] w-3/5 type-label" />
+      </div>
+      <div className="flex shrink-0 items-center gap-2">
+        <Skeleton className="h-[1.25rem] w-[2.25rem] rounded-full" />
+        <Skeleton className="size-[2.25rem]" />
+      </div>
+    </div>
+  );
+}
+
 function AlertsSkeleton() {
   return (
     <div aria-busy="true" className="divide-y divide-border">
       {SKELETON_KEYS.map((key) => (
-        <div key={key} className="flex min-h-[3.5rem] items-center gap-4 py-3">
-          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-            <Skeleton className="h-[1.35em] w-2/5 type-data" />
-            <Skeleton className="h-[1.2em] w-3/5 type-label" />
-          </div>
-          <Skeleton className="h-control w-16" />
-          <Skeleton className="size-icon" />
-        </div>
+        <AlertSkeletonRow key={key} />
       ))}
     </div>
   );
@@ -33,9 +45,29 @@ function AlertsSkeleton() {
 /** The boot refresh decides the session before any alert query is enabled. */
 export function AlertsAuthLoading() {
   return (
-    <output aria-busy="true" aria-label="Loading alerts" className="flex flex-col gap-[1.5rem]">
-      <Skeleton className="h-7 w-28" />
-      <Skeleton className="h-[15rem] w-full" />
+    <output
+      aria-busy="true"
+      aria-label="Loading alerts"
+      className="flex flex-col gap-stack lg:gap-section"
+    >
+      <div className="flex flex-col gap-2">
+        <div className="flex items-center justify-between gap-3">
+          <Skeleton className="h-[1.35em] w-28 type-title" />
+          <Skeleton className="h-control w-24 shrink-0" />
+        </div>
+        <Skeleton className="h-[1.35em] w-3/5 type-data" />
+      </div>
+      <div className="flex flex-col gap-inline">
+        <div className="flex items-baseline justify-between gap-4">
+          <Skeleton className="h-[1.2em] w-20 type-label" />
+          <Skeleton className="h-[1.2em] w-12 type-label" />
+        </div>
+        <div aria-hidden="true" className="divide-y divide-border">
+          {SKELETON_KEYS.map((key) => (
+            <AlertSkeletonRow key={key} />
+          ))}
+        </div>
+      </div>
     </output>
   );
 }
@@ -48,6 +80,8 @@ export function AlertsSignedOut() {
       action={
         <Button
           variant="outline"
+          onPointerDown={warmConnectDialog}
+          onTouchStart={warmConnectDialog}
           onClick={() => {
             openConnectWallet(CONNECT_WALLET_KEYS.nav);
           }}

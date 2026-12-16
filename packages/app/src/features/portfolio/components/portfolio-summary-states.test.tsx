@@ -11,6 +11,8 @@ const EMPTY_COPY = {
   description: "Connect your wallet to see your portfolio.",
 };
 
+const ignorePeriod = (): void => undefined;
+
 const gate = (state: Parameters<typeof PortfolioSummaryGate>[0]["state"]): string =>
   renderMarkup(
     <PortfolioSummaryGate state={state} empty={EMPTY_COPY}>
@@ -42,21 +44,47 @@ describe("PortfolioSummaryGate", () => {
 });
 
 describe("PortfolioSummaryHeader", () => {
-  test("keeps the timeframe control and all period options", () => {
+  test("renders the scope label without a second timeframe control", () => {
+    const html = renderMarkup(
+      <PortfolioSummaryHeader selectedPeriod="month" onPeriodChange={ignorePeriod} />,
+    );
+
+    expect(html).toContain("Perps + Spot + Vaults");
+    expect(html).not.toContain('aria-label="Timeframe"');
+    expect(html).not.toContain('role="radiogroup"');
+    expect(html).not.toContain('type="radio"');
+    expect(html).not.toContain("<select");
+    expect(html).not.toContain("<option");
+    expect(html).not.toContain("1D");
+    expect(html).not.toContain("7D");
+    expect(html).not.toContain("30D");
+  });
+
+  test("leaves period selection to the chart-owned timeframe control", () => {
+    let changes = 0;
     const html = renderMarkup(
       <PortfolioSummaryHeader
-        selectedPeriod="month"
+        selectedPeriod="week"
         onPeriodChange={() => {
-          /* noop */
+          changes += 1;
         }}
       />,
     );
 
+    expect(html).not.toContain('aria-label="Timeframe"');
+    expect(html).not.toContain('type="radio"');
+    expect(changes).toBe(0);
+  });
+
+  test("expanded also omits the native timeframe select", () => {
+    const html = renderMarkup(
+      <PortfolioSummaryHeader selectedPeriod="month" onPeriodChange={ignorePeriod} />,
+    );
+
     expect(html).toContain("Perps + Spot + Vaults");
-    expect(html).toContain('aria-label="Timeframe"');
-    expect(html.match(/<option/g)).toHaveLength(4);
-    for (const label of ["1D", "7D", "30D", "All"]) {
-      expect(html).toContain(label);
-    }
+    expect(html).not.toContain('aria-label="Timeframe"');
+    expect(html).not.toContain("<select");
+    expect(html).not.toContain("<option");
+    expect(html).not.toContain('role="radiogroup"');
   });
 });

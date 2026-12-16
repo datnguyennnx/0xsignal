@@ -197,6 +197,9 @@ describe("mobile alerts page", () => {
     expect(cards).toHaveLength(2);
     expect(cards[0]?.dataset.enabled).toBe("true");
     expect(cards[1]?.dataset.enabled).toBe("false");
+    expect(cards[0]?.className).not.toContain("border-border");
+    expect(cards[1]?.className).not.toContain("border-border");
+    expect(view.getByText("Paused").className).not.toContain("border-border");
 
     const text = view.container.textContent ?? "";
     expect(text).toContain("BTC breakout");
@@ -213,10 +216,37 @@ describe("mobile alerts page", () => {
     expect(view.getByRole("button", { name: "Delete alert Paused ETH alert" })).toBeDefined();
   });
 
+  test("loading paints three flat alert-card skeletons with dl rows and a live output", () => {
+    alertsState = { status: "loading" };
+    panel = { ...makePanel(), state: { status: "loading" } };
+
+    const view = renderPage();
+    const output = view.container.querySelector('output[aria-busy="true"]');
+    expect(output?.textContent).toContain("Loading alerts");
+
+    const cards = view.container.querySelectorAll<HTMLElement>("[data-mobile-alert-skeleton]");
+    expect(cards).toHaveLength(3);
+    for (const card of cards) {
+      expect(card.getAttribute("aria-hidden")).toBe("true");
+      expect(card.className).toContain("p-panel");
+      expect(card.querySelectorAll("dl > div")).toHaveLength(4);
+      expect(card.querySelector('[data-role="card"]')).toBeNull();
+    }
+    expect(view.container.querySelectorAll("[data-mobile-alert]").length).toBe(0);
+  });
+
   test("opens the existing AlertSheet dialog from the compact header", () => {
     const view = renderPage();
+    const newAlert = view.getByRole("button", { name: "New alert" });
 
-    fireEvent.click(view.getByRole("button", { name: "New alert" }));
+    expect("mobileGlassButton" in newAlert.dataset).toBe(false);
+    expect(newAlert.dataset.role).toBe("control");
+    expect("material" in newAlert.dataset).toBe(false);
+    expect(newAlert.dataset.semanticFill).toBe("");
+    expect(newAlert.dataset.shape).toBe("capsule");
+    expect(newAlert.className).toContain("hit-area");
+
+    fireEvent.click(newAlert);
 
     const dialog = view.getByRole("dialog");
     expect(within(dialog).getByText("New alert")).toBeDefined();
@@ -275,6 +305,19 @@ describe("mobile delivery panel", () => {
 
     expect(unlinkChannel).toHaveBeenCalledWith(channelRow);
     expect(fetchCalls).toHaveLength(0);
+  });
+
+  test("loading renders two card shells and a live output", () => {
+    panel = { ...makePanel(), state: { status: "loading" } };
+
+    const view = renderDom(<MobileDeliveryPanel />);
+    expect(view.container.querySelector('output[aria-busy="true"]')?.textContent).toContain(
+      "Loading delivery channels",
+    );
+    const cards = view.container.querySelectorAll<HTMLElement>('[data-role="card"]');
+    expect(cards).toHaveLength(2);
+    expect(cards[0]?.querySelectorAll('[data-slot="skeleton"]').length).toBeGreaterThan(0);
+    expect(cards[0]?.querySelector("button")).toBeNull();
   });
 
   test("offers connect while disconnected and preserves loading and error states", () => {

@@ -3,10 +3,12 @@ import "../../../../test/setup";
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { createElement, type ReactNode } from "react";
 import { MemoryRouter } from "react-router";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { waitFor } from "@testing-library/react";
 
 import * as walletProviderModule from "@/components/wallet-provider";
 import * as connectWalletDialogModule from "@/components/connect-wallet-dialog";
+import * as connectWalletLoaderModule from "@/components/connect-wallet-loader";
 import * as positionManagementModule from "@/features/trade/components/position-management";
 import * as portfolioOverviewModule from "@/features/portfolio/components/portfolio-overview";
 import * as effectiveAddressModule from "@/hooks/use-effective-address";
@@ -20,6 +22,35 @@ const realFetch = globalThis.fetch;
 
 const stubs: Array<ReturnType<typeof stubModule>> = [];
 
+type ConnectWalletKey = Parameters<
+  typeof connectWalletLoaderModule.ConnectWalletMount
+>[0]["mountKey"];
+
+function ConnectDialogStub({
+  open,
+  onOpenChange,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  return open
+    ? createElement(
+        "div",
+        { "data-connect-dialog": "" },
+        createElement(
+          "button",
+          {
+            type: "button",
+            onClick: () => {
+              onOpenChange(false);
+            },
+          },
+          "dismiss",
+        ),
+      )
+    : null;
+}
+
 beforeAll(() => {
   stubs.push(
     stubModule(walletProviderModule, () => ({
@@ -28,29 +59,22 @@ beforeAll(() => {
       useWalletConnection: () => ({ address: undefined, isConnected: false, disconnect: () => {} }),
     })),
     stubModule(connectWalletDialogModule, () => ({
-      ConnectWalletDialog: ({
-        open,
-        onOpenChange,
-      }: {
-        open: boolean;
-        onOpenChange: (open: boolean) => void;
-      }) =>
-        open
-          ? createElement(
-              "div",
-              { "data-connect-dialog": "" },
-              createElement(
-                "button",
-                {
-                  type: "button",
-                  onClick: () => {
-                    onOpenChange(false);
-                  },
-                },
-                "dismiss",
-              ),
-            )
-          : null,
+      ConnectWalletDialog: ConnectDialogStub,
+    })),
+    stubModule(connectWalletLoaderModule, () => ({
+      warmConnectDialog: () => {},
+      openConnectWallet: (key: ConnectWalletKey) => {
+        useAppStore.getState().openConnectWallet(key);
+      },
+      ConnectWalletMount: ({ mountKey }: { mountKey: ConnectWalletKey }) => {
+        const open = useAppStore((state) => state.connectWalletOpen[mountKey] ?? false);
+        return createElement(ConnectDialogStub, {
+          open,
+          onOpenChange: (next: boolean) => {
+            if (!next) useAppStore.getState().closeConnectWallet(mountKey);
+          },
+        });
+      },
     })),
     stubModule(positionManagementModule, () => ({
       PositionManagement: () => {
@@ -75,7 +99,14 @@ const { useAuthStore } = await import("@/stores/use-auth-store");
 const { cleanup, fireEvent, renderDom } = await import("../../../../test/render");
 
 function renderView() {
-  return renderDom(createElement(MemoryRouter, null, createElement(PortfolioView)));
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return renderDom(
+    createElement(
+      QueryClientProvider,
+      { client: queryClient },
+      createElement(MemoryRouter, null, createElement(PortfolioView)),
+    ),
+  );
 }
 
 afterEach(() => {

@@ -32,13 +32,7 @@ export function MobilePortfolioView() {
       data-testid="mobile-portfolio-page"
       className={`flex min-w-0 flex-col gap-section pb-(--mobile-scroll-pad) ${CHART_CONTROL_FIT}`}
     >
-      <section
-        aria-labelledby="mobile-portfolio-overview-heading"
-        className="flex flex-col gap-inline"
-      >
-        <h2 id="mobile-portfolio-overview-heading" className={SECTION_LABEL}>
-          Overview
-        </h2>
+      <section aria-label="Overview">
         <PortfolioOverview />
       </section>
 

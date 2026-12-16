@@ -3,9 +3,12 @@ import { useLocation } from "react-router";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { Region } from "@/components/region";
 import { Surface } from "@/components/surface/surface";
-import { CONNECT_WALLET_KEYS, openConnectWallet } from "@/components/connect-wallet-loader";
+import {
+  CONNECT_WALLET_KEYS,
+  openConnectWallet,
+  warmConnectDialog,
+} from "@/components/connect-wallet-loader";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
 import { useOwnAddress } from "@/hooks/use-effective-address";
 import { useAuthStore } from "@/stores/use-auth-store";
 import { PortfolioSummaryCard } from "@/features/portfolio/components/portfolio-summary-card";
@@ -17,6 +20,7 @@ import {
 } from "@/features/portfolio/lib/pnl-series";
 import { preloadPnlChart } from "@/features/portfolio/lib/preload-pnl-chart";
 
+import { ChartSkeleton } from "./portfolio-chart-skeleton";
 import { SURFACE } from "./portfolio-summary.constants";
 
 type PortfolioPeriod = Parameters<typeof pnlValues>[2];
@@ -24,27 +28,6 @@ type PortfolioPeriod = Parameters<typeof pnlValues>[2];
 const PortfolioPnLChart = lazy(() =>
   preloadPnlChart().then((m) => ({ default: m.PortfolioPnLChart })),
 );
-
-const CHART_MIN_HEIGHT = "min-h-(--panel-state-min-h)";
-
-/** Same header + plot geometry as the loaded panel, so the box cannot jump. */
-function ChartSkeleton() {
-  return (
-    <>
-      <div className="flex h-control shrink-0 items-center justify-between">
-        <div className="flex gap-inline">
-          <Skeleton className="h-3.5 w-16" />
-          <Skeleton className="h-3.5 w-16" />
-          <Skeleton className="h-3.5 w-16" />
-        </div>
-        <Skeleton className="h-3.5 w-14" />
-      </div>
-      <div className={`flex flex-1 items-center justify-center ${CHART_MIN_HEIGHT}`}>
-        <Skeleton className={`w-full ${CHART_MIN_HEIGHT}`} />
-      </div>
-    </>
-  );
-}
 
 interface PortfolioOverviewProps {
   readOnlyAddress?: string | undefined;
@@ -64,7 +47,10 @@ export function PortfolioOverview({ readOnlyAddress }: PortfolioOverviewProps) {
   const ownAddress = useOwnAddress();
   const ownPortfolio = usePortfolio(isOwn);
   const whalePortfolio = useWhalePortfolio(readOnlyAddress);
-  const { data: portfolio, isLoading, isError, refetch } = isOwn ? ownPortfolio : whalePortfolio;
+  const portfolioQuery = isOwn ? ownPortfolio : whalePortfolio;
+  const { data: portfolio, isError, refetch } = portfolioQuery;
+  const isPending =
+    portfolioQuery.isLoading || (portfolioQuery.isPending && portfolioQuery.fetchStatus !== "idle");
 
   const values = useMemo(
     () => pnlValues(portfolio, chartView, period),
@@ -86,6 +72,8 @@ export function PortfolioOverview({ readOnlyAddress }: PortfolioOverviewProps) {
             action: (
               <Button
                 variant="outline"
+                onPointerDown={warmConnectDialog}
+                onTouchStart={warmConnectDialog}
                 onClick={() => {
                   openConnectWallet(CONNECT_WALLET_KEYS.portfolioPositions);
                 }}
@@ -104,7 +92,7 @@ export function PortfolioOverview({ readOnlyAddress }: PortfolioOverviewProps) {
   const hasWallet = !isOwn || ownAddress !== undefined;
   const state = toPortfolioPanelState({
     hasWallet,
-    isPending: isLoading,
+    isPending,
     isError,
     data: portfolio,
     values,

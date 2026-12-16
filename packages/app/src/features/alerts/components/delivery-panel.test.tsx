@@ -145,4 +145,18 @@ describe("DeliveryPanel", () => {
     expect(markup).not.toContain('aria-busy="true"');
     expect(markup).not.toContain("Loading");
   });
+
+  test("loading paints two delivery rows with icons, title stack, and action width", () => {
+    channelData = undefined;
+    channelState = { status: "loading" };
+
+    const markup = renderMarkup(<DeliveryPanel />);
+
+    expect(markup).toContain('aria-busy="true"');
+    expect(markup).toContain("divide-y divide-border");
+    expect(markup.match(/min-h-\[3\.5rem\]/g)).toHaveLength(2);
+    expect(markup.match(/size-icon/g)).toHaveLength(2);
+    expect(markup.match(/\bw-20\b/g)).toHaveLength(2);
+    expect(markup).toContain("type-control");
+  });
 });

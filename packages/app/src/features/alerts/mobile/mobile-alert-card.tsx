@@ -49,7 +49,7 @@ export function MobileAlertCard({ alert, lastFiredAt }: MobileAlertCardProps) {
       data-mobile-alert
       data-enabled={alert.enabled}
       className={cn(
-        "flex flex-col gap-2 rounded-panel border border-border/60 p-panel",
+        "flex flex-col gap-2 p-panel",
         "motion-safe:transition-opacity motion-safe:duration-(--dur-fast)",
         !alert.enabled && "opacity-60",
       )}
@@ -62,7 +62,7 @@ export function MobileAlertCard({ alert, lastFiredAt }: MobileAlertCardProps) {
           </p>
         </div>
         <Badge
-          variant={alert.enabled ? "secondary" : "outline"}
+          variant="secondary"
           className="rounded-[calc(var(--radius-panel)-var(--panel-pad))]! font-normal"
         >
           {alert.enabled ? "Active" : "Paused"}
@@ -79,7 +79,7 @@ export function MobileAlertCard({ alert, lastFiredAt }: MobileAlertCardProps) {
         />
       </dl>
 
-      <div className="flex items-center justify-between gap-3 border-t border-border/60 pt-2">
+      <div className="flex items-center justify-between gap-3 pt-2">
         <label className="hit-area inline-flex cursor-pointer items-center gap-2 has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50">
           <input
             type="checkbox"

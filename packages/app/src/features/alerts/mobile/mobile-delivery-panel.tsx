@@ -16,6 +16,8 @@ import { CHANNEL_NAME, CHANNELS, findChannelRow, OPEN_LABEL } from "../lib/deliv
 import { resolveDeliveryState, type DeliveryState, type PendingLink } from "../lib/delivery-state";
 
 const SKELETON_KEYS = ["mobile-delivery-skeleton-1", "mobile-delivery-skeleton-2"];
+const CHANNEL_CARD_CLASS =
+  "flex flex-col gap-2 p-panel [&_[data-slot=button][data-shape=rect]]:rounded-[calc(var(--radius-panel)-var(--panel-pad))]!";
 
 const STATUS_LABEL: Record<DeliveryState["kind"], string> = {
   connected: "Connected",
@@ -87,11 +89,7 @@ function MobileChannelCard({
   const detail = lastDelivery(state);
 
   return (
-    <Surface
-      as="li"
-      surfaceRole="card"
-      className="flex flex-col gap-2 p-panel [&_[data-slot=button][data-shape=rect]]:rounded-[calc(var(--radius-panel)-var(--panel-pad))]!"
-    >
+    <Surface as="li" surfaceRole="card" className={CHANNEL_CARD_CLASS}>
       <div className="flex items-start gap-2.5">
         <ChannelIcon
           className="mt-0.5 size-icon shrink-0 text-muted-foreground"
@@ -102,7 +100,7 @@ function MobileChannelCard({
           <div className="flex items-center justify-between gap-2">
             <span className="truncate type-control font-semibold text-foreground">{name}</span>
             <Badge
-              variant={state.kind === "connected" ? "secondary" : "outline"}
+              variant="secondary"
               className="rounded-[calc(var(--radius-panel)-var(--panel-pad))]!"
             >
               {STATUS_LABEL[state.kind]}
@@ -118,7 +116,7 @@ function MobileChannelCard({
       {state.kind === "pending" ? (
         <div className="flex flex-wrap items-center gap-inline">
           <Badge
-            variant="outline"
+            variant="secondary"
             className="max-w-full truncate rounded-[calc(var(--radius-panel)-var(--panel-pad))]! font-mono tabular-nums select-all"
           >
             {state.link.code}
@@ -240,25 +238,28 @@ function MobileChannelCard({
 
 function DeliverySkeleton() {
   return (
-    <div aria-busy="true" className="flex flex-col gap-inline">
-      {SKELETON_KEYS.map((key) => (
-        <div
-          key={key}
-          className="flex flex-col gap-2 rounded-panel border border-border/60 p-panel"
-        >
-          <div className="flex items-start gap-2.5">
-            <Skeleton className="size-icon" />
-            <div className="flex min-w-0 flex-1 flex-col gap-1">
-              <div className="flex items-center justify-between gap-2">
-                <Skeleton className="h-[1.2em] w-1/3 type-control" />
-                <Skeleton className="h-[1.2em] w-16 type-label" />
+    <div className="flex flex-col gap-inline">
+      <output aria-live="polite" aria-busy="true" className="sr-only">
+        Loading delivery channels
+      </output>
+      <ul aria-hidden="true" className="flex flex-col gap-inline">
+        {SKELETON_KEYS.map((key, index) => (
+          <Surface key={key} as="li" surfaceRole="card" className={CHANNEL_CARD_CLASS}>
+            <div className="flex items-start gap-2.5">
+              <Skeleton className="mt-0.5 size-icon shrink-0" />
+              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <div className="flex items-center justify-between gap-2">
+                  <Skeleton className="h-[1lh] w-24 type-control" />
+                  <Skeleton className="h-control-chip w-16 rounded-chip" />
+                </div>
+                <Skeleton className="h-[1lh] w-32 type-data" />
+                {index === 0 ? null : <Skeleton className="h-[1lh] w-24 type-label" />}
               </div>
-              <Skeleton className="h-[1.1em] w-1/2 type-data" />
             </div>
-          </div>
-          <Skeleton className="h-(--control-h) w-full rounded-control" />
-        </div>
-      ))}
+            {index === 0 ? null : <Skeleton className="h-(--control-h) w-full rounded-control" />}
+          </Surface>
+        ))}
+      </ul>
     </div>
   );
 }

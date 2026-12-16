@@ -21,7 +21,7 @@ import { formatRelativeTime } from "../lib/alert-format";
 import { CHANNEL_NAME, CHANNELS, findChannelRow, OPEN_LABEL } from "../lib/delivery-model";
 import { resolveDeliveryState, type DeliveryState, type PendingLink } from "../lib/delivery-state";
 
-const SKELETON_KEYS = ["delivery-skeleton-1", "delivery-skeleton-2", "delivery-skeleton-3"];
+const SKELETON_KEYS = ["delivery-skeleton-1", "delivery-skeleton-2"];
 
 async function copyCode(code: string): Promise<void> {
   try {
@@ -237,12 +237,15 @@ function DeliverySkeleton() {
   return (
     <div aria-busy="true" className="divide-y divide-border">
       {SKELETON_KEYS.map((key) => (
-        <div key={key} className="flex items-center gap-4 py-3">
-          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-            <Skeleton className="h-[1.35em] w-24 type-data" />
-            <Skeleton className="h-[1.2em] w-40 type-label" />
+        <div key={key} className="flex min-h-[3.5rem] items-center gap-4 py-3">
+          <div className="flex min-w-0 flex-1 items-center gap-2.5">
+            <Skeleton className="size-icon" />
+            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <Skeleton className="h-[1.25em] w-24 type-control" />
+              <Skeleton className="h-[1.2em] w-40 type-label" />
+            </div>
           </div>
-          <Skeleton className="h-control w-20" />
+          <Skeleton className="h-control w-20 shrink-0" />
         </div>
       ))}
     </div>

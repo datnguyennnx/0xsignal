@@ -19,7 +19,7 @@ const alerts = stubModule(alertsModule, () => ({
   }),
 }));
 
-const { AlertsManager } = await import("./alerts-manager");
+const { AlertsAuthLoading, AlertsManager } = await import("./alerts-manager");
 
 afterAll(() => {
   alerts.restore();
@@ -57,5 +57,32 @@ describe("AlertsManager", () => {
 
     expect(markup).not.toContain('aria-busy="true"');
     expect(textOf(<AlertsManager />)).toContain("No alerts yet.");
+  });
+
+  test("loading mirrors the alert-row switch track and delete button sizes", () => {
+    alertsState = { status: "loading" };
+
+    const markup = renderMarkup(<AlertsManager />);
+
+    expect(markup).toContain('aria-busy="true"');
+    expect(markup.match(/min-h-\[3\.5rem\]/g)).toHaveLength(3);
+    expect(markup).toContain("divide-y divide-border");
+    expect(markup).toContain("flex shrink-0 items-center gap-2");
+    expect(markup).toContain("h-[1.25rem] w-[2.25rem] rounded-full");
+    expect(markup.match(/size-\[2\.25rem\]/g)).toHaveLength(3);
+    expect(markup).not.toContain("h-control w-16");
+  });
+
+  test("auth loading paints the page header, description, and list rows at the top", () => {
+    const markup = renderMarkup(<AlertsAuthLoading />);
+
+    expect(markup).toContain('aria-label="Loading alerts"');
+    expect(markup).toContain('aria-busy="true"');
+    expect(markup).toContain("type-title");
+    expect(markup).toContain("h-control w-24 shrink-0");
+    expect(markup.match(/min-h-\[3\.5rem\]/g)).toHaveLength(3);
+    expect(markup).toContain("divide-y divide-border");
+    expect(markup).not.toContain("items-center justify-center");
+    expect(markup).not.toContain("h-[15rem]");
   });
 });

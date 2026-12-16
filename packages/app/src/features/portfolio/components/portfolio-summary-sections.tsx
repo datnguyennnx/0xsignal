@@ -18,15 +18,14 @@ function accentClass(accent: Accent): string {
 export function PortfolioSummarySkeleton() {
   return (
     <>
-      <div className="flex h-control shrink-0 items-center justify-between">
-        <Skeleton className="h-3.5 w-12" />
-        <Skeleton className="h-5 w-9" />
+      <div className="flex items-center">
+        <Skeleton className="h-[1.5em] w-32 type-data" />
       </div>
       <div className={cn("flex-1 max-lg:flex-none", ROW_STACK)}>
         {SUMMARY_SKELETON_KEYS.map((key) => (
           <div key={key} className={SKELETON_ROW}>
-            <Skeleton className="h-[0.6875rem] w-[38%]" />
-            <Skeleton className="h-[0.6875rem] w-[28%]" />
+            <Skeleton className="h-[1lh] w-[38%]" />
+            <Skeleton className="h-[1lh] w-[28%]" />
           </div>
         ))}
       </div>

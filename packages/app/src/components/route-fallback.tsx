@@ -11,16 +11,16 @@ export type RouteFallbackKind = "asset-detail" | "page";
  */
 function PageSkeleton() {
   return (
-    <div className="container-fluid flex min-h-full flex-col gap-section py-6">
-      <div className="flex items-center justify-between gap-inline">
-        <Skeleton className="h-7 w-40" />
-        <Skeleton className="h-7 w-28" />
+    <div className="container-fluid flex min-h-full flex-col gap-section">
+      <div className="flex min-h-14 items-center justify-between gap-inline md:min-h-0 md:items-baseline">
+        <Skeleton className="h-[1.35em] w-40 type-title" />
+        <Skeleton className="h-[1.35em] w-28 type-data" />
       </div>
-      <Skeleton className="h-9 w-full" />
+      <Skeleton className="h-control w-full" />
       <div className="flex flex-col gap-2">
-        <Skeleton className="h-5 w-full" />
-        <Skeleton className="h-5 w-11/12" />
-        <Skeleton className="h-5 w-4/5" />
+        <Skeleton className="h-[1.35em] w-full type-data" />
+        <Skeleton className="h-[1.35em] w-11/12 type-data" />
+        <Skeleton className="h-[1.35em] w-4/5 type-data" />
       </div>
     </div>
   );
@@ -33,7 +33,12 @@ interface StatusShellProps {
 /** `<output>` names the whole skeleton as one loading region. */
 function StatusShell({ children }: StatusShellProps) {
   return (
-    <output aria-busy="true" aria-label="Loading page" className="flex flex-col flex-1 min-h-0">
+    <output
+      aria-busy="true"
+      aria-live="polite"
+      aria-label="Loading page"
+      className="flex min-h-0 flex-1 flex-col"
+    >
       {children}
     </output>
   );

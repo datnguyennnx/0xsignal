@@ -2,6 +2,10 @@ import { memo, use, useMemo, useSyncExternalStore } from "react";
 
 import { Segmented } from "@/components/ui/segmented";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Picker } from "@/components/ui/picker";
+import { useFormFactor } from "@/lib/form-factor";
+
+import { CHART_FRAME } from "./portfolio-chart-skeleton";
 
 import { formatDayTick, type ChartView } from "../lib/pnl-series";
 import {
@@ -23,6 +27,10 @@ const VIEW_LABELS: Record<ChartView, string> = {
   "perps-pnl": "Perps PnL",
 };
 const VIEW_OPTIONS = VIEW_KEYS.map((key) => ({ value: key, label: VIEW_LABELS[key] }));
+const PERIOD_OPTIONS = PERIOD_KEYS.map((period) => ({
+  value: period,
+  label: PERIOD_LABELS[period],
+}));
 
 function ChartTooltip({
   active,
@@ -53,10 +61,6 @@ function ChartTooltip({
   );
 }
 
-/** Both branches size the plot area from this one token so they cannot drift. */
-const CHART_FRAME =
-  "flex flex-1 items-center justify-center min-h-(--panel-state-min-h) max-lg:h-(--panel-state-min-h) max-lg:flex-none";
-
 /** Static axis chrome: one object identity so Recharts sees no change between renders. */
 const AXIS_LINE = { stroke: "var(--data-grid)", strokeWidth: 1 };
 const TOOLTIP_CURSOR = { stroke: "var(--data-crosshair)", strokeWidth: 1, strokeDasharray: "3 3" };
@@ -76,6 +80,10 @@ export const PortfolioPnLChart = memo(function PortfolioPnLChart({
 }) {
   const { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } =
     use(recharts);
+  const expanded = useFormFactor() === "expanded";
+  const selectPeriod = (value: string): void => {
+    onPeriodChange(isPortfolioPeriod(value) ? value : "month");
+  };
 
   const chartData = useMemo(
     () => (values === null ? null : values.map(([time, value]) => ({ time, value }))),
@@ -149,21 +157,31 @@ export const PortfolioPnLChart = memo(function PortfolioPnLChart({
           onValueChange={onChartViewChange}
         />
 
-        <NativeSelect
-          aria-label="Timeframe"
-          wrapperClassName="ms-auto shrink-0"
-          value={timePeriod}
-          onChange={(e) => {
-            const val = e.target.value;
-            onPeriodChange(isPortfolioPeriod(val) ? val : "month");
-          }}
-        >
-          {PERIOD_KEYS.map((p) => (
-            <NativeSelectOption key={p} value={p}>
-              {PERIOD_LABELS[p]}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
+        {expanded ? (
+          <NativeSelect
+            aria-label="Timeframe"
+            wrapperClassName="ms-auto shrink-0"
+            value={timePeriod}
+            onChange={(e) => {
+              selectPeriod(e.target.value);
+            }}
+          >
+            {PERIOD_KEYS.map((p) => (
+              <NativeSelectOption key={p} value={p}>
+                {PERIOD_LABELS[p]}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        ) : (
+          <Picker
+            label="Timeframe"
+            value={timePeriod}
+            options={PERIOD_OPTIONS}
+            onChange={selectPeriod}
+            presentation="inline"
+            className="ms-auto shrink-0"
+          />
+        )}
       </div>
 
       <div className={CHART_FRAME}>

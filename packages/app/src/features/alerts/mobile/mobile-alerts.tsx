@@ -18,11 +18,44 @@ const SKELETON_KEYS = [
   "mobile-alert-skeleton-3",
 ];
 
+const SKELETON_FIELD_KEYS = ["market", "condition", "last-fired", "delivery"] as const;
+
 function MobileAlertsSkeleton() {
   return (
-    <div aria-busy="true" className="flex flex-col gap-inline">
+    <div className="flex flex-col gap-inline">
+      <output aria-live="polite" aria-busy="true" className="sr-only">
+        Loading alerts
+      </output>
       {SKELETON_KEYS.map((key) => (
-        <Skeleton key={key} className="h-[12rem] w-full rounded-panel" />
+        <div
+          key={key}
+          data-mobile-alert-skeleton=""
+          aria-hidden="true"
+          className="flex flex-col gap-2 p-panel"
+        >
+          <header className="flex items-start justify-between gap-2">
+            <div className="flex min-w-0 flex-col gap-0.5">
+              <Skeleton className="h-[1lh] w-32 type-control" />
+              <Skeleton className="h-[1lh] w-40 type-data" />
+            </div>
+            <Skeleton className="h-control-chip w-12 rounded-chip" />
+          </header>
+          <dl className="grid grid-cols-2 gap-x-stack gap-y-1">
+            {SKELETON_FIELD_KEYS.map((field) => (
+              <div key={field} className="flex min-w-0 flex-col gap-0.5">
+                <Skeleton className="h-[1lh] w-14 type-label" />
+                <Skeleton className="h-[1lh] w-20 type-data" />
+              </div>
+            ))}
+          </dl>
+          <div className="flex items-center justify-between gap-3 pt-2">
+            <span className="inline-flex items-center gap-2">
+              <Skeleton className="h-[1.25rem] w-[2.25rem] shrink-0 rounded-full" />
+              <Skeleton className="h-[1lh] w-12 type-label" />
+            </span>
+            <Skeleton className="size-(--icon-btn) rounded-full" />
+          </div>
+        </div>
       ))}
     </div>
   );
@@ -58,10 +91,10 @@ export function MobileAlerts({ deliveries, onNewAlert }: MobileAlertsProps) {
     >
       <header className="flex flex-col gap-2">
         <div className="flex items-center justify-between gap-3">
-          <h1 className="type-title font-semibold tracking-(--tracking-title) text-balance">
+          <h1 className="text-(length:--text-title-lg) leading-(--line-height-title-lg) font-semibold tracking-(--tracking-title) text-balance">
             Alerts
           </h1>
-          <Button variant="outline" className="hit-area shrink-0" onClick={onNewAlert}>
+          <Button variant="cta" size="md" onClick={onNewAlert}>
             <Plus aria-hidden="true" />
             New alert
           </Button>
