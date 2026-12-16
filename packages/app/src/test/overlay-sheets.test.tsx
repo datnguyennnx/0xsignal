@@ -10,8 +10,6 @@ import { useState } from "react";
 
 import { ActionSheet } from "@/components/overlays/action-sheet";
 import { MobileSheet } from "@/components/ui/sheet";
-import { OverlayProvider } from "@/components/overlays/overlay-provider";
-import { ResponsiveDialog } from "@/components/overlays/responsive-dialog";
 import { ResponsiveOverlay } from "@/components/overlays/responsive-overlay";
 import { SheetHeader } from "@/components/overlays/sheet-header";
 import type { OverlayRole } from "@/components/overlays/overlay-types";
@@ -91,6 +89,7 @@ function sheetDialog(name: string): HTMLElement {
 function assertNoCloseAffordance(root: HTMLElement): void {
   expect(within(root).queryByRole("button", { name: /^close$/i })).toBeNull();
   expect(root.querySelector('[aria-label="Close"]')).toBeNull();
+  expect(root.querySelector('[data-slot="sheet-header-close"]')).toBeNull();
 }
 
 function backdrop(): HTMLElement {
@@ -120,7 +119,7 @@ function SheetHarness({
   const [open, setOpen] = useState(initiallyOpen);
 
   return (
-    <OverlayProvider>
+    <>
       <button type="button" onClick={() => setOpen(true)}>
         Open sheet
       </button>
@@ -138,7 +137,7 @@ function SheetHarness({
         <button type="button">First action</button>
         <button type="button">Second action</button>
       </MobileSheet>
-    </OverlayProvider>
+    </>
   );
 }
 
@@ -147,33 +146,35 @@ function NestedSheetHarness() {
   const [childOpen, setChildOpen] = useState(true);
 
   return (
-    <OverlayProvider>
+    <MobileSheet
+      open={parentOpen}
+      title="Parent sheet"
+      description="Parent description"
+      onOpenChange={setParentOpen}
+    >
+      <button type="button">Parent action</button>
       <MobileSheet
-        open={parentOpen}
-        title="Parent sheet"
-        description="Parent description"
-        onOpenChange={setParentOpen}
+        open={childOpen}
+        title="Child sheet"
+        description="Child description"
+        onOpenChange={setChildOpen}
       >
-        <button type="button">Parent action</button>
-        <MobileSheet
-          open={childOpen}
-          title="Child sheet"
-          description="Child description"
-          onOpenChange={setChildOpen}
-        >
-          <button type="button">Child action</button>
-        </MobileSheet>
+        <button type="button">Child action</button>
       </MobileSheet>
-    </OverlayProvider>
+    </MobileSheet>
   );
 }
 
 describe("MobileSheet", () => {
-  test("renders dialog semantics, drag handle and detent without a close control", () => {
+  test("renders dialog semantics, drag handle and detent without a header close", () => {
     const view = renderDom(<SheetHarness />);
 
     const sheet = sheetDialog("Sheet title");
     expect(sheet.dataset.detent).toBe("large");
+    expect(sheet.dataset.role).toBe("overlay");
+    expect(sheet.dataset.light).toBe("true");
+    expect("material" in sheet.dataset).toBe(false);
+    expect("glass" in sheet.dataset).toBe(false);
     expect(sheet.querySelector("[data-sheet-drag-handle]")).not.toBeNull();
     expect(body().getByText("Sheet description")).toBeDefined();
     assertNoCloseAffordance(sheet);
@@ -266,14 +267,12 @@ describe("MobileSheet", () => {
     expect(document.body.style.overflow).toBe("scroll");
   });
 
-  test("SheetHeader renders title and description without a close control inside a sheet", () => {
+  test("SheetHeader renders title and description with no close control inside a sheet", () => {
     const onOpenChange = mock(() => {});
     renderDom(
-      <OverlayProvider>
-        <MobileSheet open onOpenChange={onOpenChange}>
-          <SheetHeader title="Header title" description="Header description" />
-        </MobileSheet>
-      </OverlayProvider>,
+      <MobileSheet open onOpenChange={onOpenChange}>
+        <SheetHeader title="Header title" description="Header description" />
+      </MobileSheet>,
     );
 
     const sheet = presentationRoot("sheet");
@@ -291,18 +290,16 @@ describe("ActionSheet", () => {
     const onEdit = mock(() => {});
     const onShare = mock(() => {});
     renderDom(
-      <OverlayProvider>
-        <ActionSheet
-          open
-          onOpenChange={onOpenChange}
-          title="Quick actions"
-          actions={[
-            { id: "edit", label: "Edit", onSelect: onEdit },
-            { id: "delete", label: "Delete", onSelect: () => {}, destructive: true },
-            { id: "share", label: "Share", onSelect: onShare, disabled: true },
-          ]}
-        />
-      </OverlayProvider>,
+      <ActionSheet
+        open
+        onOpenChange={onOpenChange}
+        title="Quick actions"
+        actions={[
+          { id: "edit", label: "Edit", onSelect: onEdit },
+          { id: "delete", label: "Delete", onSelect: () => {}, destructive: true },
+          { id: "share", label: "Share", onSelect: onShare, disabled: true },
+        ]}
+      />,
     );
 
     expect(presentationRoot("action-sheet")).toBeDefined();
@@ -328,11 +325,9 @@ describe("ActionSheet", () => {
 
 function renderResponsiveOverlay(role: OverlayRole, title: string): void {
   renderDom(
-    <OverlayProvider>
-      <ResponsiveOverlay overlayRole={role} open onOpenChange={() => {}} title={title}>
-        <button type="button">Primary action</button>
-      </ResponsiveOverlay>
-    </OverlayProvider>,
+    <ResponsiveOverlay overlayRole={role} open onOpenChange={() => {}} title={title}>
+      <button type="button">Primary action</button>
+    </ResponsiveOverlay>,
   );
 }
 
@@ -364,32 +359,6 @@ describe("ResponsiveOverlay", () => {
     resizeViewport(30);
     expect(document.querySelector('[data-presentation="dialog"]')).toBeNull();
     sheetDialog("Profile form");
-  });
-});
-
-function renderResponsiveDialog(title: string): void {
-  renderDom(
-    <OverlayProvider>
-      <ResponsiveDialog open onOpenChange={() => {}} title={title}>
-        <button type="button">Save</button>
-      </ResponsiveDialog>
-    </OverlayProvider>,
-  );
-}
-
-describe("ResponsiveDialog", () => {
-  test("renders a dialog at expanded width and a sheet at compact width", () => {
-    setViewportWidth(70);
-    renderResponsiveDialog("Account settings");
-
-    expect(document.querySelector('[data-presentation="sheet"]')).toBeNull();
-    const marker = presentationRoot("dialog");
-    const dialog = dialogRoot("Account settings");
-    expect(marker.contains(dialog) || dialog.contains(marker)).toBe(true);
-
-    resizeViewport(30);
-    expect(document.querySelector('[data-presentation="dialog"]')).toBeNull();
-    sheetDialog("Account settings");
   });
 });
 

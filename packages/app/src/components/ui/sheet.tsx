@@ -9,6 +9,7 @@ import {
   isTopSheetLayer,
   registerSheetLayer,
   useKeyboardInset,
+  usePrefersReducedMotion,
   useScrollLock,
   useSheetDismissal,
   useSheetFocusReturn,
@@ -30,7 +31,7 @@ type SheetSide = "top" | "right" | "bottom" | "left";
 
 type SheetDetent = "compact" | "medium" | "large" | "full";
 
-const OVERLAY_SURFACE = surfaceAttrs({ role: "overlay" });
+const OVERLAY_SURFACE = surfaceAttrs({ role: "overlay", solid: true });
 
 /* A sheet's nesting level, so a sheet rendered inside another one sits on top of it. */
 const SheetLayerDepthContext = React.createContext(0);
@@ -78,32 +79,6 @@ const DRAG_DISMISS_MIN = 72;
 const DRAG_RUBBER_BAND = 160;
 const DRAG_INTERACTIVE_SELECTOR =
   'button, a[href], input, select, textarea, [role="button"], [contenteditable="true"]';
-const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
-
-function usePrefersReducedMotion(): boolean {
-  const [reduced, setReduced] = React.useState<boolean>(() => {
-    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
-    return window.matchMedia(REDUCED_MOTION_QUERY).matches;
-  });
-
-  React.useEffect(() => {
-    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
-      return () => {};
-    }
-    const query = window.matchMedia(REDUCED_MOTION_QUERY);
-    const update = (): void => {
-      setReduced(query.matches);
-    };
-    update();
-    query.addEventListener("change", update);
-    return () => {
-      query.removeEventListener("change", update);
-    };
-  }, []);
-
-  return reduced;
-}
-
 interface SheetDrag {
   readonly pointerId: number;
   readonly startX: number;
@@ -199,7 +174,6 @@ function SheetContent({
       <SheetPrimitive.Popup
         data-slot="sheet-content"
         data-side={side}
-        data-glass="thick"
         ref={lightRef}
         {...OVERLAY_SURFACE}
         className={cn(
@@ -266,6 +240,7 @@ export interface MobileSheetProps {
   readonly open: boolean;
   readonly onOpenChange?: (open: boolean) => void;
   readonly title?: React.ReactNode;
+  readonly ariaLabel?: string;
   readonly description?: React.ReactNode;
   readonly detent?: SheetDetent;
   readonly dismissible?: boolean;
@@ -282,10 +257,15 @@ export interface MobileSheetProps {
   readonly shouldBlockClose?: () => boolean;
 }
 
-function MobileSheet({
-  open,
+function MobileSheet({ open, ...props }: MobileSheetProps) {
+  if (!open) return null;
+  return <MobileSheetRuntime {...props} />;
+}
+
+function MobileSheetRuntime({
   onOpenChange,
   title,
+  ariaLabel,
   description,
   detent = "large",
   dismissible = true,
@@ -298,7 +278,7 @@ function MobileSheet({
   backLabel,
   titleClassName,
   shouldBlockClose,
-}: MobileSheetProps) {
+}: Omit<MobileSheetProps, "open">) {
   const titleId = React.useId();
   const descriptionId = React.useId();
   const depth = React.useContext(SheetLayerDepthContext);
@@ -353,7 +333,11 @@ function MobileSheet({
       if (node === null) return releaseLight;
       const releaseLayer = registerSheetLayer(node, depth, requestClose);
       const releaseFocus = focusReturn.attach(node);
-      const target = node.querySelector<HTMLElement>(FOCUSABLE_SELECTOR) ?? node;
+      /* Body controls lead focus; the popup itself is only the fallback. */
+      const target =
+        node.querySelector<HTMLElement>(`[data-sheet-body] ${FOCUSABLE_SELECTOR}`) ??
+        node.querySelector<HTMLElement>(`[data-sheet-footer] ${FOCUSABLE_SELECTOR}`) ??
+        node;
       target.focus();
       return () => {
         releaseFocus();
@@ -381,13 +365,13 @@ function MobileSheet({
   );
 
   const sheetContext = React.useMemo<SheetHeaderContextValue>(
-    () => ({ titleId, descriptionId, requestClose: dismiss }),
-    [titleId, descriptionId, dismiss],
+    () => ({ titleId, descriptionId }),
+    [titleId, descriptionId],
   );
 
-  useScrollLock(open, { body: true });
+  useScrollLock(true, { body: true });
   useSheetDismissal({
-    active: open,
+    active: true,
     rootRef: popupRef,
     onDismiss: dismiss,
     dismissible,
@@ -489,13 +473,10 @@ function MobileSheet({
     motionRef.current?.finish();
   };
 
-  /* Nothing renders while closed: the close is one commit, so no empty popup outlives it. */
-  if (!open) return null;
-
   return (
     <SheetPrimitive.Root
       data-slot="sheet"
-      open={open}
+      open
       onOpenChange={handleOpenChange}
       modal={false}
       disablePointerDismissal
@@ -508,11 +489,11 @@ function MobileSheet({
           initialFocus={false}
           finalFocus={false}
           aria-modal="true"
+          aria-label={ariaLabel}
           aria-labelledby={title === undefined ? undefined : titleId}
           aria-describedby={description === undefined ? undefined : descriptionId}
           data-presentation="sheet"
           data-slot="sheet-bottom"
-          data-glass="thick"
           data-detent={detent}
           data-sheet={sheet}
           data-reduced-motion={reducedMotion ? "true" : undefined}

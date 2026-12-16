@@ -6,7 +6,7 @@ export const SHEET_IDS = [
   "margin-mode",
   "leverage",
   "risk",
-  "settings-picker",
+  "picker-confirm",
   "settings-choice",
   "settings-confirm",
   "wallet-connect",
@@ -396,7 +396,7 @@ export function useSheetFocusReturn(): SheetFocusReturn {
 
 /** One spring drives both directions: retargeting mid-flight reverses from the value on screen. */
 const SHEET_SPRING = {
-  response: 0.28,
+  response: 0.13,
   reducedResponse: 0.12,
   restDistance: 0.02,
   restVelocity: 0.25,
@@ -409,6 +409,7 @@ interface SheetSpring {
   velocity: number;
   target: number;
   travel: boolean;
+  fade: number;
   frame: number;
   last: number;
 }
@@ -419,9 +420,67 @@ export interface SheetPresence {
   readonly attachScrim: (node: HTMLElement | null) => void;
 }
 
-function prefersReducedMotion(): boolean {
+const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
+
+let reducedMotionMatches = false;
+let reducedMotionQuery: MediaQueryList | null = null;
+const reducedMotionSubscribers = new Set<() => void>();
+
+function readReducedMotion(): boolean {
   if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
-  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  return window.matchMedia(REDUCED_MOTION_QUERY).matches;
+}
+
+function syncReducedMotion(): void {
+  const next = reducedMotionQuery === null ? readReducedMotion() : reducedMotionQuery.matches;
+  if (next === reducedMotionMatches) return;
+  reducedMotionMatches = next;
+  for (const notify of reducedMotionSubscribers) notify();
+}
+
+function subscribeReducedMotion(onStoreChange: () => void): () => void {
+  reducedMotionSubscribers.add(onStoreChange);
+  if (reducedMotionSubscribers.size === 1) {
+    reducedMotionQuery = null;
+    if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
+      reducedMotionQuery = window.matchMedia(REDUCED_MOTION_QUERY);
+      reducedMotionMatches = reducedMotionQuery.matches;
+      reducedMotionQuery.addEventListener("change", syncReducedMotion);
+    } else {
+      reducedMotionMatches = false;
+    }
+  }
+  return () => {
+    reducedMotionSubscribers.delete(onStoreChange);
+    if (reducedMotionSubscribers.size > 0) return;
+    const query = reducedMotionQuery;
+    reducedMotionQuery = null;
+    query?.removeEventListener("change", syncReducedMotion);
+  };
+}
+
+function reducedMotionSnapshot(): boolean {
+  return reducedMotionSubscribers.size > 0 ? reducedMotionMatches : readReducedMotion();
+}
+
+export function usePrefersReducedMotion(): boolean {
+  return React.useSyncExternalStore(subscribeReducedMotion, reducedMotionSnapshot, () => false);
+}
+
+function prefersReducedMotion(): boolean {
+  return readReducedMotion();
+}
+
+function paintSheetFade(sheet: HTMLElement | null, motion: SheetSpring): void {
+  if (sheet === null) return;
+  const visible = motion.target === 1 ? 1 : 0;
+  if (motion.fade === visible) return;
+  motion.fade = visible;
+  const millis = Math.round(
+    (motion.travel ? SHEET_SPRING.response : SHEET_SPRING.reducedResponse) * 1000,
+  );
+  sheet.style.transition = `opacity ${millis}ms linear`;
+  sheet.style.opacity = String(visible);
 }
 
 function paintMotion(
@@ -430,18 +489,12 @@ function paintMotion(
   spring: SheetSpring,
 ): void {
   if (sheet !== null) {
-    if (spring.value <= 0 || spring.value >= 1) {
-      sheet.style.removeProperty("opacity");
-      sheet.style.removeProperty("transform");
+    if (spring.travel && spring.value > 0 && spring.value < 1) {
+      sheet.style.transform =
+        `translateY(calc(var(--sheet-lift, 0.5rem) * ${(1 - spring.value).toFixed(4)})) ` +
+        `scale(${(0.96 + 0.04 * spring.value).toFixed(4)})`;
     } else {
-      sheet.style.opacity = String(spring.value);
-      if (spring.travel) {
-        sheet.style.transform =
-          `translateY(calc(var(--sheet-lift, 0.5rem) * ${(1 - spring.value).toFixed(4)})) ` +
-          `scale(${(0.96 + 0.04 * spring.value).toFixed(4)})`;
-      } else {
-        sheet.style.removeProperty("transform");
-      }
+      sheet.style.removeProperty("transform");
     }
   }
   if (scrim === null) return;
@@ -466,6 +519,7 @@ export function useSheetPresence(open: boolean): SheetPresence {
     velocity: 0,
     target: open ? 1 : 0,
     travel: false,
+    fade: 0,
     frame: 0,
     last: 0,
   });
@@ -499,6 +553,7 @@ export function useSheetPresence(open: boolean): SheetPresence {
           motion.value = next;
         }
       }
+      paintSheetFade(sheetRef.current, motion);
       paint();
       const resting =
         Math.abs(motion.target - motion.value) <= SHEET_SPRING.restDistance &&
@@ -527,6 +582,10 @@ export function useSheetPresence(open: boolean): SheetPresence {
     (node: HTMLElement | null): void => {
       sheetRef.current = node;
       if (node === null) return;
+      const motion = spring.current;
+      const visible = motion.value >= 1;
+      motion.fade = visible ? 1 : 0;
+      node.style.opacity = visible ? "1" : "0";
       paint();
       resume();
     },
@@ -564,29 +623,57 @@ export function useSheetPresence(open: boolean): SheetPresence {
   );
 }
 
+let keyboardInset = 0;
+let keyboardInsetViewport: VisualViewport | null = null;
+const keyboardInsetSubscribers = new Set<() => void>();
+
+function measureKeyboardInset(): number {
+  if (typeof window === "undefined") return 0;
+  const viewport = window.visualViewport;
+  if (!viewport) return 0;
+  const overlap = window.innerHeight - (viewport.offsetTop + viewport.height);
+  return overlap > 0 ? Math.round(overlap) : 0;
+}
+
+function syncKeyboardInset(): void {
+  const next = measureKeyboardInset();
+  if (next === keyboardInset) return;
+  keyboardInset = next;
+  for (const notify of keyboardInsetSubscribers) notify();
+}
+
+function subscribeKeyboardInset(onStoreChange: () => void): () => void {
+  keyboardInsetSubscribers.add(onStoreChange);
+  if (keyboardInsetSubscribers.size === 1) {
+    keyboardInset = measureKeyboardInset();
+    if (typeof window !== "undefined") {
+      const viewport = window.visualViewport;
+      if (viewport) {
+        keyboardInsetViewport = viewport;
+        viewport.addEventListener("resize", syncKeyboardInset);
+        viewport.addEventListener("scroll", syncKeyboardInset);
+      }
+    }
+  }
+  return () => {
+    keyboardInsetSubscribers.delete(onStoreChange);
+    if (keyboardInsetSubscribers.size > 0) return;
+    const viewport = keyboardInsetViewport;
+    keyboardInsetViewport = null;
+    keyboardInset = 0;
+    viewport?.removeEventListener("resize", syncKeyboardInset);
+    viewport?.removeEventListener("scroll", syncKeyboardInset);
+  };
+}
+
+function keyboardInsetSnapshot(): number {
+  return keyboardInsetSubscribers.size > 0 ? keyboardInset : measureKeyboardInset();
+}
+
 /**
  * Layout-viewport overlap with the visual viewport, i.e. the part a keyboard covers. Engines
  * that resize the layout viewport (`interactive-widget=resizes-content`) report zero here.
  */
 export function useKeyboardInset(): number {
-  const [inset, setInset] = React.useState(0);
-
-  React.useEffect(() => {
-    if (typeof window === "undefined") return () => {};
-    const viewport = window.visualViewport;
-    if (!viewport) return () => {};
-    const update = (): void => {
-      const overlap = window.innerHeight - (viewport.offsetTop + viewport.height);
-      setInset(overlap > 0 ? Math.round(overlap) : 0);
-    };
-    update();
-    viewport.addEventListener("resize", update);
-    viewport.addEventListener("scroll", update);
-    return () => {
-      viewport.removeEventListener("resize", update);
-      viewport.removeEventListener("scroll", update);
-    };
-  }, []);
-
-  return inset;
+  return React.useSyncExternalStore(subscribeKeyboardInset, keyboardInsetSnapshot, () => 0);
 }

@@ -2,11 +2,12 @@
 import "../../../test/setup";
 import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { act, fireEvent, waitFor, within } from "@testing-library/react";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { cleanup, renderDom } from "../../../test/render";
 import { dragVelocity, nearestDetent, projectMomentum } from "../../lib/motion/drag";
 import { createOverlayMotion } from "../../lib/motion/overlay-motion";
+import { useKeyboardInset } from "../overlays/sheet-contract";
 
 import {
   MobileSheet,
@@ -24,18 +25,89 @@ import {
 const SIDES = ["top", "right", "bottom", "left"] as const satisfies readonly SheetSide[];
 
 const reducedMotion = { matches: false };
+const mediaEvents = {
+  created: 0,
+  added: 0,
+  removed: 0,
+  listeners: new Set<() => void>(),
+};
 
 function createMediaQueryList(media: string): MediaQueryList {
+  mediaEvents.created += 1;
+  const reduced = media.includes("prefers-reduced-motion: reduce");
   return {
     media,
-    matches: media.includes("prefers-reduced-motion: reduce") ? reducedMotion.matches : false,
+    get matches() {
+      return reduced ? reducedMotion.matches : false;
+    },
     onchange: null,
-    addEventListener: () => {},
-    removeEventListener: () => {},
+    addEventListener: (type: string, listener: () => void) => {
+      if (!reduced || type !== "change") return;
+      mediaEvents.added += 1;
+      mediaEvents.listeners.add(listener);
+    },
+    removeEventListener: (type: string, listener: () => void) => {
+      if (!reduced || type !== "change") return;
+      mediaEvents.removed += 1;
+      mediaEvents.listeners.delete(listener);
+    },
     addListener: () => {},
     removeListener: () => {},
     dispatchEvent: () => false,
   } as unknown as MediaQueryList;
+}
+
+function installViewport(initialHeight: number) {
+  const heightDescriptor = Object.getOwnPropertyDescriptor(window, "innerHeight");
+  const viewportDescriptor = Object.getOwnPropertyDescriptor(window, "visualViewport");
+  const listeners = new Map<string, Set<() => void>>();
+  const added = new Map<string, number>();
+  const removed = new Map<string, number>();
+  const viewport = {
+    height: initialHeight,
+    offsetTop: 0,
+    addEventListener: (type: string, listener: () => void): void => {
+      added.set(type, (added.get(type) ?? 0) + 1);
+      const set = listeners.get(type) ?? new Set<() => void>();
+      set.add(listener);
+      listeners.set(type, set);
+    },
+    removeEventListener: (type: string, listener: () => void): void => {
+      removed.set(type, (removed.get(type) ?? 0) + 1);
+      listeners.get(type)?.delete(listener);
+    },
+  };
+  Object.defineProperty(window, "innerHeight", { configurable: true, writable: true, value: 800 });
+  Object.defineProperty(window, "visualViewport", {
+    configurable: true,
+    writable: true,
+    value: viewport as unknown as VisualViewport,
+  });
+  return {
+    listeners,
+    added,
+    removed,
+    setHeight: (height: number) => {
+      viewport.height = height;
+    },
+    emit: (type: "resize" | "scroll") => {
+      for (const listener of listeners.get(type) ?? []) listener();
+    },
+    restore: () => {
+      if (heightDescriptor === undefined) Reflect.deleteProperty(window, "innerHeight");
+      else Object.defineProperty(window, "innerHeight", heightDescriptor);
+      if (viewportDescriptor === undefined) Reflect.deleteProperty(window, "visualViewport");
+      else Object.defineProperty(window, "visualViewport", viewportDescriptor);
+    },
+  };
+}
+
+function InsetProbe({ onRender }: { readonly onRender?: () => void }) {
+  const inset = useKeyboardInset();
+  useEffect(() => {
+    onRender?.();
+  });
+  return <output data-inset-probe="">{inset}</output>;
 }
 
 const body = () => within(document.body);
@@ -67,8 +139,9 @@ async function sheetDialog(): Promise<HTMLElement> {
 }
 
 function expectNoCloseControl(scope: HTMLElement): void {
-  expect(within(scope).queryByRole("button", { name: /close/i })).toBeNull();
+  expect(within(scope).queryByRole("button", { name: /^close$/i })).toBeNull();
   expect(scope.querySelector('[aria-label="Close"]')).toBeNull();
+  expect(scope.querySelector('[data-slot="sheet-header-close"]')).toBeNull();
 }
 
 interface MobileSheetHarnessProps {
@@ -229,7 +302,7 @@ function dragHandle(sheet: HTMLElement): HTMLElement {
 }
 
 describe("ui/sheet", () => {
-  test("renders every side with the sheet slots on the overlay glass", async () => {
+  test("renders every side with the sheet slots on the solid overlay", async () => {
     for (const side of SIDES) {
       const view = renderDom(<SheetExample side={side} />);
       const dialog = await sheetDialog();
@@ -237,8 +310,10 @@ describe("ui/sheet", () => {
       expect(dialog.dataset.slot).toBe("sheet-content");
       expect(dialog.dataset.side).toBe(side);
       expect(dialog.dataset.role).toBe("overlay");
-      expect(dialog.dataset.material).toBe("thick");
-      expect(dialog.dataset.elevation).toBe("2");
+      expect(dialog.dataset.light).toBe("true");
+      expect("material" in dialog.dataset).toBe(false);
+      expect("elevation" in dialog.dataset).toBe(false);
+      expect("glass" in dialog.dataset).toBe(false);
       expect(dialog.querySelector('[data-slot="sheet-header"]')).not.toBeNull();
       expect(dialog.querySelector('[data-slot="sheet-footer"]')).not.toBeNull();
       expect(within(dialog).getByText("Sheet description")).toBeDefined();
@@ -255,7 +330,7 @@ describe("ui/sheet", () => {
     const view = renderDom(<SheetExample side="bottom" />);
     const dialog = await sheetDialog();
 
-    expect(dialog.dataset.glass).toBe("thick");
+    expect("glass" in dialog.dataset).toBe(false);
     expect(dialog.className).toContain("pb-[env(safe-area-inset-bottom)]");
     expect(dialog.className).toContain("rounded-t-[var(--radius-overlay)]");
     expect(dialog.className).toContain("max-h-[85dvh]");
@@ -298,7 +373,7 @@ describe("MobileSheet", () => {
     view.unmount();
   });
 
-  test("keeps detents, drag handle, safe area, glass and reduced motion", () => {
+  test("keeps detents, drag handle, safe area, solid surface and reduced motion", () => {
     reducedMotion.matches = true;
     const view = renderDom(
       <MobileSheetHarness detent="large" footer={<button type="button">Done</button>} />,
@@ -309,8 +384,10 @@ describe("MobileSheet", () => {
 
     expect(sheet.dataset.detent).toBe("large");
     expect(sheet.dataset.role).toBe("overlay");
-    expect(sheet.dataset.material).toBe("thick");
-    expect(sheet.dataset.glass).toBe("thick");
+    expect(sheet.dataset.light).toBe("true");
+    expect("material" in sheet.dataset).toBe(false);
+    expect("elevation" in sheet.dataset).toBe(false);
+    expect("glass" in sheet.dataset).toBe(false);
     expect(sheet.dataset.reducedMotion).toBe("true");
     expect(sheet.className).toContain("h-auto");
     expect(sheet.className).toContain("pb-[env(safe-area-inset-bottom)]");
@@ -380,7 +457,7 @@ describe("MobileSheet", () => {
     view.unmount();
   });
 
-  test("exits from the current value on the damped spring and never paints a close control", () => {
+  test("exits from the current value on the damped spring", () => {
     const onOpenChange = mock((_open: boolean) => {});
     const view = renderDom(<MobileSheetHarness onOpenChange={onOpenChange} />);
     const sheet = presentationRoot("sheet");
@@ -415,6 +492,29 @@ describe("MobileSheet", () => {
     fireEvent.click(document.querySelector<HTMLElement>("[data-overlay-backdrop]")!);
     expect(onOpenChange).not.toHaveBeenCalled();
     expectNoCloseControl(sheet);
+
+    view.unmount();
+  });
+
+  test("the mobile bottom sheet header renders no close control", () => {
+    const view = renderDom(<MobileSheetHarness />);
+    const sheet = presentationRoot("sheet");
+    const header = sheet.querySelector<HTMLElement>("[data-sheet-header]")!;
+
+    expectNoCloseControl(header);
+    expect(within(sheet).getByText("Bottom title")).toBeDefined();
+
+    view.unmount();
+  });
+
+  test("a caller header action renders in the header without adding a close control", () => {
+    const view = renderDom(
+      <MobileSheetHarness headerAction={<button type="button">Done</button>} />,
+    );
+    const header = presentationRoot("sheet").querySelector<HTMLElement>("[data-sheet-header]")!;
+
+    expect(within(header).getByRole("button", { name: "Done" })).toBeDefined();
+    expectNoCloseControl(header);
 
     view.unmount();
   });
@@ -818,6 +918,171 @@ describe("MobileSheet", () => {
       else Object.defineProperty(window, "visualViewport", viewportDescriptor);
     }
   });
+
+  test("a closed sheet attaches no viewport or reduced-motion listeners", () => {
+    const viewport = installViewport(400);
+    try {
+      const view = renderDom(<MobileSheetHarness initiallyOpen={false} />);
+      expect(document.querySelector('[data-presentation="sheet"]')).toBeNull();
+      expect(viewport.added.size).toBe(0);
+      expect(mediaEvents.created).toBe(0);
+      expect(mediaEvents.added).toBe(0);
+      view.unmount();
+    } finally {
+      cleanup();
+      viewport.restore();
+    }
+  });
+
+  test("open sheets share one visualViewport listener and follow inset changes together", () => {
+    const viewport = installViewport(800);
+    try {
+      const first = renderDom(
+        <MobileSheet open title="First sheet">
+          <button type="button">First action</button>
+        </MobileSheet>,
+      );
+      const second = renderDom(
+        <MobileSheet open title="Second sheet">
+          <button type="button">Second action</button>
+        </MobileSheet>,
+      );
+      const sheets = Array.from(
+        document.querySelectorAll<HTMLElement>('[data-presentation="sheet"]'),
+      );
+      expect(sheets).toHaveLength(2);
+      expect(viewport.added.get("resize")).toBe(1);
+      expect(viewport.added.get("scroll")).toBe(1);
+
+      act(() => {
+        viewport.setHeight(400);
+        viewport.emit("resize");
+      });
+      for (const sheet of sheets) {
+        expect(sheet.style.bottom).toBe("400px");
+        expect(sheet.style.maxHeight).toBe("calc(100dvh - 400px)");
+      }
+
+      second.unmount();
+      expect(viewport.listeners.get("resize")?.size).toBe(1);
+      expect(viewport.removed.get("resize") ?? 0).toBe(0);
+
+      act(() => {
+        viewport.setHeight(300);
+        viewport.emit("scroll");
+      });
+      expect(sheets[0]?.style.bottom).toBe("500px");
+
+      first.unmount();
+      expect(viewport.listeners.get("resize")?.size ?? 0).toBe(0);
+      expect(viewport.listeners.get("scroll")?.size ?? 0).toBe(0);
+      expect(viewport.removed.get("resize")).toBe(1);
+      expect(viewport.removed.get("scroll")).toBe(1);
+    } finally {
+      cleanup();
+      viewport.restore();
+    }
+  });
+
+  test("keyboard inset notifies subscribers only when the inset changes", () => {
+    const viewport = installViewport(800);
+    let renders = 0;
+    try {
+      const view = renderDom(
+        <InsetProbe
+          onRender={() => {
+            renders += 1;
+          }}
+        />,
+      );
+      expect(view.container.textContent).toBe("0");
+      const settled = renders;
+      act(() => {
+        viewport.emit("resize");
+        viewport.emit("scroll");
+      });
+      expect(renders).toBe(settled);
+
+      act(() => {
+        viewport.setHeight(400);
+        viewport.emit("resize");
+      });
+      expect(view.container.textContent).toBe("400");
+      expect(renders).toBeGreaterThan(settled);
+
+      const updated = renders;
+      act(() => {
+        viewport.emit("scroll");
+      });
+      expect(renders).toBe(updated);
+      view.unmount();
+      expect(viewport.listeners.get("resize")?.size ?? 0).toBe(0);
+      expect(viewport.removed.get("resize")).toBe(1);
+      expect(viewport.removed.get("scroll")).toBe(1);
+    } finally {
+      cleanup();
+      viewport.restore();
+    }
+  });
+
+  test("open sheets share one reduced-motion listener and update together", () => {
+    const first = renderDom(
+      <MobileSheet open title="Motion first">
+        <button type="button">First action</button>
+      </MobileSheet>,
+    );
+    const second = renderDom(
+      <MobileSheet open title="Motion second">
+        <button type="button">Second action</button>
+      </MobileSheet>,
+    );
+    try {
+      const sheets = Array.from(
+        document.querySelectorAll<HTMLElement>('[data-presentation="sheet"]'),
+      );
+      expect(sheets).toHaveLength(2);
+      expect(mediaEvents.added).toBe(1);
+      expect(sheets.every((sheet) => !Object.hasOwn(sheet.dataset, "reducedMotion"))).toBe(true);
+
+      act(() => {
+        reducedMotion.matches = true;
+        for (const listener of mediaEvents.listeners) listener();
+      });
+      expect(sheets.every((sheet) => sheet.dataset.reducedMotion === "true")).toBe(true);
+
+      second.unmount();
+      expect(mediaEvents.removed).toBe(0);
+      act(() => {
+        reducedMotion.matches = false;
+        for (const listener of mediaEvents.listeners) listener();
+      });
+      expect(sheets[0]?.dataset.reducedMotion).toBeUndefined();
+
+      first.unmount();
+      expect(mediaEvents.removed).toBe(1);
+      expect(mediaEvents.listeners.size).toBe(0);
+    } finally {
+      cleanup();
+    }
+  });
+
+  test("keyboard inset stays zero without a visualViewport", () => {
+    const descriptor = Object.getOwnPropertyDescriptor(window, "visualViewport");
+    Object.defineProperty(window, "visualViewport", {
+      configurable: true,
+      writable: true,
+      value: undefined,
+    });
+    try {
+      const view = renderDom(<InsetProbe />);
+      expect(view.container.textContent).toBe("0");
+      view.unmount();
+    } finally {
+      cleanup();
+      if (descriptor === undefined) Reflect.deleteProperty(window, "visualViewport");
+      else Object.defineProperty(window, "visualViewport", descriptor);
+    }
+  });
 });
 
 describe("overlay motion", () => {
@@ -903,6 +1168,10 @@ beforeEach(() => {
   reducedMotion.matches = false;
   document.body.style.overflow = "";
   dragClock.now = 1_000;
+  mediaEvents.created = 0;
+  mediaEvents.added = 0;
+  mediaEvents.removed = 0;
+  mediaEvents.listeners.clear();
   nowSpy = spyOn(performance, "now").mockImplementation(() => realNow() + dragClock.now);
   Object.defineProperty(window, "matchMedia", {
     configurable: true,
@@ -915,6 +1184,7 @@ afterEach(() => {
   cleanup();
   nowSpy?.mockRestore();
   nowSpy = null;
+  mediaEvents.listeners.clear();
   reducedMotion.matches = false;
   document.body.style.overflow = "";
   if (originalMatchMedia === undefined) Reflect.deleteProperty(window, "matchMedia");

@@ -15,8 +15,8 @@ const PRESENTATION_BY_ROLE = {
   "advanced-explorer": { compact: "full-sheet", medium: "full-sheet", expanded: "dialog" },
   "quick-action": { compact: "action-sheet", medium: "action-sheet", expanded: "popover" },
   "simple-select": {
-    compact: "native-select",
-    medium: "native-select",
+    compact: "sheet",
+    medium: "sheet",
     expanded: "native-select",
   },
   tooltip: { compact: "inline", medium: "inline", expanded: "inline" },

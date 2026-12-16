@@ -5,7 +5,6 @@ import { cn } from "cn";
 export interface SheetHeaderContextValue {
   readonly titleId: string;
   readonly descriptionId: string;
-  readonly requestClose: () => void;
 }
 
 const SheetHeaderContext = React.createContext<SheetHeaderContextValue | null>(null);
@@ -19,16 +18,10 @@ export function SheetHeaderProvider({ value, children }: SheetHeaderProviderProp
   return <SheetHeaderContext.Provider value={value}>{children}</SheetHeaderContext.Provider>;
 }
 
-const noop = (): void => {};
-
-/** Lets a sheet body dismiss its host without threading a close prop through every row. */
-export function useSheetClose(): () => void {
-  return React.useContext(SheetHeaderContext)?.requestClose ?? noop;
-}
-
-/* A leading step-back control: a plain hit area, so no material sits on the glass header. */
-const BACK_CLASS =
-  "focus-ring press -ms-2 flex size-(--icon-btn) shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-(--control-hover-bg) hover:text-foreground";
+/* A leading step-back: a plain hit area, so no material sits on the glass header. */
+const ICON_CONTROL_CLASS =
+  "focus-ring press flex size-(--icon-btn) shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-(--control-hover-bg) hover:text-foreground";
+const BACK_CLASS = cn("hit-area -ms-2", ICON_CONTROL_CLASS);
 
 export interface SheetHeaderProps {
   readonly title: React.ReactNode;

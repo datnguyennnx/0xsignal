@@ -12,7 +12,6 @@ import {
 } from "./sheet-contract";
 
 const SHEET_SOURCE = readFileSync(new URL("../ui/sheet.tsx", import.meta.url), "utf8");
-const PROVIDER_SOURCE = readFileSync(new URL("./overlay-provider.tsx", import.meta.url), "utf8");
 const MENU_SOURCE = readFileSync(
   new URL("../../layouts/mobile/mobile-menu-sheet.tsx", import.meta.url),
   "utf8",
@@ -24,6 +23,7 @@ const CONTRACT_IDS = [
   "margin-mode",
   "leverage",
   "risk",
+  "picker-confirm",
   "settings-choice",
   "settings-confirm",
   "wallet-connect",
@@ -46,6 +46,9 @@ describe("sheet contract", () => {
   test("exposes one unique id list that covers every real sheet", () => {
     for (const id of CONTRACT_IDS) expect(SHEET_IDS).toContain(id);
     expect(new Set(SHEET_IDS).size).toBe(SHEET_IDS.length);
+    expect(SHEET_IDS).not.toContain("settings-picker");
+    expect(SHEET_IDS).not.toContain("picker");
+    expect(SHEET_IDS).not.toContain("picker-search");
   });
 
   test("ref-counts owner and body locks independently", () => {
@@ -87,10 +90,8 @@ describe("sheet contract", () => {
 
   test("every surface routes scroll locking and dismissal through the contract", () => {
     expect(SHEET_SOURCE).toContain("@/components/overlays/sheet-contract");
-    expect(PROVIDER_SOURCE).toContain('from "./sheet-contract"');
     expect(MENU_SOURCE).toContain("@/components/overlays/sheet-contract");
     expect(SHEET_SOURCE).not.toMatch(/scrollLockCount|bodyLockCount|bodyOverflowBeforeLock/);
-    expect(PROVIDER_SOURCE).not.toMatch(/document\.body\.style\.overflow/);
     expect(MENU_SOURCE).not.toContain("lockScrollOwners");
     expect(MENU_SOURCE).not.toContain("EXIT_MS");
     expect(MENU_SOURCE).not.toContain("document.addEventListener");

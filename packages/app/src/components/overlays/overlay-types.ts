@@ -1,5 +1,3 @@
-import type { ReactNode } from "react";
-
 export type OverlayRole =
   | "form"
   | "quick-picker"
@@ -19,15 +17,7 @@ export type OverlayPresentation =
   | "alert-dialog"
   | "action-sheet"
   | "popover"
+  | "menu"
   | "route"
   | "native-select"
   | "inline";
-
-export interface OverlayEntry {
-  readonly id: string;
-  readonly role: OverlayRole;
-  readonly presentation: OverlayPresentation;
-  readonly parentId?: string;
-  readonly dismissible?: boolean;
-  readonly content?: ReactNode;
-}

@@ -12,8 +12,6 @@ const materialTokens = read("../styles/tokens.material.css");
 
 const alertDialog = read("../features/alerts/components/alert-sheet-dialog.tsx");
 const connectWallet = read("./connect-wallet-dialog.tsx");
-const marginMode = read("../features/trade/components/margin-mode-modal.tsx");
-const leverageModal = read("../features/trade/components/adjust-leverage-modal.tsx");
 const leveragePanel = read("../features/trade/components/adjust-leverage-panel.tsx");
 
 type Layout = "form" | "dialog" | "split" | "workspace";
@@ -35,16 +33,6 @@ const MODALS: readonly Modal[] = [
     source: connectWallet,
     layout: "split",
   },
-  {
-    name: "margin mode",
-    source: marginMode,
-    layout: "dialog",
-  },
-  {
-    name: "adjust leverage",
-    source: leverageModal,
-    layout: "form",
-  },
 ];
 
 const CONTENT_LAYOUTS: readonly { name: string; source: string; layout: Layout }[] = [
@@ -56,35 +44,40 @@ function tags(source: string, name: string): string[] {
   return [...source.matchAll(new RegExp(`<${name}\\b[^>]*>`, "g"))].map((match) => match[0]);
 }
 
-const DIALOG_SOURCES = [alertDialog, connectWallet, marginMode, leverageModal];
+const DIALOG_SOURCES = [alertDialog, connectWallet];
 
-describe("one glass frame for every dialog", () => {
+describe("one solid frame for every dialog", () => {
   test("the frame resolves one role for every layout", () => {
-    expect(dialog).toContain('surfaceAttrs({ role: "overlay" })');
+    expect(dialog).toContain('surfaceAttrs({ role: "overlay", solid: true })');
     expect(dialog).not.toContain('layout === "workspace" ? "page"');
     expect(dialog).toContain("layout: DialogLayoutName;");
   });
 
-  test("the dialog fill stays translucent, at the design weight", () => {
-    const fill =
-      /--dialog-surface-fill:\s*color-mix\(in srgb, var\(--surface-base\) (\d+)%, transparent\)/.exec(
-        materialTokens,
-      );
-    expect(fill).not.toBeNull();
-    const alpha = Number(fill?.[1]);
-    expect(alpha).toBeGreaterThanOrEqual(80);
-    expect(alpha).toBeLessThan(100);
+  test("the dialog is a solid elevated surface with no glass token", () => {
+    expect(materialTokens).not.toContain("--dialog-surface-fill");
+    expect(material).toMatch(
+      /\[data-role="overlay"\]\[data-slot="dialog-content"\]\s*{\s*--surface-fill:\s*var\(--surface-elevated\);/,
+    );
+    expect(material).toMatch(
+      /\[data-role="overlay"\]\[data-slot="dialog-content"\]\s*{[^}]*box-shadow:\s*var\(--elev-3\);/,
+    );
   });
 
-  test("every dialog gets the same backdrop and edge stack", () => {
+  test("solid overlays paint content with no backdrop", () => {
     expect(material).toMatch(
-      /\[data-slot="dialog-content"\]\s*{\s*--surface-fill:\s*var\(--dialog-surface-fill\);/,
+      /\[data-role="overlay"\]:not\(\[data-material\]\)\s*{\s*--surface-fill:\s*var\(--surface-elevated\)/,
     );
+    expect(material).toMatch(
+      /:is\(\[data-role="chrome"\], \[data-role="pill"\], \[data-role="overlay"\]\):not\(\[data-material\]\)\s*{[^}]*backdrop-filter:\s*none/,
+    );
+  });
+
+  test("menus and popovers keep the glass overlay recipe", () => {
     expect(materialTokens).toContain("--material-thick-backdrop: var(--material-backdrop);");
     expect(materialTokens).toMatch(
       /--material-backdrop:\s*blur\(calc\(var\(--material-blur\) \* var\(--material-blur-k, 1\)\)\)\s*saturate\(var\(--material-saturate\)\);/,
     );
-    expect(materialTokens).toContain("--material-blur: 24px;");
+    expect(materialTokens).toContain("--material-blur: 18px;");
     expect(materialTokens).toContain("--material-saturate: 1.4;");
     expect(materialTokens).toContain("--material-thick-edge: var(--material-occlusion);");
     expect(materialTokens).toContain("--material-specular-top:");
