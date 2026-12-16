@@ -31,34 +31,15 @@
         "type": true,
         "variable": true,
       },
-      // Consumed from CSS, not JS: src/index.css @imports both, with the @tailwindcss/vite plugin wired in vite.config.ts. Do not delete these packages.
       // Knip resolves import statements, not Vite `resolve.alias` string targets, so
       // this shim (aliased for `node:worker_threads` in vite.config.ts) is invisible to it. Do not delete it.
-      // The flat-rebuild leftovers below were grep-verified to have no importers, but
-      // filesystem deletion is blocked; remove them together when deletion is available.
-      // margin-mode-modal.tsx is still read by modal-frame.test.ts as a frame fixture.
-      "ignore": [
-        "src/lib/node-worker-threads-shim.ts",
-        "src/features/asset-detail/mobile/mobile-chart-focus.tsx",
-        "src/features/asset-detail/mobile/mobile-market-picker.tsx",
-        "src/features/trade/components/margin-mode-modal.tsx",
-        "src/features/trade/components/order-form-leverage.tsx",
-        "src/features/trade/mobile/order-form/margin-section.tsx",
-        "src/features/trade/mobile/order-form/margin-sheet.tsx",
-        "src/features/trade/mobile/order-form/risk-sheet.tsx",
-        "src/features/trade/mobile/order-form/status-row.tsx",
-        "src/layouts/desktop/desktop-shell.tsx",
-        "src/layouts/desktop/header-nav.tsx",
-        "src/layouts/desktop/header-utility-actions.tsx",
-        "src/layouts/mobile/bottom-tab-bar.tsx",
-      ],
+      "ignore": ["src/lib/node-worker-threads-shim.ts"],
       // SheetPortal, SheetOverlay and SheetTrigger compose inside sheet.tsx and are
       // exported as the primitive API; knip does not follow JSX refs through the
-      // bottom export block. useSheetClose's only importer is the dead, undeletable
-      // margin-section.tsx above.
+      // bottom export block.
       "ignoreIssues": {
         "src/components/ui/sheet.tsx": ["exports"],
-        "src/components/overlays/sheet-header.tsx": ["exports"],
+        "src/components/ui/choice-sheet.tsx": ["exports"],
       },
     },
     "packages/api": {
