@@ -19,6 +19,16 @@ describe("preload prefixes", () => {
     expect(preloadPrefixFor("/alerts")).toEqual({ prefix: "/alerts", page: "alerts" });
   });
 
+  test("/search is preloaded with a title and no nav item", () => {
+    expect(PRELOAD_PREFIXES).toContainEqual({ prefix: "/search", page: "search" });
+    expect(preloadPrefixFor("/search")).toEqual({ prefix: "/search", page: "search" });
+    const search = ROUTE_MANIFEST.find((entry) => entry.path === "/search");
+    expect(search?.page).toBe("search");
+    expect(search?.title).toBe("Search");
+    expect(search?.navLabel).toBeUndefined();
+    expect(search?.navIcon).toBeUndefined();
+  });
+
   test("the longest matching prefix wins", () => {
     expect(preloadPrefixFor("/whales/0xabc")).toEqual({
       prefix: "/whales/",

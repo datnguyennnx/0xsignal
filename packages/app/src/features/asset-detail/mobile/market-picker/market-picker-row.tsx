@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { Star } from "lucide-react";
 import { cn } from "cn";
 
@@ -9,6 +10,9 @@ import {
 } from "@/core/utils/formatters";
 import type { MarketRowData } from "@/features/trade/lib/market-row-data";
 
+/** Star column plus the flexible content column; shared with the loading skeleton. */
+export const PICKER_ROW_GRID_CLASS = "grid-cols-[44px_minmax(0,1fr)]";
+
 interface MarketPickerRowProps {
   readonly row: MarketRowData;
   readonly active: boolean;
@@ -17,7 +21,7 @@ interface MarketPickerRowProps {
   readonly onToggleStar: (key: string) => void;
 }
 
-export function MarketPickerRow({
+export const MarketPickerRow = memo(function MarketPickerRow({
   row,
   active,
   starred,
@@ -37,7 +41,7 @@ export function MarketPickerRow({
     <div
       data-picker-row=""
       data-active={active ? "true" : "false"}
-      className="grid min-h-[60px] min-w-0 grid-cols-[44px_minmax(0,1fr)] items-stretch border-b border-border/40 data-[active=true]:bg-(--state-selected-fill)"
+      className={`grid min-h-[3.25rem] min-w-0 ${PICKER_ROW_GRID_CLASS} items-stretch data-[active=true]:bg-(--state-selected-fill)`}
     >
       <button
         type="button"
@@ -49,7 +53,7 @@ export function MarketPickerRow({
         }}
         className={cn(
           "focus-ring press select-none flex h-full w-full items-center justify-center",
-          starred ? "text-brand" : "text-muted-foreground",
+          starred ? "text-warn" : "text-muted-foreground",
         )}
       >
         <Star
@@ -69,7 +73,7 @@ export function MarketPickerRow({
         onClick={() => {
           onSelect(row);
         }}
-        className="grid min-h-[60px] min-w-0 grid-cols-[minmax(0,1fr)_auto] select-none items-center gap-2 pe-(--app-page-pad) text-left transition-colors duration-(--dur-fast) focus-ring tap-highlight active:bg-(--control-hover-bg) data-[active=false]:hover:bg-(--control-hover-bg)"
+        className="grid min-h-[3.25rem] min-w-0 grid-cols-[minmax(0,1fr)_auto] select-none items-center gap-2 pe-(--app-page-pad) text-left transition-colors duration-(--dur-fast) focus-ring tap-highlight active:bg-(--control-hover-bg) data-[active=false]:hover:bg-(--control-hover-bg)"
       >
         <span className="flex min-w-0 flex-col gap-0.5">
           <span className="flex min-w-0 items-center gap-1.5">
@@ -104,4 +108,4 @@ export function MarketPickerRow({
       </button>
     </div>
   );
-}
+});

@@ -1,7 +1,4 @@
-import { useId, useState } from "react";
-import { ArrowUpDown, Check } from "lucide-react";
-
-import { MobileSheet } from "@/components/ui/sheet";
+import { Picker } from "@/components/ui/picker";
 
 import type { MarketSort } from "./market-picker-sort";
 
@@ -43,53 +40,23 @@ interface MarketSortControlProps {
 }
 
 export function MarketSortControl({ sort, onSortChange }: MarketSortControlProps) {
-  const [open, setOpen] = useState(false);
-  const name = useId();
   const current = currentOption(sort);
 
   return (
-    <>
-      <button
-        type="button"
-        aria-label={`Sort: ${current.label}`}
-        aria-haspopup="dialog"
-        onClick={() => {
-          setOpen(true);
-        }}
-        className="hit-area focus-ring press inline-flex h-(--control-h) shrink-0 items-center gap-1 rounded-control bg-(--control-hover-bg) px-2.5 type-label font-medium text-foreground"
-        data-market-sort=""
-      >
-        <ArrowUpDown className="size-icon-sm text-muted-foreground" aria-hidden="true" />
-        <span>{current.short}</span>
-      </button>
-
-      <MobileSheet open={open} onOpenChange={setOpen} title="Sort markets" detent="compact">
-        <div role="radiogroup" aria-label="Sort markets" className="flex min-w-0 flex-col">
-          {SORT_OPTIONS.map((option) => {
-            const checked = option.by === sort.by && option.desc === sort.desc;
-            return (
-              <label
-                key={option.key}
-                className="focus-has press flex min-h-(--hit-min) w-full cursor-pointer items-center justify-between gap-3 border-b border-border/40 px-1 py-2.5 text-left last:border-b-0"
-              >
-                <input
-                  type="radio"
-                  name={name}
-                  value={option.key}
-                  checked={checked}
-                  onChange={() => {
-                    onSortChange({ by: option.by, desc: option.desc });
-                    setOpen(false);
-                  }}
-                  className="sr-only"
-                />
-                <span className="type-body">{option.label}</span>
-                {checked && <Check className="size-icon text-info" aria-hidden="true" />}
-              </label>
-            );
-          })}
-        </div>
-      </MobileSheet>
-    </>
+    <Picker
+      label={`Sort: ${current.label}`}
+      value={current.key}
+      options={SORT_OPTIONS.map((option) => ({
+        value: option.key,
+        label: option.short,
+        description: option.label,
+      }))}
+      onChange={(next) => {
+        const option = SORT_OPTIONS.find((candidate) => candidate.key === next);
+        if (option !== undefined) onSortChange({ by: option.by, desc: option.desc });
+      }}
+      presentation="choice"
+      className="shrink-0 rounded-control bg-(--control-hover-bg) px-2.5 type-label font-medium"
+    />
   );
 }

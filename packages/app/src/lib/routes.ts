@@ -24,8 +24,9 @@ export interface RouteHandle {
   title?: string;
   /** Manifest page stem, used by the bundle census and preload registry. */
   chunk: PageStem;
-  /** Warms this record's chunk on link intent and at the idle preload. */
+  /** Warms this record's chunk on link intent; the idle light preload skips heavy entries. */
   preload: () => Promise<unknown>;
+  heavy?: boolean;
 }
 
 /** One route, with its page, fallback, title and preload resolved from the manifest entry. */
@@ -46,6 +47,7 @@ export interface RouteRecord {
 interface PageChunkSpec {
   lazy: LazyRouteComponent;
   preload: () => Promise<unknown>;
+  heavy?: boolean;
 }
 
 const loadAssetDetail = (): Promise<ComponentType> =>
@@ -53,7 +55,7 @@ const loadAssetDetail = (): Promise<ComponentType> =>
 
 const AssetDetailRoute: LazyRouteComponent = { Component: loadAssetDetail };
 
-/** `/trade` warms the page chunk and the chart it renders above the fold. */
+/** `/trade` warms the page chunk and its chart, only on trade intent or route load. */
 const preloadTrade = (): Promise<unknown> =>
   Promise.all([
     loadAssetDetail(),
@@ -66,12 +68,13 @@ function pageRoute(load: () => Promise<ComponentType>): PageChunkSpec {
 
 /** Loaders and warmers per page stem; the manifest owns which route renders each. */
 const PAGE_CHUNKS: Record<PageStem, PageChunkSpec> = {
-  "asset-detail": { lazy: AssetDetailRoute, preload: preloadTrade },
+  "asset-detail": { lazy: AssetDetailRoute, preload: preloadTrade, heavy: true },
   alerts: pageRoute(() => import("@/pages/alerts").then((m) => m.AlertsPage)),
   "auth-callback": pageRoute(() => import("@/pages/auth-callback").then((m) => m.AuthCallbackPage)),
   calendar: pageRoute(() => import("@/pages/calendar").then((m) => m.CalendarPage)),
   "not-found": pageRoute(() => import("@/pages/not-found").then((m) => m.NotFoundPage)),
   portfolio: pageRoute(() => import("@/pages/portfolio").then((m) => m.PortfolioPage)),
+  search: pageRoute(() => import("@/pages/search").then((m) => m.SearchPage)),
   settings: pageRoute(() => import("@/pages/settings").then((m) => m.SettingsPage)),
   "whale-detail": pageRoute(() => import("@/pages/whale-detail").then((m) => m.WhaleDetailPage)),
   whales: pageRoute(() => import("@/pages/whales").then((m) => m.WhalesPage)),
@@ -100,6 +103,7 @@ function toRouteRecord(entry: RouteManifestEntry): RouteRecord {
       ...(title === undefined ? {} : { title }),
       chunk: entry.page,
       preload: chunk.preload,
+      ...(chunk.heavy === true ? { heavy: true } : {}),
     },
   };
 }

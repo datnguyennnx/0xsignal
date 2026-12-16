@@ -4,7 +4,8 @@ import { ChevronDownIcon } from "lucide-react";
 import { cn } from "cn";
 import { useLightRef } from "@/lib/light/use-light-ref";
 import { surfaceAttrs } from "@/components/surface/surface-attrs";
-import { ChoiceSheet, type ChoiceSheetOption } from "@/components/ui/choice-sheet";
+import type { ChoiceSheetOption } from "@/components/ui/choice-sheet";
+import { Picker } from "@/components/ui/picker";
 
 function NativeSelect({
   className,
@@ -56,12 +57,16 @@ function NativeSelectOption({ className, ...props }: React.ComponentProps<"optio
   );
 }
 
-const MOBILE_SELECT_TRIGGER_CLASS =
-  "hit-area focus-ring motion-control press select-none inline-flex h-[36px] min-w-0 max-w-full shrink-0 items-center justify-center gap-1 rounded-md bg-(--option-card-bg) px-2.5 text-[length:var(--text-data)] font-semibold tabular-nums text-foreground disabled:pointer-events-none disabled:opacity-(--state-disabled-opacity)";
-
 interface MobileSelectProps extends Omit<
   React.ComponentProps<"button">,
-  "children" | "type" | "value" | "onChange" | "aria-haspopup" | "aria-expanded"
+  | "children"
+  | "type"
+  | "value"
+  | "onChange"
+  | "role"
+  | "aria-haspopup"
+  | "aria-expanded"
+  | "aria-controls"
 > {
   readonly label: string;
   readonly value: string;
@@ -69,66 +74,16 @@ interface MobileSelectProps extends Omit<
   readonly onChange: (value: string) => void;
 }
 
-/**
- * The mobile counterpart of `NativeSelect`: the native popup floats unanchored near the bottom
- * edge, so a trigger opens the app's own choice sheet instead. Desktop keeps `NativeSelect`.
- */
-function MobileSelect({
-  label,
-  value,
-  options,
-  onChange,
-  className,
-  disabled = false,
-  ...props
-}: MobileSelectProps) {
-  const [open, setOpen] = React.useState(false);
-  const optionGroupId = React.useId();
-  const expanded = open && !disabled;
-  if (disabled && open) setOpen(false);
-  const selected = options.find((option) => option.value === value);
-
+function MobileSelect({ label, value, options, onChange, ...props }: MobileSelectProps) {
   return (
-    <>
-      <button
-        type="button"
-        data-slot="mobile-select"
-        // eslint-disable-next-line jsx-a11y/prefer-tag-over-role -- select-like control whose popup is the app's choice sheet, not a native listbox
-        role="combobox"
-        aria-label={label}
-        aria-haspopup="dialog"
-        aria-expanded={expanded}
-        aria-controls={expanded ? optionGroupId : undefined}
-        disabled={disabled}
-        onClick={() => {
-          setOpen(true);
-        }}
-        className={cn(MOBILE_SELECT_TRIGGER_CLASS, className)}
-        {...props}
-      >
-        <span className="min-w-0 truncate">{selected?.label ?? value}</span>
-        <ChevronDownIcon
-          aria-hidden="true"
-          className="size-icon-sm shrink-0 text-muted-foreground"
-          data-slot="mobile-select-icon"
-        />
-      </button>
-      {expanded ? (
-        <ChoiceSheet
-          title={label}
-          value={value}
-          options={options}
-          optionGroupId={optionGroupId}
-          onSelect={(next) => {
-            setOpen(false);
-            onChange(next);
-          }}
-          onClose={() => {
-            setOpen(false);
-          }}
-        />
-      ) : null}
-    </>
+    <Picker
+      label={label}
+      value={value}
+      options={options}
+      onChange={onChange}
+      presentation="choice"
+      {...props}
+    />
   );
 }
 

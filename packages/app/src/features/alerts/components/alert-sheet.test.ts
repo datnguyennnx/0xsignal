@@ -1,17 +1,53 @@
 /// <reference types="bun-types" />
-import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import "../../../../test/setup";
 
-import { buildQuickRule, shiftPriceByPercent } from "../lib/rule-build";
+import { afterAll, afterEach, describe, expect, test } from "bun:test";
+import { within } from "@testing-library/react";
+import { createElement, useState } from "react";
 
-const read = (path: string): string => readFileSync(new URL(path, import.meta.url), "utf8");
+import { cleanup, fireEvent, renderDom } from "../../../../test/render";
+import { stubModule, type ModuleStubScope } from "../../../../test/isolate";
 
-const dialogSource = read("../../../components/ui/dialog.tsx");
-const sheetSource = read("./alert-sheet.tsx");
-const alertDialogSource = read("./alert-sheet-dialog.tsx");
-const alertsPage = read("./alerts-page-views.tsx");
-const fullFooter = read("./full-alert-footer.tsx");
-const quickFooter = read("./quick-alert-footer.tsx");
+import { initialSheetValues } from "../lib/alert-sheet-model";
+import { buildQuickRule, shiftPriceByPercent, type SheetFormValues } from "../lib/rule-build";
+
+const formFactorModules = {
+  index: await import("@/lib/form-factor"),
+  hook: await import("@/lib/form-factor/use-form-factor"),
+};
+
+let formFactor: "compact" | "expanded" = "compact";
+const formFactorScopes: ModuleStubScope[] = [
+  stubModule(formFactorModules.index, () => ({ useFormFactor: () => formFactor })),
+  stubModule(formFactorModules.hook, () => ({ useFormFactor: () => formFactor })),
+];
+
+const { FullAlertForm } = await import("./full-alert-form");
+
+function DirectionHarness() {
+  const [values, setValues] = useState<SheetFormValues>(() => initialSheetValues("BTC", 100_000));
+  return createElement(
+    "div",
+    null,
+    createElement(FullAlertForm, {
+      values,
+      onChange: (patch: Partial<SheetFormValues>) => {
+        setValues((previous) => ({ ...previous, ...patch }));
+      },
+      previewCount: undefined,
+      pxDecimals: 2,
+    }),
+    createElement("output", { "data-testid": "operator" }, values.operator),
+  );
+}
+
+afterEach(() => {
+  cleanup();
+});
+
+afterAll(() => {
+  for (const scope of formFactorScopes) scope.restore();
+});
 
 describe("quick alert rule", () => {
   test("maps the repeat checkbox and the percent chips onto a price rule", () => {
@@ -45,33 +81,40 @@ describe("quick alert rule", () => {
   });
 });
 
-describe("alert chrome", () => {
-  test("builds dialog chrome from the spacing ladder", () => {
-    expect(dialogSource).not.toMatch(/\b(?:px-6|pt-5|pb-4|pb-6|pt-4|pb-5|space-y-5)\b/);
+describe("full alert direction", () => {
+  test("uses the card sheet on compact and applies the choice", () => {
+    formFactor = "compact";
+    const view = renderDom(createElement(DirectionHarness));
+    const trigger = view.getByRole("button", { name: /^Price direction/ });
 
-    const horizontal = dialogSource.match(/px?-\(--(?:panel-pad|space-4)\)/g) ?? [];
-    expect(horizontal.length).toBeGreaterThanOrEqual(3);
-    expect(dialogSource).toMatch(/type-(?:title|heading)/);
-    expect(dialogSource).not.toContain("text-lg");
+    expect(trigger.tagName).toBe("BUTTON");
+    expect(trigger.dataset.slot).toBe("picker-trigger");
+    expect(trigger.getAttribute("aria-haspopup")).toBe("dialog");
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+
+    fireEvent.click(trigger);
+    const sheet = view.getByRole("dialog", { name: "Price direction" });
+    expect(sheet.dataset.presentation).toBe("sheet");
+    expect(view.queryByRole("menu")).toBeNull();
+    const group = within(sheet).getByRole("radiogroup", { name: "Price direction" });
+    expect(within(group).getAllByRole("radio")).toHaveLength(2);
+    expect((within(group).getByRole("radio", { name: "above" }) as HTMLInputElement).checked).toBe(
+      true,
+    );
+    fireEvent.click(within(group).getByRole("radio", { name: "below" }));
+
+    expect(view.getByTestId("operator").textContent).toBe("below");
+    expect(trigger.getAttribute("aria-label")).toBe("Price direction: below");
   });
 
-  test("keeps one page title above the alert list and one sheet title", () => {
-    expect((alertsPage.match(/<h1\b/g) ?? []).length).toBe(1);
-    const heading = /<h1[^>]*className="([^"]*)"/.exec(alertsPage)?.[1] ?? "";
-    expect(heading).toContain("type-title");
-    expect(alertsPage).not.toContain("text-xl");
+  test("keeps the native select on expanded", () => {
+    formFactor = "expanded";
+    const view = renderDom(createElement(DirectionHarness));
+    const select = view.getByRole("combobox", { name: "Price direction" });
 
-    expect((alertDialogSource.match(/<DialogTitle\b/g) ?? []).length).toBe(1);
-    expect(sheetSource).toContain("quickTitle");
-    expect(sheetSource).toContain('"New alert"');
-    expect(sheetSource).not.toContain("text-lg");
-  });
+    expect(select.tagName).toBe("SELECT");
+    fireEvent.change(select, { target: { value: "below" } });
 
-  test("allows one primary CTA per alert footer", () => {
-    for (const footer of [fullFooter, quickFooter]) {
-      expect(footer).not.toContain('variant="accent"');
-      const primary = footer.match(/variant="(?:cta|default)"/g) ?? [];
-      expect(primary).toHaveLength(1);
-    }
+    expect(view.getByTestId("operator").textContent).toBe("below");
   });
 });

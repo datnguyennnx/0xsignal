@@ -12,6 +12,7 @@ describe("resolveRouteTitle", () => {
 
   test("an exact route resolves to its route title", () => {
     expect(resolveRouteTitle("/calendar")).toBe("Calendar");
+    expect(resolveRouteTitle("/search")).toBe("Search");
     expect(resolveRouteTitle("/settings")).toBe("Settings");
   });
 

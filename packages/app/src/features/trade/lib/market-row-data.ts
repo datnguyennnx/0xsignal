@@ -94,16 +94,26 @@ export function buildMarketRows(assets: readonly AggregatedMarket[]): MarketRows
   return { rows, searchKeys };
 }
 
+export type MarketSortField = "name" | "change" | "volume";
+
 /** Nulls sort last in both directions so a missing price never tops the list. */
 export function sortMarketRows(
   rows: readonly MarketRowData[],
-  sortBy: "name" | "change",
+  sortBy: MarketSortField,
   sortDesc: boolean,
 ): MarketRowData[] {
   if (sortBy === "name") {
     return rows.toSorted((a, b) =>
       sortDesc ? b.coin.localeCompare(a.coin) : a.coin.localeCompare(b.coin),
     );
+  }
+
+  if (sortBy === "volume") {
+    return rows.toSorted((a, b) => {
+      const volumeDelta = sortDesc ? b.volumeUsd - a.volumeUsd : a.volumeUsd - b.volumeUsd;
+      if (volumeDelta !== 0) return volumeDelta;
+      return a.coin.localeCompare(b.coin);
+    });
   }
 
   return rows.toSorted((a, b) => {
@@ -124,7 +134,7 @@ export function selectMarketRows(
   marketRows: MarketRows,
   category: CategoryTab,
   query: string,
-  sortBy: "name" | "change",
+  sortBy: MarketSortField,
   sortDesc: boolean,
 ): MarketRowData[] {
   const { rows, searchKeys } = marketRows;

@@ -1,4 +1,4 @@
-import { startTransition, useCallback, useMemo, useState } from "react";
+import { startTransition, useCallback, useDeferredValue, useMemo, useState } from "react";
 
 import { EmptyState } from "@/components/empty-state";
 import { ErrorState } from "@/components/error-state";
@@ -31,6 +31,7 @@ export function MobileMarketPickerPage({
   onSelect,
 }: MobileMarketPickerPageProps) {
   const [query, setQuery] = useState("");
+  const deferredQuery = useDeferredValue(query);
   const [category, setCategory] = useState<CategoryTab>(DEFAULT_CATEGORY);
   const [sort, setSort] = useState<MarketSort>(DEFAULT_MARKET_SORT);
   const [starredKeys, setStarredKeys] = useState<ReadonlySet<string>>(() => new Set());
@@ -39,23 +40,31 @@ export function MobileMarketPickerPage({
   const marketRows = useMemo(() => buildMarketRows(data?.assets ?? []), [data]);
   const categories = useMemo(() => availableMarketCategories(marketRows.rows), [marketRows]);
   const rows = useMemo(
-    () => selectMarketRows(marketRows, category, query, sort.by, sort.desc),
-    [marketRows, category, query, sort],
+    () => selectMarketRows(marketRows, category, deferredQuery, sort.by, sort.desc),
+    [marketRows, category, deferredQuery, sort.by, sort.desc],
   );
-  const activeCoin = currentSymbol.toLowerCase();
+  const activeCoin = useMemo(() => currentSymbol.toLowerCase(), [currentSymbol]);
   const isLoading = state.status === "loading" || state.status === "idle";
 
-  const handleCategoryChange = (next: CategoryTab): void => {
+  const handleCategoryChange = useCallback((next: CategoryTab): void => {
     startTransition(() => {
       setCategory(next);
     });
-  };
+  }, []);
 
-  const handleSortChange = (next: MarketSort): void => {
+  const handleSortChange = useCallback((next: MarketSort): void => {
     startTransition(() => {
       setSort(next);
     });
-  };
+  }, []);
+
+  const clearQuery = useCallback(() => {
+    setQuery("");
+  }, []);
+
+  const refetchMarkets = useCallback(() => {
+    void refetch();
+  }, [refetch]);
 
   const toggleStar = useCallback((key: string) => {
     setStarredKeys((current) => {
@@ -73,21 +82,16 @@ export function MobileMarketPickerPage({
     <MobilePageFrame
       title="Select market"
       onBack={onBack}
+      className="pt-[env(safe-area-inset-top,0px)]"
       bodyClassName={MOBILE_SCROLL_PAD_LEGACY_CLASS}
       rootData={{ "data-mobile-market-picker-page": "" }}
       bodyData={{ "data-market-picker-scroll": "" }}
     >
       <div
         data-market-picker-controls=""
-        className="sticky top-0 z-(--z-bar) flex flex-col gap-2 bg-(--surface-canvas) px-(--app-page-pad) pt-1 pb-2"
+        className="sticky top-0 z-(--z-bar) flex flex-col gap-2 px-(--app-page-pad) pt-1 pb-2"
       >
-        <MarketPickerSearch
-          query={query}
-          onQueryChange={setQuery}
-          onClear={() => {
-            setQuery("");
-          }}
-        />
+        <MarketPickerSearch query={query} onQueryChange={setQuery} onClear={clearQuery} />
         <div className="flex min-w-0 items-center gap-2">
           <MarketCategoryTabs
             categories={categories}
@@ -100,12 +104,7 @@ export function MobileMarketPickerPage({
 
       {state.status === "error" ? (
         <div className="flex min-h-[clamp(12rem,40dvh,18rem)] items-center justify-center px-(--app-page-pad)">
-          <ErrorState
-            title="Unable to load markets"
-            retryAction={() => {
-              void refetch();
-            }}
-          />
+          <ErrorState title="Unable to load markets" retryAction={refetchMarkets} />
         </div>
       ) : isLoading ? (
         <MarketPickerSkeleton />
@@ -123,6 +122,7 @@ export function MobileMarketPickerPage({
           rows={rows}
           activeCoin={activeCoin}
           starredKeys={starredKeys}
+          resetKey={`${category}|${deferredQuery}|${sort.by}|${sort.desc}`}
           onSelect={onSelect}
           onToggleStar={toggleStar}
         />

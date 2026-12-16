@@ -3,8 +3,9 @@ import { ChevronDown } from "lucide-react";
 
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { MobileSelect, NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Segmented, type SegmentedOption } from "@/components/ui/segmented";
+import { useFormFactor } from "@/lib/form-factor";
 import { SENTENCE_PARSE_DEBOUNCE_MS } from "@/lib/timing";
 
 import {
@@ -29,6 +30,11 @@ const FOR_OPTIONS: readonly SegmentedOption<ForSeconds>[] = [
   { value: "300", label: "5 min" },
 ];
 
+const DIRECTION_OPTIONS = [
+  { value: "above", label: "above" },
+  { value: "below", label: "below" },
+] as const;
+
 interface SectionProps {
   values: SheetFormValues;
   onChange: (patch: Partial<SheetFormValues>) => void;
@@ -44,6 +50,7 @@ function sentencePatch(partial: PartialRule): Partial<SheetFormValues> {
 
 function PriceFields({ values, onChange, pxDecimals }: SectionProps & { pxDecimals: number }) {
   const sentenceId = useId();
+  const formFactor = useFormFactor();
   const [sentence, setSentence] = useState("");
   const parseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -121,18 +128,31 @@ function PriceFields({ values, onChange, pxDecimals }: SectionProps & { pxDecima
         </div>
         <div className="flex min-w-0 flex-col gap-field">
           <span className="type-label text-muted-foreground">Direction</span>
-          <NativeSelect
-            aria-label="Price direction"
-            wrapperClassName="w-full max-w-none"
-            value={values.operator}
-            onChange={(event) => {
-              const operator: Operator = event.target.value === "below" ? "below" : "above";
-              onChange({ operator });
-            }}
-          >
-            <NativeSelectOption value="above">above</NativeSelectOption>
-            <NativeSelectOption value="below">below</NativeSelectOption>
-          </NativeSelect>
+          {formFactor === "expanded" ? (
+            <NativeSelect
+              aria-label="Price direction"
+              wrapperClassName="w-full max-w-none"
+              value={values.operator}
+              onChange={(event) => {
+                const operator: Operator = event.target.value === "below" ? "below" : "above";
+                onChange({ operator });
+              }}
+            >
+              <NativeSelectOption value="above">above</NativeSelectOption>
+              <NativeSelectOption value="below">below</NativeSelectOption>
+            </NativeSelect>
+          ) : (
+            <MobileSelect
+              label="Price direction"
+              value={values.operator}
+              options={DIRECTION_OPTIONS}
+              onChange={(next) => {
+                const operator: Operator = next === "below" ? "below" : "above";
+                onChange({ operator });
+              }}
+              className="h-control w-full max-w-none"
+            />
+          )}
         </div>
         <div className="flex min-w-0 flex-col gap-field">
           <span className="type-label text-muted-foreground">Price</span>

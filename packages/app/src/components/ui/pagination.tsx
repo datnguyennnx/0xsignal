@@ -3,7 +3,8 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { MobileSelect, NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { useFormFactor } from "@/lib/form-factor";
 
 interface PaginationProps {
   currentPage: number;
@@ -16,6 +17,10 @@ interface PaginationProps {
 }
 
 const PAGE_SIZE_OPTIONS = [20, 50, 100];
+const PAGE_SIZE_SELECT_OPTIONS = PAGE_SIZE_OPTIONS.map((size) => ({
+  value: size.toString(),
+  label: size.toString(),
+}));
 
 const axisNumber = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
 const compactNumber = new Intl.NumberFormat("en-US", {
@@ -57,6 +62,7 @@ export const Pagination = memo(function Pagination({
   onPageSizeChange,
   className,
 }: PaginationProps) {
+  const formFactor = useFormFactor();
   const start = (currentPage - 1) * pageSize + 1;
   const end = Math.min(currentPage * pageSize, totalItems);
   const pageNumbers = buildPageNumbers(currentPage, totalPages);
@@ -138,20 +144,32 @@ export const Pagination = memo(function Pagination({
       {onPageSizeChange && (
         <div className="flex items-center gap-inline order-3">
           <span className="num type-label text-muted-foreground">Show</span>
-          <NativeSelect
-            aria-label="Rows per page"
-            value={pageSize.toString()}
-            onChange={(e) => {
-              onPageSizeChange(Number(e.target.value));
-            }}
-            wrapperClassName="w-16"
-          >
-            {PAGE_SIZE_OPTIONS.map((size) => (
-              <NativeSelectOption key={size} value={size.toString()}>
-                {size}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
+          {formFactor === "expanded" ? (
+            <NativeSelect
+              aria-label="Rows per page"
+              value={pageSize.toString()}
+              onChange={(e) => {
+                onPageSizeChange(Number(e.target.value));
+              }}
+              wrapperClassName="w-16"
+            >
+              {PAGE_SIZE_OPTIONS.map((size) => (
+                <NativeSelectOption key={size} value={size.toString()}>
+                  {size}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+          ) : (
+            <MobileSelect
+              label="Rows per page"
+              value={pageSize.toString()}
+              options={PAGE_SIZE_SELECT_OPTIONS}
+              onChange={(value) => {
+                onPageSizeChange(Number(value));
+              }}
+              className="h-control w-16 max-w-none"
+            />
+          )}
         </div>
       )}
     </div>

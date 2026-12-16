@@ -4,7 +4,7 @@
  * imports it, so it must never reach a page component, a store or the router.
  */
 
-import { AUTH_CALLBACK_PATH, redirectTargetFor } from "./route-registry";
+import { AUTH_CALLBACK_PATH, redirectTargetFor } from "./route-registry.ts";
 
 /** Page module stems, matching `src/pages/<stem>.tsx`. */
 export type PageStem =
@@ -14,6 +14,7 @@ export type PageStem =
   | "calendar"
   | "not-found"
   | "portfolio"
+  | "search"
   | "settings"
   | "whale-detail"
   | "whales";
@@ -69,6 +70,7 @@ export const ROUTE_MANIFEST: readonly RouteManifestEntry[] = [
     navIcon: "calendar",
   },
   { path: "/alerts", page: "alerts", title: "Alerts" },
+  { path: "/search", page: "search", title: "Search" },
   { path: "/settings", page: "settings", title: "Settings" },
   { path: "*", page: "not-found", title: "Not Found" },
 ];
