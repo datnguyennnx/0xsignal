@@ -3,7 +3,6 @@ import "../../test/setup";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, within } from "@testing-library/react";
-import { readFileSync } from "node:fs";
 import { createElement, useEffect, useState } from "react";
 import { MemoryRouter } from "react-router";
 import { cleanup, fireEvent, renderDom } from "../../test/render";
@@ -168,12 +167,6 @@ afterEach(() => {
 });
 
 describe("shell integration", () => {
-  test("drops the mobile header import from the main layout", () => {
-    const source = readFileSync(new URL("../layouts/main-layout.tsx", import.meta.url), "utf8");
-
-    expect(source.includes("mobile-header")).toBe(false);
-  });
-
   test("keeps the route subtree mounted when the viewport selects desktop", async () => {
     const view = mountShell();
 
@@ -201,7 +194,7 @@ describe("shell integration", () => {
     fireEvent.click(within(child).getByRole("button", { name: "Increment" }));
     expect(within(child).getByTestId("route-count").textContent).toBe("2");
 
-    fireEvent.click(within(bottomNav!).getByRole("button", { name: /menu/i }));
+    fireEvent.click(within(bottomNav!).getByRole("button", { name: "Menu" }));
     expect(view.getAllByRole("dialog")).toHaveLength(1);
     expect(mobile!.contains(bottomNav!)).toBe(true);
     expect(bottomNav!.isConnected).toBe(true);

@@ -113,14 +113,35 @@ describe("header navigation", () => {
     ]);
   });
 
-  test("keeps only the wordmark in the left pill", () => {
+  test("keeps only the wordmark in the brand slot with no chrome surface", () => {
     const view = mount("/");
     const brand = sectionsOf(view.container.querySelector("header"))[0]!;
 
+    expect(brand.dataset.headerSection).toBe("brand");
+    expect(brand.dataset.role).toBeUndefined();
+    expect("material" in brand.dataset).toBe(false);
     const home = within(brand).getByRole("link", { name: "0xsignal" });
     expect(home.getAttribute("href")).toBe("/");
     expect(within(brand).queryAllByRole("button")).toHaveLength(0);
     expect(brand.querySelector("nav")).toBeNull();
+  });
+
+  test("keeps only nav and actions as chrome capsules", () => {
+    const view = mount("/portfolio");
+    const header = view.container.querySelector("header");
+    const sections = sectionsOf(header);
+
+    expect(sections.map((section) => section.dataset.headerSection)).toEqual([
+      "brand",
+      "nav",
+      "actions",
+    ]);
+    const chrome = sections.filter((section) => section.dataset.role === "chrome");
+    expect(chrome.map((section) => section.dataset.headerSection)).toEqual(["nav", "actions"]);
+    for (const section of chrome) {
+      expect(section.dataset.material).toBe("chrome");
+    }
+    expect(header?.querySelectorAll("[data-material]")).toHaveLength(2);
   });
 
   test("centers a text-only nav with the route labels and no icons", () => {
@@ -160,6 +181,7 @@ describe("header navigation", () => {
     expect(nav.firstElementChild).toBe(pill);
     expect(pill.getAttribute("aria-hidden")).toBe("true");
     expect(hasClass(pill, "nav-active-pill")).toBe(true);
+    expect(classTokens(pill).some((token) => token.startsWith("border-"))).toBe(false);
 
     // The travelling pill is tinted by the same nav-slot ramp the mobile slots read.
     const utilities = readFileSync(new URL("../styles/utilities.css", import.meta.url), "utf8");
@@ -234,6 +256,7 @@ describe("header navigation", () => {
     expect(classTokens(active).some((token) => token.includes("selected-fill"))).toBe(true);
     expect(hasClass(active, "data-active:shadow-(--selected-shadow)")).toBe(true);
     expect(hasClass(active, "data-active:text-(--selected-ink)")).toBe(true);
+    expect(classTokens(active).some((token) => token.startsWith("border-l"))).toBe(false);
     expect(active.querySelectorAll("svg")).toHaveLength(2);
 
     const done = within(sheet).getByRole("button", { name: "Done" });

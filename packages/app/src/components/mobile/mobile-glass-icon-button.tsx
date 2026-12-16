@@ -19,6 +19,8 @@ interface MobileGlassIconButtonProps {
   readonly to?: string | undefined;
   readonly badge?: ReactNode | undefined;
   readonly testId?: string | undefined;
+  readonly className?: string | undefined;
+  readonly iconClassName?: string | undefined;
 }
 
 /* Standalone icons ride the pill glass; the paint comes from the role, never from a caller. */
@@ -53,15 +55,17 @@ export function MobileGlassIconButton({
   to,
   badge,
   testId,
+  className: classNameProp,
+  iconClassName,
 }: MobileGlassIconButtonProps) {
   const lightRef = useLightRef();
   const Icon = icon;
-  const className = buttonClass(pressed);
+  const className = cn(buttonClass(pressed), classNameProp);
   const glyph = (
     <>
       <Icon
         aria-hidden="true"
-        className={MOBILE_ICON_GLYPH_CLASS}
+        className={cn(MOBILE_ICON_GLYPH_CLASS, iconClassName)}
         strokeWidth={1.75}
         fill={filled ? "currentColor" : "none"}
       />

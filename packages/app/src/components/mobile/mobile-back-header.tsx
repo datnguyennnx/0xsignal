@@ -33,7 +33,7 @@ const HEADER_PINNED_CLASS = "sticky top-0 z-(--z-bar)";
 const HEADER_EDGE_CLASS =
   "pointer-events-none absolute inset-x-0 -bottom-3 h-3 opacity-40 [background-image:var(--scroll-edge-fill)] [mask-image:linear-gradient(to_bottom,black,transparent)]";
 const TITLE_CLASS =
-  "min-w-0 flex-1 truncate text-[1.375rem] leading-(--line-height-title-lg) font-semibold tracking-(--tracking-title)";
+  "min-w-0 flex-1 truncate text-(length:--text-title-lg) leading-(--line-height-title-lg) font-semibold tracking-(--tracking-title)";
 /* A plain control paints nothing, so it borrows the glass button's box and target: a variant swap
    must not move the title's start edge by the difference between two silhouettes. */
 const PLAIN_BACK_CLASS = cn(
@@ -45,7 +45,7 @@ const PLAIN_BACK_CLASS = cn(
 export function MobileBackHeader({
   title,
   onBack,
-  back = "plain",
+  back = "glass",
   backLabel = "Back",
   actions,
   className,

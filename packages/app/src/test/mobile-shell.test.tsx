@@ -3,21 +3,18 @@ import "../../test/setup";
 import { afterAll, afterEach, describe, expect, test } from "bun:test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, within } from "@testing-library/react";
-import { readFileSync } from "node:fs";
 import { createElement, type ComponentType, type ReactNode } from "react";
 import { MemoryRouter } from "react-router";
 import * as walletProviderModule from "@/components/wallet-provider";
 import { stubModule } from "../../test/isolate";
 import { cleanup, renderDom } from "../../test/render";
 import { defaultInstrumentPath } from "@/lib/route-registry";
-import { NAV_ROUTES } from "@/lib/routes";
 
 interface ShellModules {
   MobileShell: ComponentType<{ children?: ReactNode }>;
 }
 
 const MOBILE_SHELL_MODULE: string = "../layouts/mobile/mobile-shell";
-const MOBILE_SHELL_SOURCE = new URL("../layouts/mobile/mobile-shell.tsx", import.meta.url);
 
 const loadShellModules = async (): Promise<ShellModules> => {
   const shell = await import(MOBILE_SHELL_MODULE);
@@ -70,13 +67,6 @@ const controlName = (control: Element): string =>
   control.getAttribute("aria-label") ?? control.textContent?.trim() ?? "";
 
 describe("mobile shell", () => {
-  test("retires the mobile header from the shell path", () => {
-    const source = readFileSync(MOBILE_SHELL_SOURCE, "utf8");
-
-    expect(source.includes("mobile-header") || source.includes("MobileHeader")).toBe(false);
-    expect(source.includes("HeaderNavSheet")).toBe(false);
-  });
-
   test("renders one mobile shell, one main and no header", async () => {
     const shellModules = await loadShellModules();
     const view = mountShell(shellModules, "/portfolio");
@@ -95,7 +85,7 @@ describe("mobile shell", () => {
     expect(within(mobile).getAllByRole("navigation")).toHaveLength(1);
   });
 
-  test("draws the four-slot capsule and the right menu button in order", async () => {
+  test("draws the four-tab pill and the menu island in order", async () => {
     const shellModules = await loadShellModules();
     const view = mountShell(shellModules, "/portfolio");
     const mobile = mobileShellOf(view);
@@ -110,48 +100,38 @@ describe("mobile shell", () => {
 
     const controls = controlsOf(root!);
     expect(controls).toHaveLength(5);
+    expect(controls.map(controlName)).toEqual(["Calendar", "Whales", "Portfolio", "Home", "Menu"]);
 
-    const [wallet, alerts, settings, home, menu] = controls;
-    expect(controls.map(controlName)).toEqual(["Wallet", "Alerts", "Settings", "Home", "Menu"]);
-
-    expect(wallet!.tagName).toBe("BUTTON");
-    expect(controlName(wallet!)).toMatch(/wallet/i);
-
-    expect(alerts!.getAttribute("href")).toBe("/alerts");
-    expect(controlName(alerts!)).toContain("Alerts");
-
-    expect(settings!.getAttribute("href")).toBe("/settings");
-    expect(controlName(settings!)).toContain("Settings");
-
-    expect(home!.tagName).toBe("A");
+    const [calendar, whales, portfolio, home, menu] = controls;
+    expect(calendar!.tagName).toBe("A");
+    expect(calendar!.getAttribute("href")).toBe("/calendar");
+    expect(whales!.getAttribute("href")).toBe("/whales");
+    expect(portfolio!.getAttribute("href")).toBe("/portfolio");
     expect(home!.getAttribute("href")).toBe(defaultInstrumentPath());
-    expect(controlName(home!)).toContain("Home");
 
     expect(menu!.tagName).toBe("BUTTON");
-    expect(controlName(menu!)).toMatch(/menu/i);
     expect(menu!.getAttribute("aria-haspopup")).toBe("dialog");
-    expect(controls.at(-1)).toBe(menu);
+    expect(menu!.dataset.menuTrigger).toBe("");
 
     const capsule = nav.firstElementChild as HTMLElement;
-    expect(menu!.parentElement).toBe(root);
     expect(nav.contains(menu!)).toBe(false);
     expect(capsule.contains(menu!)).toBe(false);
     expect(capsule.querySelectorAll("a[href], button")).toHaveLength(4);
-    expect(within(capsule).queryByRole("button", { name: /menu/i })).toBeNull();
-
-    expect(within(nav).queryByRole("link", { name: /^Trade$/ })).toBeNull();
-    expect(within(nav).queryByRole("link", { name: /^Portfolio$/ })).toBeNull();
+    expect(within(nav).getAllByRole("link")).toHaveLength(4);
+    expect(within(nav).queryByRole("button")).toBeNull();
 
     fireEvent.click(menu!);
-    const menuPanel = view.getByRole("dialog");
+    const panel = view.getByRole("dialog");
+    expect(panel.getAttribute("aria-label")).toBe("Menu");
+    expect(within(panel).queryByRole("searchbox")).toBeNull();
     expect(
-      within(menuPanel)
-        .getAllByRole("link")
-        .map((link) => link.getAttribute("href")),
-    ).toEqual(NAV_ROUTES.map((route) => route.path));
+      [...panel.querySelectorAll<HTMLElement>("[data-page]")].map((row) => row.dataset.page),
+    ).toEqual(["search", "wallet", "/alerts", "/settings"]);
+    expect(within(panel).getByText("Settings")).toBeDefined();
+    expect(within(panel).queryByText("Account")).toBeNull();
   });
 
-  test("marks Home active on the default route and the menu on feature routes", async () => {
+  test("marks the destination that owns the route", async () => {
     const shellModules = await loadShellModules();
 
     for (const pathname of ["/", "/trade/BTC"]) {
@@ -160,6 +140,7 @@ describe("mobile shell", () => {
       expect(within(nav).getByRole("link", { name: "Home" }).getAttribute("aria-current")).toBe(
         "page",
       );
+      expect(nav.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
       cleanup();
     }
 
@@ -167,18 +148,24 @@ describe("mobile shell", () => {
     const mobile = mobileShellOf(view);
     const nav = within(mobile).getByRole("navigation", { name: "Primary" });
 
-    expect(within(nav).getByRole("link", { name: "Home" }).hasAttribute("aria-current")).toBe(
-      false,
+    expect(within(nav).getByRole("link", { name: "Portfolio" }).getAttribute("aria-current")).toBe(
+      "page",
     );
-    const menu = within(mobile).getByRole("button", { name: /menu/i });
-    expect(Object.hasOwn(menu.dataset, "active")).toBe(true);
-    expect(within(nav).queryByRole("button", { name: /menu/i })).toBeNull();
-    expect(view.container.querySelectorAll('[aria-current="page"]')).toHaveLength(0);
+    expect(nav.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
 
     expect(view.container.querySelectorAll('[aria-label="Open navigation"]')).toHaveLength(0);
     expect(view.container.querySelectorAll('[aria-label="Reset layout"]')).toHaveLength(0);
     expect(view.container.querySelectorAll('button[aria-label="Alerts"]')).toHaveLength(0);
     expect(view.container.querySelectorAll('button[aria-label="Settings"]')).toHaveLength(0);
     expect(mobile.querySelectorAll("[data-header-cta]")).toHaveLength(0);
+
+    cleanup();
+
+    const settings = mountShell(shellModules, "/settings");
+    const settingsNav = within(mobileShellOf(settings)).getByRole("navigation", {
+      name: "Primary",
+    });
+    expect(settingsNav.querySelectorAll('[aria-current="page"]')).toHaveLength(0);
+    expect(within(settingsNav).getAllByRole("link")).toHaveLength(4);
   });
 });

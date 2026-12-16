@@ -39,7 +39,7 @@ export function MobilePageFrame({
   onBack,
   children,
   actions,
-  back = "plain",
+  back = "glass",
   backLabel = "Back",
   className,
   bodyClassName,

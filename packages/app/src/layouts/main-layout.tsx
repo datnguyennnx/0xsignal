@@ -89,20 +89,14 @@ function HeaderNav() {
 export function AppHeader() {
   return (
     <header className="@container grid h-full w-full min-w-0 grid-cols-[1fr_auto_1fr] items-center gap-(--module-gap)">
-      <Surface
-        surfaceRole="chrome"
-        radius="control"
-        shape="capsule"
-        data-header-section="brand"
-        className={`${SECTION_CLASS} justify-self-start`}
-      >
+      <div data-header-section="brand" className={`${SECTION_CLASS} justify-self-start`}>
         <Link
           to="/"
           className="focus-ring motion-fade flex h-(--header-control-h) shrink-0 items-center rounded-(--r-inner) px-(--control-px)"
         >
           <p className="type-title font-semibold tracking-(--tracking-title)">0xsignal</p>
         </Link>
-      </Surface>
+      </div>
 
       <Surface
         surfaceRole="chrome"
