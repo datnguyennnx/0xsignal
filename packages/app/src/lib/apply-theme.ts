@@ -41,6 +41,11 @@ function writeRootTheme(theme: ThemeMode): void {
   root.classList.add(theme);
   root.dataset.theme = theme;
   root.style.colorScheme = theme;
+  const canvas = getComputedStyle(root).getPropertyValue("--surface-canvas").trim();
+  if (canvas === "") return;
+  for (const meta of root.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')) {
+    meta.content = canvas;
+  }
 }
 
 /**

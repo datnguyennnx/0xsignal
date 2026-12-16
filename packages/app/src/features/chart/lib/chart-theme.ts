@@ -14,8 +14,8 @@ export const CHART_TOKENS = [
   "--gain",
   "--loss",
   "--warn",
+  "--info",
   "--muted-foreground",
-  "--accent-ink",
   "--data-series-1",
   "--data-series-2",
   "--data-series-3",
@@ -67,14 +67,15 @@ const resolveFontSize = (style: CSSStyleDeclaration | null): number => {
   return resolution.status === "resolved" && resolution.px > 0 ? resolution.px : FALLBACK_FONT_SIZE;
 };
 
-const FALLBACK_COLOR = "#636363";
-
-/** Static seed: renders never touch computed style, the resolved theme arrives in a frame. */
-const fallbackSnapshot = (): ChartThemeSnapshot => ({
-  version: 0,
-  colors: Object.fromEntries(CHART_TOKENS.map((token) => [token, FALLBACK_COLOR])),
-  fontSize: FALLBACK_FONT_SIZE,
-});
+/** Static seed: one computed-style read at module load; render reads stay cached. */
+const fallbackSnapshot = (): ChartThemeSnapshot => {
+  const style = readRootStyle();
+  return {
+    version: 0,
+    colors: resolveColors(style),
+    fontSize: resolveFontSize(style),
+  };
+};
 
 const buildSnapshot = (version: number): ChartThemeSnapshot => {
   // One computed-style read feeds all 20 tokens and the font size.

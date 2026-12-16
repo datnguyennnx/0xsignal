@@ -78,7 +78,7 @@ export type PersistedAppearance = AppearancePrefs & MaterialPresetPrefs & Partia
 export const MATERIAL_PRESETS: Record<MaterialPresetName, ResolvedMaterial> = {
   clear: {
     materialAlpha: 0.12,
-    materialBlur: 0,
+    materialBlur: 6,
     materialSaturation: 1,
     materialTint: 0.03,
     materialSpecular: 0.7,

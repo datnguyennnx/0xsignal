@@ -38,7 +38,7 @@ const TONE_TOKENS: Record<ChartPriceLine["tone"], ChartToken> = {
   gain: "--gain",
   loss: "--loss",
   muted: "--muted-foreground",
-  accent: "--accent-ink",
+  accent: "--info",
   warn: "--warn",
 };
 

@@ -48,7 +48,6 @@ html {
   --group-gap: var(--space-3);
   --gap-stack: var(--space-3);
   --section-gap: var(--space-6);
-  --section-gap-tight: var(--space-4);
   --field-gap: var(--control-gap);
   --field-gap-label: var(--space-1);
   --app-page-pad: var(--panel-pad);
@@ -91,9 +90,7 @@ html {
   --ctl-xl: clamp(2.875rem, calc(3rem * var(--density-k)), 3rem);
   --ctl-h: var(--ctl-md);
 
-  --control-h-xs: var(--ctl-xs);
   --control-h-sm: var(--ctl-sm);
-  --control-h-md: var(--ctl-md);
   --control-h-lg: var(--ctl-lg);
   --control-h: var(--ctl-md);
   --control-h-cta: var(--ctl-xl);
@@ -118,6 +115,7 @@ html {
   --r-outer: var(--r-rect);
   --inset: var(--space-1);
   --r-inner: max(calc(var(--r-outer) - var(--inset)), 0px);
+  --choice-card-radius: var(--r-inner);
 
   --radius-chip: calc(0.375rem * var(--radius-k));
   --radius-control: calc(var(--control-radius) * var(--radius-k));
@@ -182,12 +180,12 @@ html {
   --sheet-max-h: calc(100dvh - var(--nav-top) - var(--sheet-gap) - env(safe-area-inset-top));
   --sheet-title: 0.9375rem;
   --sheet-subtitle: 0.75rem;
+  --choice-card-title-size: var(--sheet-title);
+  --choice-card-desc-size: var(--text-body);
+  --choice-card-min-h-single: max(var(--ctl-h), calc(var(--space-6) + var(--space-3)));
+  --choice-card-min-h-two: max(var(--ctl-h), calc(var(--space-6) + var(--space-4)));
   --sheet-icon: 1.5rem;
-  --menu-selected-fill: color-mix(in srgb, var(--text-primary) 7%, transparent);
   --menu-pressed-fill: color-mix(in srgb, var(--text-primary) 12%, transparent);
-  /* The menu is one more overlay: its fill and scrim follow the same material dials. */
-  --menu-sheet-fill: var(--glass-overlay-fill);
-  --menu-sheet-shadow: 0 1rem 2.5rem -1.75rem oklch(0.3 0.004 265 / 0.18);
   --menu-scrim: var(--scrim);
   --mobile-nav-h: calc(var(--nav-h) + 2 * var(--float-inset) + env(safe-area-inset-bottom));
   --mobile-scroll-pad: calc(var(--nav-h) + var(--float-inset) + env(safe-area-inset-bottom) + 1rem);
@@ -199,7 +197,6 @@ html {
   --settings-column-gap: calc(var(--gap-section) * 1.25);
   --calendar-date-size: clamp(2.25rem, 1.9rem + 0.6vw, 2.5rem);
   --panel-state-min-h: clamp(12rem, 11rem + 2vw, 16rem);
-  --avatar-size: clamp(2rem, 1.8rem + 0.4vw, 2.5rem);
 
   --z-host: 1000;
   --z-overlay: 0;
@@ -228,10 +225,6 @@ html {
   --dur-slow: 320ms;
   --ease-out: cubic-bezier(0.2, 0, 0, 1);
   --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-:is([data-theme="dark"], .dark) {
-  --menu-sheet-shadow: 0 1.125rem 2.75rem -1.75rem oklch(0.06 0.003 265 / 0.45);
 }
 
 /* The floating mobile headers render a 22px title, so the step is scoped to the shell: desktop

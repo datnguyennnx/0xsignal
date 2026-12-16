@@ -1,13 +1,9 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
   --color-popover-foreground: var(--popover-foreground);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
@@ -15,21 +11,19 @@
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-border: var(--border);
-  --color-input: var(--input);
-  --color-ring: var(--ring);
   --color-info: var(--info);
   --color-brand: var(--brand);
   --color-brand-fill: var(--brand-fill);
   --color-brand-foreground: var(--brand-foreground);
-  --color-accent-ink: var(--accent-ink);
   --color-warn: var(--warn);
   --color-gain: var(--gain);
   --color-loss: var(--loss);
-  --color-gain-foreground: var(--gain-foreground);
-  --color-loss-foreground: var(--loss-foreground);
-  --color-control-border: var(--control-border);
-  --color-data-up: var(--gain);
-  --color-data-down: var(--loss);
+  --color-trade-up: var(--trade-up);
+  --color-trade-down: var(--trade-down);
+  --color-trade-up-foreground: var(--trade-up-foreground);
+  --color-trade-down-foreground: var(--trade-down-foreground);
+  --color-data-up: var(--trade-up);
+  --color-data-down: var(--trade-down);
   --color-semantic-danger-bg: var(--semantic-danger-bg);
   --color-semantic-danger-border: var(--semantic-danger-border);
   --color-semantic-danger-text: var(--semantic-danger-text);
@@ -43,34 +37,42 @@
 }
 
 :root {
-  --primary-foreground: var(--surface-canvas);
+  --primary-foreground: var(--p-brand-ink);
   --secondary: color-mix(in oklab, var(--text-primary) 6%, transparent);
   --secondary-foreground: var(--text-primary);
-  --accent: color-mix(in srgb, var(--accent-ink) 10%, transparent);
+  --accent: var(--state-hover-tint);
   --accent-foreground: var(--text-primary);
   --brand: var(--accent-ink);
-  --brand-foreground: oklch(1 0 0);
-  --info: var(--brand);
+  --brand-foreground: var(--p-brand-ink);
+  --info: var(--data-series-1);
   --destructive-foreground: var(--primary-foreground);
 
-  --selected-fill: color-mix(in srgb, var(--text-primary) 12%, transparent);
-  --selected-ink: var(--text-primary);
-  --selected-edge: transparent;
+  --state-rest-tint: color-mix(in srgb, var(--text-primary) 4.5%, transparent);
+  --state-hover-tint: color-mix(in srgb, var(--text-primary) 7%, transparent);
+  --state-pressed-tint: color-mix(in srgb, var(--text-primary) 11%, transparent);
+  --selected-fill: color-mix(in srgb, var(--text-primary) 11%, transparent);
+  --selected-ink: var(--primary);
   --selected-shadow: inset 0 1px 0 0 var(--material-rim-top);
   --control-active-bg: var(--selected-fill);
-  --control-active-rim: var(--material-rim-top);
-  --state-hover-tint: color-mix(in srgb, var(--text-primary) 8%, transparent);
-  --state-selected-tint: var(--selected-fill);
   --state-hover-fill: var(--state-hover-tint);
-  --state-hover-ink: var(--text-primary);
   --state-selected-fill: var(--selected-fill);
-  --state-selected-ink: var(--text-primary);
+  --state-selected-ink: var(--primary);
   --state-disabled-opacity: 0.5;
   --state-fill-rim: inset 0 1px 0 0 var(--material-rim-bright);
   --control-hover-bg: var(--state-hover-tint);
   --control-border: transparent;
   --option-card-bg: color-mix(in srgb, var(--text-primary) 3%, transparent);
   --option-card-active-bg: var(--selected-fill);
+  --choice-card-bg: color-mix(
+    in oklch,
+    var(--neutral-base) calc(40% * var(--material-alpha)),
+    var(--surface-elevated)
+  );
+  --choice-card-border: var(--border-subtle);
+  --choice-card-fill-selected: var(--selected-fill);
+  --choice-card-border-selected: var(--selected-ink);
+  --choice-card-pad: var(--space-3);
+  --choice-card-gap: var(--space-2);
 
   --border: var(--border-subtle);
   --border-strong: color-mix(in oklab, var(--text-primary) 42%, var(--border-subtle));
@@ -87,10 +89,8 @@
   --danger-border: color-mix(in srgb, var(--destructive) 60%, transparent);
   --danger-text: var(--destructive);
   --depth-fill-opacity: 16%;
-  /* The book washes the same cell its ink sits on, so its price ink is the market hue
-     pulled toward the mode's primary ink until AA holds over that 16% wash. */
-  --book-up-ink: color-mix(in oklab, var(--gain) 50%, var(--text-primary));
-  --book-down-ink: color-mix(in oklab, var(--loss) 50%, var(--text-primary));
+  --book-up-ink: color-mix(in oklab, var(--trade-up) 50%, var(--text-primary));
+  --book-down-ink: color-mix(in oklab, var(--trade-down) 50%, var(--text-primary));
   --market-up-foreground: var(--surface-canvas);
   --market-down-foreground: var(--surface-canvas);
   --market-cb-up-foreground: var(--surface-canvas);
@@ -115,8 +115,6 @@
   --shadow-e2: var(--elev-2);
   --shadow-e3: var(--elev-3);
 
-  /* T2 content: tone, light and a soft seat separate one content surface from the next; no
-     drawn hairline ever does. `--surface-*` stay the aliases components still read today. */
   --content-fill: var(--surface-elevated);
   --content-fill-inset: var(--surface-inset);
   --content-ink: var(--text-primary);
@@ -138,26 +136,24 @@
       );
   --content-shadow: var(--content-lift);
 
-  /* T3: content components read T2 content; pill, sheet and nav read T2 glass.
-     Glass backdrop and edge are re-owned per surface element, so they are not aliased here. */
   --input-fill: var(--content-fill-inset);
-  --input-edge: var(--content-occlusion);
   --input-ink: var(--content-ink);
   --input-focus-border: var(--border-focus);
   --button-fill: var(--content-fill);
-  --button-edge: var(--content-edge);
-  --button-ink: var(--content-ink);
-  --button-shadow: var(--content-shadow);
   --segmented-track-fill: var(--content-fill-inset);
-  --segmented-track-edge: var(--content-occlusion);
-  --segmented-pill-fill: var(--glass-pill-fill);
   --slider-track-fill: var(--content-fill-inset);
-  --slider-track-edge: var(--content-occlusion);
-  --slider-thumb-fill: var(--glass-pill-fill);
-  --sheet-fill: var(--glass-overlay-fill);
-  --sheet-fallback: var(--glass-overlay-fallback);
-  --nav-fill: var(--glass-chrome-fill);
-  --nav-fallback: var(--glass-chrome-fallback);
+  --slider-thumb-fill: var(--surface-elevated);
+  --sheet-fill: var(--surface-elevated);
+
+  --material-alpha: var(--glass-alpha);
+  --material-blur: var(--glass-blur);
+  --material-saturate: var(--glass-saturate);
+  --material-tint-alpha: var(--glass-tint-alpha);
+  --material-specular: var(--glass-specular);
+  --material-refraction: var(--glass-refraction);
+  --material-edge: var(--glass-edge);
+  --material-sheen: var(--glass-sheen);
+  --scrim-strength: var(--glass-scrim);
 }
 
 :root,
@@ -177,31 +173,36 @@
 
   --border-subtle: var(--p-line);
 
-  --primary: var(--p-neutral-900);
+  --primary: var(--p-accent);
   --destructive: var(--p-danger);
-  --warn: oklch(0.515 0.1105 75);
+  --warn: var(--p-warn);
 
   --danger-bg: color-mix(in srgb, var(--destructive) 10%, transparent);
 
-  --market-up: oklch(0.495 0.1275 150);
-  --market-down: oklch(0.53 0.17 25);
-  --market-cb-up: oklch(0.48 0.136 180);
-  --market-cb-down: oklch(0.5 0.136 55);
+  --market-up: var(--p-market-up);
+  --market-down: var(--p-market-down);
+  --market-cb-up: var(--p-market-cb-up);
+  --market-cb-down: var(--p-market-cb-down);
 
-  --data-series-1: oklch(0.52 0.185 258);
-  --data-series-2: oklch(0.45 0.01 265);
-  --data-series-3: oklch(0.56 0.16 300);
-  --data-series-4: oklch(0.53 0.17 25);
-  --data-series-5: oklch(0.62 0.14 75);
-  --data-series-6: oklch(0.54 0.11 220);
-  --data-series-7: oklch(0.62 0.15 350);
-  --data-series-8: oklch(0.58 0.02 265);
+  --data-series-1: var(--p-chart-1);
+  --data-series-2: var(--p-chart-2);
+  --data-series-3: var(--p-chart-3);
+  --data-series-4: var(--p-chart-4);
+  --data-series-5: var(--p-chart-5);
+  --data-series-6: var(--p-chart-6);
+  --data-series-7: var(--p-chart-7);
+  --data-series-8: var(--p-chart-8);
+  --data-grid: var(--p-chart-grid);
+  --data-axis: var(--p-chart-axis);
+  --data-crosshair: var(--p-chart-crosshair);
+  --data-volume: var(--p-chart-volume);
 
-  --data-grid: oklch(0.234 0.003 265 / 0.14);
-  --data-axis: oklch(0.52 0.005 265);
-  --data-crosshair: oklch(0.234 0.003 265 / 0.5);
-  --data-volume: oklch(0.234 0.003 265 / 0.24);
-  --tooltip-bg: oklch(1 0 0 / 0.96);
+  --neutral-inset: var(--p-paper-inset);
+  --neutral-base: var(--p-paper-raised);
+  --neutral-elevated: var(--p-paper-elevated);
+  --neutral-ink: var(--p-ink);
+
+  --tooltip-bg: color-mix(in srgb, var(--surface-elevated) 96%, transparent);
 }
 
 :is([data-theme="dark"], .dark) {
@@ -220,29 +221,35 @@
 
   --border-subtle: var(--p-line-dark);
 
-  --primary: var(--p-graphite-25);
+  --primary: var(--p-accent-ink-dark);
+  --primary-foreground: var(--p-ink);
   --destructive: var(--p-danger-bright);
-  --warn: oklch(0.84 0.119 78);
+  --warn: var(--p-warn-dark);
 
   --danger-bg: color-mix(in srgb, var(--destructive) 14%, transparent);
 
-  --market-up: oklch(0.8 0.1445 150);
-  --market-down: oklch(0.72 0.17 25);
-  --market-cb-up: oklch(0.75 0.119 180);
-  --market-cb-down: oklch(0.78 0.1275 65);
+  --market-up: var(--p-market-up-dark);
+  --market-down: var(--p-market-down-dark);
+  --market-cb-up: var(--p-market-cb-up-dark);
+  --market-cb-down: var(--p-market-cb-down-dark);
 
-  --data-series-1: oklch(0.715 0.15 252);
-  --data-series-2: oklch(0.76 0.01 265);
-  --data-series-3: oklch(0.76 0.13 300);
-  --data-series-4: oklch(0.72 0.15 25);
-  --data-series-5: oklch(0.8 0.12 78);
-  --data-series-6: oklch(0.76 0.1 220);
-  --data-series-7: oklch(0.78 0.12 350);
-  --data-series-8: oklch(0.74 0.02 265);
+  --data-series-1: var(--p-chart-1-dark);
+  --data-series-2: var(--p-chart-2-dark);
+  --data-series-3: var(--p-chart-3-dark);
+  --data-series-4: var(--p-chart-4-dark);
+  --data-series-5: var(--p-chart-5-dark);
+  --data-series-6: var(--p-chart-6-dark);
+  --data-series-7: var(--p-chart-7-dark);
+  --data-series-8: var(--p-chart-8-dark);
+  --data-grid: var(--p-chart-grid-dark);
+  --data-axis: var(--p-chart-axis-dark);
+  --data-crosshair: var(--p-chart-crosshair-dark);
+  --data-volume: var(--p-chart-volume-dark);
 
-  --data-grid: oklch(0.72 0.004 265 / 0.18);
-  --data-axis: oklch(0.72 0.004 265);
-  --data-crosshair: oklch(0.62 0.004 265 / 0.6);
-  --data-volume: oklch(0.72 0.004 265 / 0.24);
+  --neutral-inset: var(--p-night-inset);
+  --neutral-base: var(--p-night-raised);
+  --neutral-elevated: var(--p-night-elevated);
+  --neutral-ink: var(--p-graphite-25);
+
   --tooltip-bg: var(--surface-base);
 }

@@ -28,8 +28,9 @@ export const IndicatorChips = memo(function IndicatorChips({ indicators }: Indic
   return (
     <div className="absolute top-12 left-2 right-2 z-20 pointer-events-none">
       <Surface
-        surfaceRole="overlay"
+        surfaceRole="control"
         radius="overlay"
+        shape="rect"
         className="flex flex-nowrap overflow-x-auto scrollbar-none items-center gap-1 pointer-events-auto py-0.5 -my-0.5"
       >
         {indicators.map((indicator) => {

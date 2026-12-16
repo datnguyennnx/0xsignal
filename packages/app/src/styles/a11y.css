@@ -32,7 +32,7 @@
       [data-role="control"],
       [data-role="well"]
     ) {
-      background-color: var(--surface-fallback, var(--surface-elevated));
+      background-color: var(--surface-fallback, var(--surface-base));
       background-image: none;
       -webkit-backdrop-filter: none;
       backdrop-filter: none;
@@ -125,7 +125,6 @@
       --focus-color: CanvasText;
       --selected-fill: Highlight;
       --nav-slot-selected-fill: Highlight;
-      --selected-edge: CanvasText;
       --danger-bg: Canvas;
       --danger-border: CanvasText;
       --danger-text: CanvasText;

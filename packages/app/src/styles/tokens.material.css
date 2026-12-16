@@ -1,6 +1,6 @@
 @layer components {
   :root {
-    --material-blur: 24px;
+    --material-blur: 18px;
     --material-saturate: 1.4;
     --material-tint-alpha: 0.12;
     --material-specular: 1;
@@ -12,10 +12,20 @@
     );
     --material-tint-layer: linear-gradient(var(--material-tint), var(--material-tint));
 
-    --material-alpha: 0.4;
+    --material-alpha: 0.32;
     --material-edge: 1;
     --material-sheen: 1;
     --scrim-strength: 1;
+
+    --glass-alpha: 0.32;
+    --glass-blur: 18px;
+    --glass-saturate: 1.4;
+    --glass-tint-alpha: 0.12;
+    --glass-specular: 1;
+    --glass-refraction: 0.18;
+    --glass-edge: 1;
+    --glass-sheen: 1;
+    --glass-scrim: 1;
 
     --material-opaque-backdrop: none;
 
@@ -28,10 +38,6 @@
     --light-azimuth: 348deg;
     --light-span: 96;
     --light-lobe: 28;
-    --light-fill-azimuth: calc(var(--light-azimuth) + 180deg);
-    --light-bounce-azimuth: calc(var(--light-azimuth) + 180deg);
-    --light-fill-strength: 0.28;
-    --light-bounce-strength: 0.18;
     --light-ambient-tint: 0.04;
     --light-ambient: 1;
     --light-noise: 1;
@@ -132,7 +138,7 @@
     --material-thick-shadow:
       0 calc(-2px * var(--surface-thickness)) calc(15px * var(--surface-thickness))
         calc(-9px * var(--surface-thickness)) var(--material-rim-bloom),
-      0 calc(16px * var(--surface-thickness)) calc(2.5rem * var(--surface-thickness))
+      0 calc(16px * var(--surface-thickness)) calc(2.25rem * var(--surface-thickness))
         calc(-30px * var(--surface-thickness)) var(--material-contact);
     --material-pill-shadow: 0 calc(1px * var(--surface-thickness))
       calc(4px * var(--surface-thickness)) calc(-3px * var(--surface-thickness))
@@ -148,7 +154,6 @@
     --material-chrome-sheen: none;
     --material-opaque-sheen: none;
 
-    --dialog-surface-fill: color-mix(in srgb, var(--surface-base) 88%, transparent);
     --material-opaque-fill: var(--surface-base);
     --material-thin-fallback: var(--surface-base);
     --material-regular-fallback: var(--surface-base);
@@ -177,8 +182,6 @@
     );
     --ambient-overlay: none;
     --wallpaper-image: linear-gradient(transparent, transparent);
-
-    --control-bg: var(--material-thin-fill);
   }
 
   @media (min-resolution: 2dppx) {
@@ -236,100 +239,112 @@
     --material-rim-bright: oklch(1 0 0 / calc(0.92 * var(--material-edge)));
     --material-rim-specular: oklch(1 0 0 / calc(0.94 * var(--material-edge)));
     --material-rim-shoulder: oklch(1 0 0 / calc(0.5 * var(--material-edge)));
-    --material-neutral-tint: oklch(1 0 0);
+    --material-neutral-tint: var(--neutral-base);
     --material-ambient-tint: color-mix(
-      in srgb,
-      oklch(0.9 0 0) calc(var(--light-ambient-tint) * 100%),
+      in oklch,
+      var(--neutral-base) calc(var(--light-ambient-tint) * 100%),
       transparent
     );
-    --material-rim-ambient: oklch(0.995 0.002 265);
-    --material-rim-wall: oklch(0.42 0.004 265 / calc(0.12 * var(--material-edge)));
-    --material-rim-body: oklch(0.36 0.004 265 / calc(0.02 * var(--material-edge)));
-    --material-rim-occlusion: oklch(0.3 0.004 265 / calc(0.24 * var(--material-edge)));
+    --material-rim-ambient: oklch(0.995 0.002 88.6);
+    --material-rim-wall: oklch(0.42 0.004 88.6 / calc(0.12 * var(--material-edge)));
+    --material-rim-body: oklch(0.36 0.004 88.6 / calc(0.02 * var(--material-edge)));
+    --material-rim-occlusion: oklch(0.3 0.004 88.6 / calc(0.24 * var(--material-edge)));
     --material-rim-bounce: oklch(1 0 0 / calc(0.42 * var(--material-edge)));
-    --material-rim-exit: oklch(0.3 0.004 265 / calc(0.24 * var(--material-edge)));
-    --material-rim-fill: oklch(0.995 0.002 265 / calc(0.5 * var(--material-edge)));
-    --material-rim-well: oklch(0.24 0.003 265 / calc(0.06 * var(--material-edge)));
-    --material-rim-bloom: oklch(0.95 0.004 265 / calc(0.32 * var(--material-edge)));
-    --material-rim-contact: oklch(0.3 0.004 265 / calc(0.1 * var(--material-edge)));
+    --material-rim-fill: color-mix(
+      in oklch,
+      var(--neutral-base) calc(0.5 * var(--material-edge) * 100%),
+      transparent
+    );
+    --material-rim-well: oklch(0.24 0.003 88.6 / calc(0.06 * var(--material-edge)));
+    --material-rim-bloom: color-mix(
+      in oklch,
+      var(--neutral-base) calc(0.32 * var(--material-edge) * 100%),
+      transparent
+    );
+    --material-rim-contact: oklch(0.3 0.004 88.6 / calc(0.1 * var(--material-edge)));
 
     --material-sheen-top-thin: 0.2;
     --material-sheen-top-regular: 0.24;
     --material-sheen-top-thick: 0.28;
 
     --material-thin-fill: color-mix(
-      in srgb,
-      var(--surface-base) calc(40% * var(--material-alpha)),
+      in oklch,
+      var(--neutral-base) calc(40% * var(--material-alpha)),
       transparent
     );
     --material-regular-fill: color-mix(
-      in srgb,
-      var(--surface-base) calc(62% * var(--material-alpha)),
+      in oklch,
+      var(--neutral-base) calc(62% * var(--material-alpha)),
       transparent
     );
     --material-thick-fill: color-mix(
-      in srgb,
-      var(--surface-base) calc(88% * var(--material-alpha)),
+      in oklch,
+      var(--neutral-base) calc(88% * var(--material-alpha)),
       transparent
     );
     --material-chrome-fill: color-mix(
-      in srgb,
-      var(--surface-base) calc(78% * var(--material-alpha)),
+      in oklch,
+      var(--neutral-base) calc(78% * var(--material-alpha)),
       transparent
     );
     --material-pill-fill: color-mix(
-      in srgb,
-      var(--surface-base) calc(55% * var(--material-alpha)),
+      in oklch,
+      var(--neutral-base) calc(55% * var(--material-alpha)),
       transparent
     );
 
-    --elev-1: 0 1px 2px oklch(0.3 0.004 265 / 0.05);
-    --elev-2: 0 8px 24px -14px oklch(0.3 0.004 265 / 0.08);
-    --elev-3: 0 16px 40px -24px oklch(0.3 0.004 265 / 0.1);
-    --shadow-tooltip: 0 2px 8px oklch(0.3 0.004 265 / 0.06);
+    --elev-1: 0 1px 2px oklch(0.3 0.004 88.6 / 0.05);
+    --elev-2: 0 8px 24px -14px oklch(0.3 0.004 88.6 / 0.08);
+    --elev-3: 0 16px 40px -24px oklch(0.3 0.004 88.6 / 0.1);
+    --shadow-tooltip: 0 2px 8px oklch(0.3 0.004 88.6 / 0.06);
     --content-lift:
-      0 1px 2px oklch(0.3 0.004 265 / 0.05), 0 12px 28px -22px oklch(0.3 0.004 265 / 0.24);
+      0 1px 2px oklch(0.3 0.004 88.6 / 0.05), 0 12px 28px -22px oklch(0.3 0.004 88.6 / 0.24);
 
-    --well-fill: color-mix(in srgb, var(--surface-inset) 58%, transparent);
+    --well-fill: color-mix(in oklch, var(--neutral-inset) 58%, transparent);
     --well-shadow:
       inset 0 1px 0 color-mix(in srgb, var(--material-rim-well) 55%, transparent),
       inset 0 4px 7px -5px var(--material-rim-wall),
       inset 0 -1px 0 color-mix(in srgb, var(--material-rim-bounce) 20%, transparent);
 
-    --scrim: oklch(0.234 0.003 265 / calc(0.14 * var(--scrim-strength)));
+    --scrim: color-mix(
+      in oklch,
+      var(--neutral-ink) calc(0.14 * var(--scrim-strength) * 100%),
+      transparent
+    );
     --ambient-color: oklch(0.99 0 0 / calc(0.05 * var(--light-ambient)));
     --noise-opacity: calc(0.012 * var(--light-noise));
-    --canvas-gradient: linear-gradient(
-      180deg,
-      var(--p-paper-raised),
-      var(--p-paper-canvas) 45%,
-      var(--p-paper-field)
-    );
   }
 
   :is([data-theme="dark"], .dark) {
-    --light-sun-tint: oklch(0.99 0.002 265);
+    --light-sun-tint: oklch(0.99 0.002 88.6);
     --light-sun-gain: 2;
 
     --material-rim-top: oklch(1 0 0 / calc(0.72 * var(--material-edge)));
     --material-rim-bright: oklch(1 0 0 / calc(0.92 * var(--material-edge)));
     --material-rim-specular: oklch(1 0 0 / calc(0.94 * var(--material-edge)));
     --material-rim-shoulder: oklch(1 0 0 / calc(0.5 * var(--material-edge)));
-    --material-neutral-tint: oklch(0.94 0.002 265);
+    --material-neutral-tint: var(--neutral-base);
     --material-ambient-tint: color-mix(
-      in srgb,
-      oklch(0.3 0.003 275) calc(var(--light-ambient-tint) * 100%),
+      in oklch,
+      var(--neutral-base) calc(var(--light-ambient-tint) * 100%),
       transparent
     );
-    --material-rim-ambient: oklch(0.99 0.002 265);
-    --material-rim-wall: oklch(0.02 0.003 265 / calc(0.34 * var(--material-edge)));
-    --material-rim-body: oklch(0.02 0.003 265 / calc(0.16 * var(--material-edge)));
-    --material-rim-occlusion: oklch(0.02 0.003 265 / calc(0.24 * var(--material-edge)));
+    --material-rim-ambient: oklch(0.995 0.002 88.6);
+    --material-rim-wall: oklch(0.02 0.003 88.6 / calc(0.34 * var(--material-edge)));
+    --material-rim-body: oklch(0.02 0.003 88.6 / calc(0.16 * var(--material-edge)));
+    --material-rim-occlusion: oklch(0.02 0.003 88.6 / calc(0.24 * var(--material-edge)));
     --material-rim-bounce: oklch(1 0 0 / calc(0.42 * var(--material-edge)));
-    --material-rim-exit: oklch(1 0 0 / calc(0.46 * var(--material-edge)));
-    --material-rim-fill: oklch(0.92 0.003 265 / calc(0.22 * var(--material-edge)));
+    --material-rim-fill: color-mix(
+      in oklch,
+      var(--neutral-base) calc(0.22 * var(--material-edge) * 100%),
+      transparent
+    );
     --material-rim-well: oklch(0 0 0 / calc(0.18 * var(--material-edge)));
-    --material-rim-bloom: oklch(0.86 0.004 265 / calc(0.3 * var(--material-edge)));
+    --material-rim-bloom: color-mix(
+      in oklch,
+      var(--neutral-base) calc(0.3 * var(--material-edge) * 100%),
+      transparent
+    );
     --material-rim-contact: oklch(0 0 0 / calc(0.34 * var(--material-edge)));
 
     --material-sheen-top-thin: 0.05;
@@ -337,98 +352,128 @@
     --material-sheen-top-thick: 0.07;
 
     --material-thin-fill: color-mix(
-      in srgb,
-      var(--surface-base) calc(34% * var(--material-alpha)),
+      in oklch,
+      var(--neutral-base) calc(34% * var(--material-alpha)),
       transparent
     );
     --material-regular-fill: color-mix(
-      in srgb,
-      var(--surface-base) calc(56% * var(--material-alpha)),
+      in oklch,
+      var(--neutral-base) calc(56% * var(--material-alpha)),
       transparent
     );
     --material-thick-fill: color-mix(
-      in srgb,
-      var(--surface-base) calc(84% * var(--material-alpha)),
+      in oklch,
+      var(--neutral-base) calc(84% * var(--material-alpha)),
       transparent
     );
     --material-chrome-fill: color-mix(
-      in srgb,
-      var(--surface-base) calc(60% * var(--material-alpha)),
+      in oklch,
+      var(--neutral-base) calc(60% * var(--material-alpha)),
       transparent
     );
     --material-pill-fill: color-mix(
-      in srgb,
-      var(--surface-base) calc(34% * var(--material-alpha)),
+      in oklch,
+      var(--neutral-base) calc(34% * var(--material-alpha)),
       transparent
     );
 
-    --elev-1: 0 1px 2px oklch(0.06 0.003 265 / 0.24);
-    --elev-2: 0 8px 24px -16px oklch(0.06 0.003 265 / 0.22);
-    --elev-3: 0 14px 36px -24px oklch(0.06 0.003 265 / 0.26);
-    --shadow-tooltip: 0 2px 8px oklch(0.06 0.003 265 / 0.28);
+    --elev-1: 0 1px 2px oklch(0.06 0.003 88.6 / 0.24);
+    --elev-2: 0 8px 24px -16px oklch(0.06 0.003 88.6 / 0.22);
+    --elev-3: 0 14px 36px -24px oklch(0.06 0.003 88.6 / 0.26);
+    --shadow-tooltip: 0 2px 8px oklch(0.06 0.003 88.6 / 0.28);
     --content-lift:
-      0 1px 2px oklch(0.06 0.003 265 / 0.28), 0 14px 32px -26px oklch(0.06 0.003 265 / 0.3);
+      0 1px 2px oklch(0.06 0.003 88.6 / 0.28), 0 14px 32px -26px oklch(0.06 0.003 88.6 / 0.3);
 
-    --well-fill: color-mix(in srgb, var(--p-graphite-1000) 26%, transparent);
+    --well-fill: color-mix(in oklch, var(--neutral-inset) 26%, transparent);
     --well-shadow:
       inset 0 1px 0 color-mix(in srgb, var(--material-rim-well) 70%, transparent),
       inset 0 4px 7px -5px var(--material-rim-wall),
       inset 0 -1px 0 color-mix(in srgb, var(--material-rim-bounce) 60%, transparent);
 
     --scrim: color-mix(
-      in srgb,
-      var(--p-graphite-1000) calc(24% * var(--scrim-strength)),
+      in oklch,
+      var(--neutral-inset) calc(0.24 * var(--scrim-strength) * 100%),
       transparent
     );
     --ambient-color: oklch(0.42 0 0 / calc(0.03 * var(--light-ambient)));
     --noise-opacity: calc(0.018 * var(--light-noise));
-    --canvas-gradient: linear-gradient(transparent, transparent);
   }
 
-  /* One reference glass for the mobile shell: a warm pane of light, one light direction. Chrome,
-     pill and overlay share the same warm base and one backdrop; only opacity and shadow reach
-     differ, so overlay reads thicker than chrome and pill thinner without three unrelated fills.
-     The recipe rides the material dials, so a clearer setting still weakens the pane. */
   [data-shell="mobile"] {
-    --glass-ref-base: 246 244 239;
-    --glass-ref-blur: calc(var(--material-blur) * 4 / 3);
-    --glass-ref-backdrop: blur(var(--glass-ref-blur)) saturate(125%);
-    --glass-ref-highlight: inset 0 1px 0 rgb(255 255 255 / 0.6);
+    --glass-ref-base: var(--neutral-base);
+    --glass-ref-highlight: inset 0 1px 0
+      color-mix(in srgb, var(--material-rim-ambient) 62%, transparent);
     --glass-ref-alpha: calc(var(--material-alpha) * 2.75);
 
-    --glass-ref-pill-fill: rgb(var(--glass-ref-base) / calc(var(--glass-ref-alpha) - 0.02));
-    --glass-ref-chrome-fill: rgb(var(--glass-ref-base) / var(--glass-ref-alpha));
-    --glass-ref-overlay-fill: rgb(var(--glass-ref-base) / calc(var(--glass-ref-alpha) + 0.02));
+    --glass-ref-pill-fill: color-mix(
+      in oklch,
+      var(--glass-ref-base) calc(var(--glass-ref-alpha) * 100% - 2%),
+      transparent
+    );
+    --glass-ref-chrome-fill: color-mix(
+      in oklch,
+      var(--glass-ref-base) calc(var(--glass-ref-alpha) * 100%),
+      transparent
+    );
+    --glass-ref-overlay-fill: color-mix(
+      in oklch,
+      var(--glass-ref-base) calc(var(--glass-ref-alpha) * 100% + 2%),
+      transparent
+    );
 
-    --glass-ref-shadow-near: 0 2px 8px -2px rgb(42 36 24 / 0.08);
-    --glass-ref-pill-shadow: 0 4px 12px -4px rgb(42 36 24 / 0.12);
-    --glass-ref-chrome-shadow: var(--glass-ref-shadow-near), 0 10px 28px -8px rgb(42 36 24 / 0.18);
-    --glass-ref-overlay-shadow: var(--glass-ref-shadow-near), 0 18px 40px -12px rgb(42 36 24 / 0.2);
+    --glass-ref-shadow-near: 0 2px 8px -2px color-mix(in oklch, var(--neutral-ink) 8%, transparent);
+    --glass-ref-pill-shadow: 0 4px 12px -4px
+      color-mix(in oklch, var(--neutral-ink) 12%, transparent);
+    --glass-ref-chrome-shadow:
+      var(--glass-ref-shadow-near),
+      0 10px 28px -8px color-mix(in oklch, var(--neutral-ink) 18%, transparent);
+    --glass-ref-overlay-shadow:
+      var(--glass-ref-shadow-near),
+      0 18px 40px -12px color-mix(in oklch, var(--neutral-ink) 20%, transparent);
   }
 
-  /* Dark reads as elevation: the pane is warm graphite lighter than the field it covers, so the
-     fill separates from the canvas at a low alpha instead of turning into a slab, and the top
-     line survives a dark backdrop. Both stay dial-driven, so a clearer setting weakens the pane. */
+  [data-shell="mobile"]
+    :is([data-role="pill"], [data-role="chrome"], [data-role="overlay"])[data-material] {
+    --glass-ref-backdrop: blur(calc(var(--material-blur) * var(--material-blur-k, 1) * 4 / 3))
+      saturate(var(--material-saturate));
+  }
+
   :is([data-theme="dark"], .dark) [data-shell="mobile"] {
-    --glass-ref-base: 58 55 49;
-    --glass-ref-highlight: inset 0 1px 0 rgb(255 255 255 / 0.18);
+    --glass-ref-base: var(--neutral-base);
+    --glass-ref-highlight: inset 0 1px 0
+      color-mix(in srgb, var(--material-rim-ambient) 18%, transparent);
     --glass-ref-alpha: calc(var(--material-alpha) * 1.8);
 
-    --glass-ref-pill-fill: rgb(var(--glass-ref-base) / calc(var(--glass-ref-alpha) - 0.04));
-    --glass-ref-chrome-fill: rgb(var(--glass-ref-base) / var(--glass-ref-alpha));
-    --glass-ref-overlay-fill: rgb(var(--glass-ref-base) / calc(var(--glass-ref-alpha) + 0.04));
+    --glass-ref-pill-fill: color-mix(
+      in oklch,
+      var(--glass-ref-base) calc(var(--glass-ref-alpha) * 100% - 4%),
+      transparent
+    );
+    --glass-ref-chrome-fill: color-mix(
+      in oklch,
+      var(--glass-ref-base) calc(var(--glass-ref-alpha) * 100%),
+      transparent
+    );
+    --glass-ref-overlay-fill: color-mix(
+      in oklch,
+      var(--glass-ref-base) calc(var(--glass-ref-alpha) * 100% + 4%),
+      transparent
+    );
 
-    /* Secondary ink steps up with the lighter pane, so muted labels stay above 4.5:1 on it. */
     --muted-foreground: color-mix(in oklab, var(--p-graphite-300) 85%, var(--p-graphite-25));
 
-    /* A selected slot is the pane one step lighter under full-strength ink, never a fill of its
-       own, so the nav reads one material rather than a white pill on a dark capsule. */
-    --glass-ref-slot-base: 96 91 82;
-    --nav-slot-selected-fill: rgb(var(--glass-ref-slot-base) / 0.9);
+    --glass-ref-slot-base: var(--neutral-elevated);
+    --nav-slot-selected-fill: color-mix(in oklch, var(--glass-ref-slot-base) 90%, transparent);
 
-    --glass-ref-shadow-near: 0 2px 8px -2px rgb(0 0 0 / 0.22);
-    --glass-ref-pill-shadow: 0 4px 12px -4px rgb(0 0 0 / 0.32);
-    --glass-ref-chrome-shadow: var(--glass-ref-shadow-near), 0 10px 28px -8px rgb(0 0 0 / 0.5);
-    --glass-ref-overlay-shadow: var(--glass-ref-shadow-near), 0 18px 40px -12px rgb(0 0 0 / 0.56);
+    --glass-ref-shadow-near: 0 2px 8px -2px
+      color-mix(in oklch, var(--neutral-inset) 22%, transparent);
+    --glass-ref-pill-shadow: 0 4px 12px -4px
+      color-mix(in oklch, var(--neutral-inset) 32%, transparent);
+    --glass-ref-chrome-shadow:
+      var(--glass-ref-shadow-near),
+      0 10px 28px -8px color-mix(in oklch, var(--neutral-inset) 50%, transparent);
+    --glass-ref-overlay-shadow:
+      var(--glass-ref-shadow-near),
+      0 18px 40px -12px color-mix(in oklch, var(--neutral-inset) 56%, transparent);
   }
 }

@@ -50,14 +50,14 @@ export function materialCssVars(material: MaterialPrefs): Record<string, string>
   } = sanitizeMaterial(material);
 
   return {
-    "--material-alpha": String(alpha),
-    "--material-blur": `${blur}px`,
-    "--material-saturate": String(saturation),
-    "--material-tint-alpha": String(tint),
-    "--material-specular": String(specular),
-    "--material-refraction": String(refraction),
-    "--material-edge": String(edge),
-    "--material-sheen": String(sheen),
-    "--scrim-strength": String(scrim),
+    "--glass-alpha": String(alpha),
+    "--glass-blur": `${blur}px`,
+    "--glass-saturate": String(saturation),
+    "--glass-tint-alpha": String(tint),
+    "--glass-specular": String(specular),
+    "--glass-refraction": String(refraction),
+    "--glass-edge": String(edge),
+    "--glass-sheen": String(sheen),
+    "--glass-scrim": String(scrim),
   };
 }

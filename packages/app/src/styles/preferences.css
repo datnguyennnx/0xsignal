@@ -34,12 +34,16 @@ html[data-radius="round"] {
   --radius-k: 1.6;
 }
 
-/* One owner for the gain/loss pair; the presets below override only what differs. */
+/* One owner for the gain/loss and trade pairs; the presets below override only what differs. */
 :root {
   --gain: var(--market-up);
   --loss: var(--market-down);
   --gain-foreground: var(--market-up-foreground);
   --loss-foreground: var(--market-down-foreground);
+  --trade-up: var(--market-up);
+  --trade-down: var(--market-down);
+  --trade-up-foreground: var(--market-up-foreground);
+  --trade-down-foreground: var(--market-down-foreground);
 }
 
 html[data-market-colors="swapped"] {

@@ -1,5 +1,5 @@
 import { clamp } from "@/core/utils/clamp";
-import { readRootToken } from "@/lib/css-tokens";
+import { readFirstRootToken } from "@/lib/css-tokens";
 
 // lightweight-charts only parses hex and rgb()/rgba(); CSS tokens resolve to oklch().
 
@@ -95,26 +95,26 @@ const parseChannels = (value: string): Channels | null => {
   return null;
 };
 
-const FALLBACK_TOKEN = "--ink";
-/** --ink flips with the theme, so a failed read stays legible on both; grey is the last-resort triple. */
-const FALLBACK_CHANNELS: Channels = { r: 99, g: 99, b: 99, a: 1 };
+const FALLBACK_TOKENS = ["--ink", "--text-primary", "--data-axis"] as const;
+const FALLBACK_VAR = "var(--ink)";
 
 const toColorString = (channels: Channels): string =>
   channels.a >= 1
     ? toHex(channels)
     : `rgba(${channels.r}, ${channels.g}, ${channels.b}, ${roundAlpha(channels.a)})`;
 
-const fallbackChannels = (): Channels =>
-  parseChannels(readRootToken(FALLBACK_TOKEN)) ?? FALLBACK_CHANNELS;
+const fallbackChannels = (): Channels | null => parseChannels(readFirstRootToken(FALLBACK_TOKENS));
 
 export const toRgb = (input: string): string => {
   const value = input.trim();
   if (HEX_RE.test(value) || RGB_RE.test(value)) return value;
-  const channels = parseChannels(value);
-  return toColorString(channels ?? fallbackChannels());
+  const channels = parseChannels(value) ?? fallbackChannels();
+  return channels === null ? FALLBACK_VAR : toColorString(channels);
 };
 
 export const toRgba = (input: string, alpha: number): string => {
   const channels = parseChannels(input.trim()) ?? fallbackChannels();
-  return `rgba(${channels.r}, ${channels.g}, ${channels.b}, ${roundAlpha(alpha)})`;
+  return channels === null
+    ? FALLBACK_VAR
+    : `rgba(${channels.r}, ${channels.g}, ${channels.b}, ${roundAlpha(alpha)})`;
 };

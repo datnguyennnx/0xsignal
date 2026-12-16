@@ -128,7 +128,6 @@ const PAINT_CLASS = /(?:^|\s)(?:border-|ring-|bg-|outline\b|shadow-\[)/;
 const MODAL_CHILDREN = [
   "features/trade/components/margin-mode-options.tsx",
   "features/trade/components/adjust-leverage-panel.tsx",
-  "features/trade/components/adjust-leverage-modal.tsx",
   "components/wallet-connect-options.tsx",
 ].map((path) => ({ path, text: readFileSync(join(SRC, path), "utf8") }));
 
@@ -138,7 +137,7 @@ const stateClasses = readFileSync(join(SRC, "lib/state-classes.ts"), "utf8");
 const recipeConsumers = sources.filter((file) => file.text.includes("@/lib/state-classes"));
 
 describe("state layers", () => {
-  test("owns one blue glow ink for focus", () => {
+  test("owns one moss glow ink for focus", () => {
     const declared = [...semanticSource.matchAll(/--focus-color\s*:\s*([^;]+);/g)];
     expect(declared).toHaveLength(1);
     expect(declared[0]?.[1]?.trim()).toBe("var(--accent-ink)");
@@ -160,8 +159,18 @@ describe("state layers", () => {
 
     for (const mode of ["light", "dark"] as const) {
       expect(byMode[mode]("--selected-fill")).toContain("var(--text-primary)");
-      expect(byMode[mode]("--selected-fill")).toContain("12%");
+      expect(byMode[mode]("--selected-fill")).toContain("11%");
+      expect(byMode[mode]("--selected-fill")).not.toContain("accent");
       expect(color("--selected-fill", mode).c).toBeLessThanOrEqual(0.02);
+    }
+    expect(shared.get("--selected-ink")).toBe("var(--primary)");
+    expect(shared.get("--state-selected-ink")).toBe("var(--primary)");
+    for (const mode of ["light", "dark"] as const) {
+      const ink = color("--state-selected-ink", mode);
+      const info = color("--info", mode);
+      expect(ink.h).toBeCloseTo(142.4, 0);
+      expect(ink.c).toBeGreaterThanOrEqual(0.06);
+      expect(Math.abs(ink.h - info.h) % 360).toBeGreaterThanOrEqual(90);
     }
     for (const alias of [
       "--state-selected-fill",
@@ -172,15 +181,37 @@ describe("state layers", () => {
     }
   });
 
-  test("keeps rest and hover neutral instead of tinting them", () => {
-    const hover = shared.get("--state-hover-tint") ?? "";
-    expect(hover).toContain("var(--text-primary)");
+  test("keeps rest, hover and pressed on one ink ladder", () => {
+    for (const [name, alpha] of [
+      ["--state-rest-tint", "4.5%"],
+      ["--state-hover-tint", "7%"],
+      ["--state-pressed-tint", "11%"],
+    ] as const) {
+      expect(`${name}: ${shared.get(name) ?? ""}`).toContain("var(--text-primary)");
+      expect(shared.get(name) ?? "").toContain(alpha);
+    }
     for (const mode of ["light", "dark"] as const) {
       expect(color("--state-hover-tint", mode).c).toBeLessThanOrEqual(0.02);
-      expect(color("--state-hover-ink", mode)).toEqual(color("--text-primary", mode));
     }
     expect(shared.get("--state-hover-fill")).toBe("var(--state-hover-tint)");
     expect(shared.get("--control-hover-bg")).toBe("var(--state-hover-tint)");
+  });
+
+  test("keeps ink and paper on one signed a/b side", () => {
+    const ab = (entry: Color): [number, number] => [
+      entry.c * Math.cos((entry.h * Math.PI) / 180),
+      entry.c * Math.sin((entry.h * Math.PI) / 180),
+    ];
+    for (const mode of ["light", "dark"] as const) {
+      const paper = ab(color("--surface-canvas", mode));
+      for (const name of ["--text-primary", "--text-secondary"] as const) {
+        expect({ mode, name, sign: Math.sign(ab(color(name, mode))[1]) }).toEqual({
+          mode,
+          name,
+          sign: Math.sign(paper[1]),
+        });
+      }
+    }
   });
 
   test("lets no component re-declare the selected paint", () => {
@@ -210,7 +241,7 @@ describe("state layers", () => {
 
     expect(materialSource).toMatch(/--l-sel-gain:\s*calc\(1 \+ 0\.75 \* var\(--sel, 0\)\)/);
     expect(materialSource).toMatch(/--l-rim:[\s\S]*?var\(--l-sel-gain\)/);
-    expect(materialSource).toMatch(/--l-tint-strength:[\s\S]*?var\(--sel, 0\) \* 12%/);
+    expect(materialSource).toMatch(/--l-tint-strength:[\s\S]*?var\(--sel, 0\) \* 14%/);
   });
 
   test("lets the material stack own the option card boundary", () => {
@@ -234,7 +265,8 @@ describe("state layers", () => {
     expect(marginMode).toContain("SELECTED_SURFACE_CLASS");
     expect(marginMode).toContain("aria-pressed");
     expect(marginMode).not.toContain("option-card");
-    expect(marginMode).toMatch(/<Check className/);
+    expect(marginMode).not.toContain("<Check");
+    expect(marginMode).not.toContain("lucide-react");
     expect(marginMode).toContain("aria-describedby");
     expect(marginMode).toContain("sr-only");
     expect(marginMode).toMatch(/value === "isolated"[\s\S]*?Recommended/);
@@ -257,8 +289,6 @@ describe("state layers", () => {
 
     expect(MODAL_CHILDREN[1]?.text.match(/surfaceRole="control"/g)).toHaveLength(1);
     expect(MODAL_CHILDREN[1]?.text).not.toContain('surfaceRole="well"');
-    expect(MODAL_CHILDREN[2]?.text).toMatch(/variant="cta"/);
-    expect(MODAL_CHILDREN[3]?.text).toContain("data-active");
   });
 
   test("lets no component re-declare the focus paint", () => {

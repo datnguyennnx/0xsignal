@@ -17,7 +17,7 @@ export function PageHeader({ title, subtitle, metric, className }: PageHeaderPro
   return (
     <div className={cn("flex flex-wrap items-baseline justify-between gap-inline", className)}>
       <div className="flex min-w-0 flex-wrap items-baseline gap-inline">
-        <h1 className="type-title font-semibold tracking-(--tracking-title) text-foreground">
+        <h1 className="text-(length:--text-title-lg) leading-(--line-height-title-lg) font-semibold tracking-(--tracking-title) text-foreground">
           {heading}
         </h1>
         {subtitle !== undefined && (

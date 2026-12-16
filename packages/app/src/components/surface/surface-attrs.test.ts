@@ -90,6 +90,13 @@ describe("surfaceAttrs", () => {
     });
   });
 
+  test("paints a solid overlay as light-only content under the overlay role", () => {
+    expect(surfaceAttrs({ role: "overlay", solid: true })).toEqual({
+      "data-role": "overlay",
+      "data-light": "true",
+    });
+  });
+
   test("rejects a bare ARIA role as a surface role", () => {
     type NoRoleAsSurface = Rejected<{ role: "card" }, SurfaceProps>;
     const noRoleAsSurface: Expect<NoRoleAsSurface> = true;

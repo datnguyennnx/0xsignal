@@ -169,14 +169,9 @@ function remLiteral(name: string): number {
 
 const SRC = fileURLToPath(new URL("../../", import.meta.url));
 
-// Mobile rows keep a 44px minimum touch target; the coarse hit layer only adds it on touch,
-// so these rows own their floor explicitly rather than leaning on hit-area padding.
-const H11_FIXTURES = [
-  join(SRC, "components/ui/sheet.tsx"),
-  join(SRC, "features/calendar/components/calendar-filters.tsx"),
-  join(SRC, "features/calendar/mobile/mobile-week-strip.tsx"),
-  join(SRC, "features/settings/mobile/mobile-settings-sheet.tsx"),
-].sort();
+// The drag handle is the swipe affordance itself, so it alone keeps a visual 44px floor;
+// every other mobile row derives its target from the coarse hit layer.
+const H11_FIXTURES = [join(SRC, "components/ui/sheet.tsx")];
 
 const RAW_44_FIXTURES = [
   join(SRC, "components/mobile/mobile-glass-icon-button.tsx"),
@@ -228,9 +223,7 @@ describe("control scale", () => {
     expect(cta).toContain("2.875rem");
     expect(cta).toContain("3rem");
 
-    expect(declarations(scale, "--control-h-xs")).toEqual(["var(--ctl-xs)"]);
     expect(declarations(scale, "--control-h-sm")).toEqual(["var(--ctl-sm)"]);
-    expect(declarations(scale, "--control-h-md")).toEqual(["var(--ctl-md)"]);
     expect(declarations(scale, "--control-h-lg")).toEqual(["var(--ctl-lg)"]);
     expect(declarations(scale, "--control-h-cta")).toEqual(["var(--ctl-xl)"]);
   });

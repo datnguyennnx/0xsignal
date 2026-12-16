@@ -105,10 +105,10 @@ describe("content and glass live in one light", () => {
 
   test("lifts content with one ambient and one contact shadow per mode", () => {
     expect(declaration(light, "--content-lift")).toBe(
-      "0 1px 2px oklch(0.3 0.004 265 / 0.05), 0 12px 28px -22px oklch(0.3 0.004 265 / 0.24)",
+      "0 1px 2px oklch(0.3 0.004 88.6 / 0.05), 0 12px 28px -22px oklch(0.3 0.004 88.6 / 0.24)",
     );
     expect(declaration(dark, "--content-lift")).toBe(
-      "0 1px 2px oklch(0.06 0.003 265 / 0.28), 0 14px 32px -26px oklch(0.06 0.003 265 / 0.30)",
+      "0 1px 2px oklch(0.06 0.003 88.6 / 0.28), 0 14px 32px -26px oklch(0.06 0.003 88.6 / 0.3)",
     );
     expect(layers(declaration(light, "--content-lift"))).toHaveLength(2);
     expect(layers(declaration(dark, "--content-lift"))).toHaveLength(2);
@@ -125,6 +125,39 @@ describe("content and glass live in one light", () => {
     expect(contentRule.match(/var\(--content-occlusion\)/g) ?? []).toHaveLength(1);
   });
 
+  test("flattens mobile cards and panes while desktop keeps its light", () => {
+    const mobileFlat =
+      source.paint.match(
+        /\[data-shell="mobile"\] :is\(\[data-role="pane"\], \[data-role="card"\]\)\s*\{[^}]*\}/,
+      )?.[0] ?? "";
+    expect(mobileFlat).not.toBe("");
+    expect(mobileFlat).toContain("--l-edge: 0 0 transparent");
+    expect(mobileFlat).toContain("--l-drop: 0 0 transparent");
+    expect(mobileFlat).toContain("--content-occlusion: 0 0 transparent");
+    expect(mobileFlat).toContain("box-shadow: none");
+    expect(mobileFlat).not.toContain("var(--l-drop-shadow)");
+    expect(mobileFlat).not.toContain("var(--l-edge-shadow)");
+    expect(mobileFlat).not.toContain("--content-lift");
+
+    expect(contentRule).toContain("var(--l-edge)");
+    expect(contentRule).toContain("var(--content-occlusion)");
+    expect(contentRule).toContain("var(--l-drop)");
+    expect(contentRule).toContain("var(--content-lift)");
+    expect(roleRule("card")).toContain("--surface-fill: var(--surface-elevated)");
+    expect(roleRule("pane")).toContain("--surface-fill: var(--surface-panel)");
+
+    for (const role of ["pill", "chrome", "overlay"]) {
+      const mobileRole =
+        source.paint.match(
+          new RegExp(
+            `\\[data-shell="mobile"\\] \\[data-role="${role}"\\]\\[data-material\\]\\s*\\{[^}]*\\}`,
+          ),
+        )?.[0] ?? "";
+      expect(mobileRole).toContain("--surface-backdrop: var(--glass-ref-backdrop)");
+      expect(mobileRole).not.toContain("box-shadow: none");
+    }
+  });
+
   test("keeps content off glass and the warm highlight on the fill", () => {
     expect(contentRule).toContain("background-color: var(--surface-fill)");
     expect(contentRule).toContain("background-image: var(--surface-light)");
@@ -135,7 +168,7 @@ describe("content and glass live in one light", () => {
 
     expect(declaration(semanticShared, "--content-highlight")).toBe("var(--material-rim-top)");
     expect(declaration(light, "--light-sun-tint")).toBe("oklch(1 0 0)");
-    expect(declaration(dark, "--light-sun-tint")).toBe("oklch(0.99 0.002 265)");
+    expect(declaration(dark, "--light-sun-tint")).toBe("oklch(0.99 0.002 88.6)");
 
     for (const role of ["pane", "card", "control", "well"] as const) {
       const recipe = resolveSurfaceRole(role);
@@ -150,13 +183,12 @@ describe("content and glass live in one light", () => {
     expect(declaration(shared, "--material-chrome-backdrop")).toBe("var(--material-backdrop)");
     expect(declaration(shared, "--material-saturate")).toBe("1.4");
     expect(blurK("chrome")).toBe(1.2);
-    expect(blurBase * blurK("chrome")).toBeCloseTo(28.8, 5);
+    expect(blurBase * blurK("chrome")).toBeCloseTo(21.6, 5);
 
     expect(declaration(shared, "--glass-chrome-backdrop")).toBe("var(--material-chrome-backdrop)");
-    expect(declaration(semanticShared, "--nav-fill")).toBe("var(--glass-chrome-fill)");
     expect(declaration(shared, "--glass-chrome-fill")).toBe("var(--material-chrome-fill)");
-    expect(fillAlpha(light, "--material-chrome-fill")).toBeCloseTo(31.2, 5);
-    expect(fillAlpha(dark, "--material-chrome-fill")).toBeCloseTo(24, 5);
+    expect(fillAlpha(light, "--material-chrome-fill")).toBeCloseTo(24.96, 5);
+    expect(fillAlpha(dark, "--material-chrome-fill")).toBeCloseTo(19.2, 5);
     expect(fillAlpha(light, "--material-thin-fill")).toBeLessThan(
       fillAlpha(light, "--material-chrome-fill"),
     );
@@ -224,7 +256,7 @@ describe("content and glass live in one light", () => {
   test("keeps the top specular cool white across chrome and pill", () => {
     for (const block of [light, dark]) {
       expect(declaration(block, "--material-rim-ambient")).toMatch(
-        /^oklch\(0\.99\d* 0\.002 265\)$/,
+        /^oklch\(0\.99\d* 0\.002 88\.6\)$/,
       );
     }
     expect(declaration(shared, "--material-specular-cool")).toBe(
@@ -238,13 +270,13 @@ describe("content and glass live in one light", () => {
 
   test("makes the pill and the selector one thinner recipe", () => {
     expect(declaration(shared, "--glass-pill-fill")).toBe("var(--material-pill-fill)");
-    expect(fillAlpha(light, "--material-pill-fill")).toBeCloseTo(22, 5);
+    expect(fillAlpha(light, "--material-pill-fill")).toBeCloseTo(17.6, 5);
     expect(fillAlpha(dark, "--material-pill-fill")).toBeLessThan(
       fillAlpha(dark, "--material-chrome-fill"),
     );
     expect(declaration(shared, "--glass-pill-backdrop")).toBe("var(--material-thin-backdrop)");
     expect(blurK("pill")).toBe(1);
-    expect(blurBase * blurK("pill") * 0.7).toBeCloseTo(16.8, 5);
+    expect(blurBase * blurK("pill") * 0.7).toBeCloseTo(12.6, 5);
     expect(declaration(shared, "--material-thin-backdrop")).toContain("1.04)");
 
     const edge = declaration(shared, "--material-pill-edge");
@@ -260,8 +292,7 @@ describe("content and glass live in one light", () => {
     expect(shadow).toContain("var(--material-contact) 12%");
     expect(declaration(shared, "--glass-pill-shadow")).toBe("var(--material-pill-shadow)");
 
-    expect(declaration(semanticShared, "--segmented-pill-fill")).toBe("var(--glass-pill-fill)");
-    expect(declaration(semanticShared, "--slider-thumb-fill")).toBe("var(--glass-pill-fill)");
+    expect(declaration(semanticShared, "--slider-thumb-fill")).toBe("var(--surface-elevated)");
   });
 
   test("leaves radii, elevation and desktop geometry where they were", () => {
@@ -275,10 +306,10 @@ describe("content and glass live in one light", () => {
     }
     expect(source.paint).not.toContain("border-radius");
 
-    expect(declaration(light, "--elev-1")).toBe("0 1px 2px oklch(0.3 0.004 265 / 0.05)");
-    expect(declaration(light, "--elev-2")).toBe("0 8px 24px -14px oklch(0.3 0.004 265 / 0.08)");
-    expect(declaration(dark, "--elev-1")).toBe("0 1px 2px oklch(0.06 0.003 265 / 0.24)");
-    expect(declaration(dark, "--elev-2")).toBe("0 8px 24px -16px oklch(0.06 0.003 265 / 0.22)");
+    expect(declaration(light, "--elev-1")).toBe("0 1px 2px oklch(0.3 0.004 88.6 / 0.05)");
+    expect(declaration(light, "--elev-2")).toBe("0 8px 24px -14px oklch(0.3 0.004 88.6 / 0.08)");
+    expect(declaration(dark, "--elev-1")).toBe("0 1px 2px oklch(0.06 0.003 88.6 / 0.24)");
+    expect(declaration(dark, "--elev-2")).toBe("0 8px 24px -16px oklch(0.06 0.003 88.6 / 0.22)");
 
     expect(roleRule("overlay")).toContain("--material-blur-k: 1.5");
     expect(declaration(shared, "--glass-overlay-backdrop")).toBe("var(--material-thick-backdrop)");
@@ -290,7 +321,6 @@ describe("content and glass live in one light", () => {
     expect(component("features/settings/components/settings-section.tsx")).toContain(
       'surfaceRole="card"',
     );
-    expect(component("layouts/desktop/desktop-shell.tsx")).toContain('surfaceRole="card"');
     expect(component("features/trade/components/orderbook-widget.tsx")).toContain(
       'surfaceRole="card"',
     );

@@ -11,10 +11,14 @@ export interface SurfaceAttrs {
  * Light and glass are independent: content carries `data-light` and no material, and a glass role
  * nested in an overlay drops its material so glass never stacks on glass.
  */
-export function surfaceAttrs(input: { role: SurfaceRole; nested?: boolean }): SurfaceAttrs {
+export function surfaceAttrs(input: {
+  role: SurfaceRole;
+  nested?: boolean;
+  solid?: boolean;
+}): SurfaceAttrs {
   const recipe = resolveSurfaceRole(input.role);
 
-  if (!recipe.glass || input.nested === true) {
+  if (!recipe.glass || input.nested === true || input.solid === true) {
     return recipe.light
       ? { "data-role": recipe.role, "data-light": "true" }
       : { "data-role": recipe.role };

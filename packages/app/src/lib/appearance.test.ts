@@ -189,12 +189,15 @@ describe("material presets", () => {
   test("writes only scalar material dials and leaves color to the theme", () => {
     const vars = materialCssVars(DEFAULT_MATERIAL);
 
-    expect(vars["--material-blur"]).toBe(`${materialDefault("materialBlur")}px`);
-    expect(vars["--material-saturate"]).toBe(String(materialDefault("materialSaturation")));
-    expect(vars["--material-tint-alpha"]).toBe(String(materialDefault("materialTint")));
-    expect(vars["--material-specular"]).toBe(String(materialDefault("materialSpecular")));
-    expect(vars["--material-refraction"]).toBe(String(materialDefault("materialRefraction")));
-    expect(vars["--scrim-strength"]).toBe(String(materialDefault("scrim")));
+    expect(vars["--glass-alpha"]).toBe(String(materialDefault("materialAlpha")));
+    expect(vars["--glass-blur"]).toBe(`${materialDefault("materialBlur")}px`);
+    expect(vars["--glass-saturate"]).toBe(String(materialDefault("materialSaturation")));
+    expect(vars["--glass-tint-alpha"]).toBe(String(materialDefault("materialTint")));
+    expect(vars["--glass-specular"]).toBe(String(materialDefault("materialSpecular")));
+    expect(vars["--glass-refraction"]).toBe(String(materialDefault("materialRefraction")));
+    expect(vars["--glass-edge"]).toBe(String(materialDefault("materialEdge")));
+    expect(vars["--glass-sheen"]).toBe(String(materialDefault("materialSheen")));
+    expect(vars["--glass-scrim"]).toBe(String(materialDefault("scrim")));
     expect("--material-tint-rgb" in vars).toBe(false);
     expect("--scrim" in vars).toBe(false);
     expect(Object.values(vars).some((value) => /(?:oklch|rgb|hsl|color-mix)\(/.test(value))).toBe(

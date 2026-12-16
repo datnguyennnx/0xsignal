@@ -1,29 +1,68 @@
-/* T1: material-free primitives. No glass, backdrop, light or specular token belongs here. */
 :root {
-  --p-paper-field: oklch(0.893 0.009 85);
-  --p-paper-canvas: oklch(0.949 0.007 85);
-  --p-paper-raised: oklch(1 0 0);
-  --p-paper-elevated: oklch(1 0 0);
-  --p-paper-inset: oklch(0.919 0.008 85);
-  --p-ink: oklch(0.234 0.003 265);
-  --p-ink-muted: oklch(0.52 0.005 265);
-  --p-line: oklch(0.869 0.007 85);
-  --p-line-dark: oklch(0.32 0.004 275);
-  --p-accent: oklch(0.52 0.185 258);
-  --p-accent-ink-dark: oklch(0.715 0.15 252);
-  --p-brand-fill-dark: oklch(0.46 0.15 255);
+  --p-paper-field: oklch(0.893 0.009 88.6);
+  --p-paper-canvas: oklch(0.949 0.007 88.6);
+  --p-paper-raised: oklch(0.975 0.005 88.6);
+  --p-paper-elevated: oklch(0.988 0.004 88.6);
+  --p-paper-inset: oklch(0.918 0.0075 88.6);
+  --p-paper-well: oklch(0.929 0.0075 88.6);
+  --p-ink: oklch(0.235 0.0045 88.6);
+  --p-ink-muted: oklch(0.5 0.005 88.6);
+  --p-line: oklch(0.869 0.007 88.6);
+  --p-line-strong: oklch(0.79 0.008 88.6);
+
+  --p-night-field: oklch(0.182 0.0055 88.6);
+  --p-night-raised: oklch(0.24 0.006 88.6);
+  --p-night-elevated: oklch(0.285 0.006 88.6);
+  --p-night-inset: oklch(0.14 0.0045 88.6);
+  --p-night-recess: oklch(0.158 0.005 88.6);
+  --p-night-well: oklch(0.12 0.0045 88.6);
+  --p-line-dark: oklch(0.32 0.005 88.6);
+  --p-line-strong-dark: oklch(0.42 0.005 88.6);
+
+  --p-graphite-25: oklch(0.965 0.004 88.6);
+  --p-graphite-300: oklch(0.665 0.005 88.6);
+
+  --p-accent: oklch(0.45 0.066 142.4);
+  --p-accent-ink-dark: oklch(0.79 0.069 142.4);
+  --p-brand-fill-dark: oklch(0.48 0.066 142.4);
+  --p-brand-ink: oklch(0.988 0.004 88.6);
   --p-danger: oklch(0.47 0.18 25);
-
-  --p-graphite-25: oklch(0.968 0.002 265);
-  --p-graphite-300: oklch(0.64 0.004 265);
-  --p-graphite-1000: oklch(0.14 0.003 275);
-
-  --p-night-field: oklch(0.182 0.003 275);
-  --p-night-raised: oklch(0.24 0.004 275);
-  --p-night-elevated: oklch(0.28 0.004 275);
-  --p-night-inset: oklch(0.14 0.003 275);
-
   --p-danger-bright: oklch(0.8 0.15 25);
+  --p-warn: oklch(0.512 0.1105 75);
+  --p-warn-dark: oklch(0.84 0.119 78);
 
-  --p-neutral-900: oklch(0.234 0.003 265);
+  --p-market-up: oklch(0.495 0.1275 150);
+  --p-market-down: oklch(0.53 0.17 25);
+  --p-market-cb-up: oklch(0.475 0.136 180);
+  --p-market-cb-down: oklch(0.5 0.136 55);
+  --p-market-up-dark: oklch(0.8 0.1445 150);
+  --p-market-down-dark: oklch(0.72 0.17 25);
+  --p-market-cb-up-dark: oklch(0.75 0.119 180);
+  --p-market-cb-down-dark: oklch(0.78 0.1275 65);
+
+  --p-chart-1: oklch(0.506 0.17 258);
+  --p-chart-2: oklch(0.45 0.01 88.6);
+  --p-chart-3: oklch(0.56 0.16 300);
+  --p-chart-4: oklch(0.53 0.17 25);
+  --p-chart-5: oklch(0.6 0.14 75);
+  --p-chart-6: oklch(0.54 0.11 220);
+  --p-chart-7: oklch(0.6 0.15 350);
+  --p-chart-8: oklch(0.57 0.02 88.6);
+  --p-chart-grid: oklch(0.235 0.0045 88.6 / 0.14);
+  --p-chart-axis: oklch(0.5 0.005 88.6);
+  --p-chart-crosshair: oklch(0.235 0.0045 88.6 / 0.5);
+  --p-chart-volume: oklch(0.235 0.0045 88.6 / 0.24);
+
+  --p-chart-1-dark: oklch(0.715 0.15 252);
+  --p-chart-2-dark: oklch(0.76 0.01 88.6);
+  --p-chart-3-dark: oklch(0.76 0.13 300);
+  --p-chart-4-dark: oklch(0.72 0.15 25);
+  --p-chart-5-dark: oklch(0.8 0.12 78);
+  --p-chart-6-dark: oklch(0.76 0.1 220);
+  --p-chart-7-dark: oklch(0.78 0.12 350);
+  --p-chart-8-dark: oklch(0.74 0.02 88.6);
+  --p-chart-grid-dark: oklch(0.72 0.005 88.6 / 0.18);
+  --p-chart-axis-dark: oklch(0.72 0.005 88.6);
+  --p-chart-crosshair-dark: oklch(0.62 0.005 88.6 / 0.6);
+  --p-chart-volume-dark: oklch(0.72 0.005 88.6 / 0.24);
 }

@@ -77,14 +77,15 @@ describe("appearance store v4", () => {
     for (const key of materialKeys()) {
       expect(materialState[key as keyof MaterialStore]).toBe(liquid[key]);
     }
-    expect(root("--material-alpha")).toBe(String(liquid.materialAlpha));
-    expect(root("--material-blur")).toBe(`${liquid.materialBlur}px`);
-    expect(root("--material-saturate")).toBe(String(liquid.materialSaturation));
-    expect(root("--material-tint-alpha")).toBe(String(liquid.materialTint));
-    expect(root("--material-specular")).toBe(String(liquid.materialSpecular));
-    expect(root("--material-refraction")).toBe(String(liquid.materialRefraction));
-    expect(root("--material-sheen")).toBe(String(liquid.materialSheen));
-    expect(root("--scrim-strength")).toBe(String(liquid.scrim));
+    expect(root("--glass-alpha")).toBe(String(liquid.materialAlpha));
+    expect(root("--glass-blur")).toBe(`${liquid.materialBlur}px`);
+    expect(root("--glass-saturate")).toBe(String(liquid.materialSaturation));
+    expect(root("--glass-tint-alpha")).toBe(String(liquid.materialTint));
+    expect(root("--glass-specular")).toBe(String(liquid.materialSpecular));
+    expect(root("--glass-refraction")).toBe(String(liquid.materialRefraction));
+    expect(root("--glass-edge")).toBe(String(liquid.materialEdge));
+    expect(root("--glass-sheen")).toBe(String(liquid.materialSheen));
+    expect(root("--glass-scrim")).toBe(String(liquid.scrim));
     expect(state.wallpaper).toEqual({ preset: "none" });
     expect(state.lightMotion).toBe("subtle");
     expect(state.sunAzimuth).toBe(348);
@@ -115,15 +116,28 @@ describe("appearance store v4", () => {
       for (const key of materialKeys()) {
         expect(material()[key as keyof MaterialStore]).toBe(preset[key]);
       }
-      expect(root("--material-blur")).toBe(`${preset.materialBlur}px`);
-      expect(root("--material-saturate")).toBe(String(preset.materialSaturation));
-      expect(root("--material-tint-alpha")).toBe(String(preset.materialTint));
-      expect(root("--material-specular")).toBe(String(preset.materialSpecular));
-      expect(root("--material-refraction")).toBe(String(preset.materialRefraction));
-      expect(root("--scrim-strength")).toBe(String(preset.scrim));
+      expect(root("--glass-blur")).toBe(`${preset.materialBlur}px`);
+      expect(root("--glass-saturate")).toBe(String(preset.materialSaturation));
+      expect(root("--glass-tint-alpha")).toBe(String(preset.materialTint));
+      expect(root("--glass-specular")).toBe(String(preset.materialSpecular));
+      expect(root("--glass-refraction")).toBe(String(preset.materialRefraction));
+      expect(root("--glass-scrim")).toBe(String(preset.scrim));
       expect(root("--material-tint-rgb")).toBe("");
       expect(root("--scrim")).toBe("");
       expect(localStorage.getItem(APPEARANCE_STORAGE_KEY)).toBeNull();
+    }
+  });
+
+  test("clear stays the clearest preset with a subtle blur", () => {
+    const presets = presetTable();
+    const clear = presets.clear;
+
+    expect(clear.materialBlur).toBeGreaterThan(0);
+    for (const name of PRESET_NAMES) {
+      if (name === "clear") continue;
+      expect(clear.materialBlur).toBeLessThan(presets[name].materialBlur);
+      expect(clear.materialAlpha).toBeLessThan(presets[name].materialAlpha);
+      expect(clear.materialTint).toBeLessThan(presets[name].materialTint);
     }
   });
 
@@ -140,7 +154,7 @@ describe("appearance store v4", () => {
     expect(material().materialTint).toBe(0.09);
     expect(material().materialSpecular).toBe(presetTable().liquid.materialSpecular);
     expect(material().materialRefraction).toBe(presetTable().liquid.materialRefraction);
-    expect(root("--scrim-strength")).toBe(String(scrim));
+    expect(root("--glass-scrim")).toBe(String(scrim));
     expect(root("--material-tint-rgb")).toBe("");
   });
 

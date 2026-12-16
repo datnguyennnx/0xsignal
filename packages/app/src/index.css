@@ -4,6 +4,7 @@
 @import "./styles/tokens.motion.css";
 @import "./styles/material.css";
 @import "./styles/tokens.semantic.css";
+@import "./styles/tokens.data.css";
 @import "./styles/tokens.scale.css";
 @import "./styles/tokens.material.css";
 @import "./styles/module.css";

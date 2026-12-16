@@ -142,25 +142,19 @@ describe("module family", () => {
     expect(pill).toBeLessThanOrEqual(pxValue(tokens, "--app-header-height"));
   });
 
-  test("derives the 18px inner radius from the 26px module radius and 8px inset", () => {
+  test("derives the 18px inner step from the 26px module radius and 8px inset", () => {
     const css = moduleCss();
 
     expect(pxValue(css, "--module-r")).toBe(26);
-    expect(declarations(css, "--module-r-inner")[0]).toMatch(
-      /^(?:max\()?calc\(.+ - var\(--module-inset\)\)(?:, 0px\))?$/,
-    );
     expect(pxValue(css, "--module-r") - pxValue(css, "--module-inset")).toBe(18);
   });
 
-  test("scales the module radius and its inner radius with the radius preset", () => {
+  test("scales the module radius with the radius preset", () => {
     const css = moduleCss();
 
     expect(declarations(css, "--module-r")[0]).toContain("var(--radius-k)");
-    expect(declarations(css, "--module-r-inner")[0]).toContain("var(--radius-k)");
     expect(pxValue(css, "--module-r")).toBe(26);
     expect(pxValue(css, "--module-r", 2)).toBe(52);
-    expect(pxValue(css, "--module-r-inner")).toBe(18);
-    expect(pxValue(css, "--module-r-inner", 2)).toBe(44);
   });
 
   test("leaves the inner-radius floor to the shape contract", () => {

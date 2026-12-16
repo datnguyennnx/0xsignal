@@ -1,0 +1,40 @@
+:root,
+.light {
+  --market-up: var(--p-market-up);
+  --market-down: var(--p-market-down);
+  --market-cb-up: var(--p-market-cb-up);
+  --market-cb-down: var(--p-market-cb-down);
+
+  --data-series-1: var(--p-chart-1);
+  --data-series-2: var(--p-chart-2);
+  --data-series-3: var(--p-chart-3);
+  --data-series-4: var(--p-chart-4);
+  --data-series-5: var(--p-chart-5);
+  --data-series-6: var(--p-chart-6);
+  --data-series-7: var(--p-chart-7);
+  --data-series-8: var(--p-chart-8);
+  --data-grid: var(--p-chart-grid);
+  --data-axis: var(--p-chart-axis);
+  --data-crosshair: var(--p-chart-crosshair);
+  --data-volume: var(--p-chart-volume);
+}
+
+:is([data-theme="dark"], .dark) {
+  --market-up: var(--p-market-up-dark);
+  --market-down: var(--p-market-down-dark);
+  --market-cb-up: var(--p-market-cb-up-dark);
+  --market-cb-down: var(--p-market-cb-down-dark);
+
+  --data-series-1: var(--p-chart-1-dark);
+  --data-series-2: var(--p-chart-2-dark);
+  --data-series-3: var(--p-chart-3-dark);
+  --data-series-4: var(--p-chart-4-dark);
+  --data-series-5: var(--p-chart-5-dark);
+  --data-series-6: var(--p-chart-6-dark);
+  --data-series-7: var(--p-chart-7-dark);
+  --data-series-8: var(--p-chart-8-dark);
+  --data-grid: var(--p-chart-grid-dark);
+  --data-axis: var(--p-chart-axis-dark);
+  --data-crosshair: var(--p-chart-crosshair-dark);
+  --data-volume: var(--p-chart-volume-dark);
+}

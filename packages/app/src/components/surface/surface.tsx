@@ -45,22 +45,30 @@ const SurfaceAncestry = createContext<SurfaceRole | null>(null);
 
 const ROLE_ATTRS = new Map<string, SurfaceAttrs>();
 
-const attrsForRole = (role: SurfaceRole, nested: boolean): SurfaceAttrs => {
-  const key = `${role}:${nested ? "downgraded" : "native"}`;
+const attrsForRole = (role: SurfaceRole, nested: boolean, solid: boolean): SurfaceAttrs => {
+  const key = `${role}:${nested ? "downgraded" : "native"}:${solid ? "solid" : "glass"}`;
   const cached = ROLE_ATTRS.get(key);
   if (cached !== undefined) return cached;
-  const attrs = surfaceAttrs({ role, nested });
+  const attrs = surfaceAttrs({ role, nested, solid });
   ROLE_ATTRS.set(key, attrs);
   return attrs;
 };
 
-function useLightAttachment(enabled: boolean): (node: HTMLElement | null) => () => void {
+const MOBILE_LIGHT_OPTOUT: ReadonlySet<SurfaceRole> = new Set(["pane", "card"]);
+const MOBILE_SHELL = '[data-shell="mobile"]';
+
+function useLightAttachment(
+  role: SurfaceRole,
+  enabled: boolean,
+): (node: HTMLElement | null) => () => void {
+  const skipOnMobile = enabled && MOBILE_LIGHT_OPTOUT.has(role);
   return useCallback(
     (node: HTMLElement | null) => {
       if (!enabled || node === null || typeof window === "undefined") return () => {};
+      if (skipOnMobile && node.closest(MOBILE_SHELL) !== null) return () => {};
       return registerLight(node);
     },
-    [enabled],
+    [enabled, skipOnMobile],
   );
 }
 
@@ -72,10 +80,12 @@ type SurfaceBaseProps = ComponentPropsWithoutRef<"div"> & {
 
 export type SurfaceProps = SurfaceBaseProps & {
   surfaceRole: SurfaceRole;
+  solid?: boolean;
 };
 
 export const Surface = memo(function Surface({
   surfaceRole,
+  solid = false,
   radius,
   shape: shapeProp,
   as,
@@ -87,16 +97,17 @@ export const Surface = memo(function Surface({
   const Component: ElementType = as ?? "div";
   const recipe = resolveSurfaceRole(surfaceRole);
   const ancestor = useContext(SurfaceAncestry);
-  const glass = recipe.glass && ancestor !== "overlay";
-  const nested = recipe.glass && !glass;
+  const glassRole = recipe.glass && !solid;
+  const glass = glassRole && ancestor !== "overlay";
+  const nested = glassRole && !glass;
 
   if (DEV) {
     assertSurfacePaint(className, style, surfaceRole);
     if (nested) assertNoNestedGlass(ancestor, surfaceRole);
   }
 
-  const lightRef = useLightAttachment(recipe.light);
-  const attrs = attrsForRole(surfaceRole, nested);
+  const lightRef = useLightAttachment(surfaceRole, recipe.light);
+  const attrs = attrsForRole(surfaceRole, nested, solid);
   const resolvedRadius = radius ?? ROLE_RADIUS[surfaceRole];
   const radiusClass = RADIUS_CLASS[resolvedRadius];
   const shape = shapeProp ?? ROLE_SHAPE[surfaceRole];

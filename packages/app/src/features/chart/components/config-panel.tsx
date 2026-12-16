@@ -123,7 +123,7 @@ function IndicatorConfigPanelInner({
       <div
         className={
           isSheet
-            ? "sticky bottom-0 z-10 mx-[calc(-1*var(--panel-pad))] mt-[12px] border-t border-border/40 bg-(--surface-base) px-(--panel-pad) py-(--space-2)"
+            ? "sticky bottom-0 z-10 mx-[calc(-1*var(--panel-pad))] mt-[12px] bg-(--surface-base) px-(--panel-pad) py-(--space-2)"
             : "p-panel"
         }
       >
@@ -147,7 +147,7 @@ function IndicatorConfigPanelInner({
           </Button>
 
           <Button
-            variant="accent"
+            variant="secondary"
             className={
               isSheet ? "min-h-(--hit-min) text-[0.8125rem] font-semibold" : "font-semibold"
             }

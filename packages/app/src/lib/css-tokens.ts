@@ -8,6 +8,16 @@ export function readRootStyle(): CSSStyleDeclaration | null {
   return getComputedStyle(document.documentElement);
 }
 
+export function readFirstRootToken(tokens: readonly string[]): string {
+  const style = readRootStyle();
+  if (style === null) return "";
+  for (const token of tokens) {
+    const value = style.getPropertyValue(token).trim();
+    if (value !== "") return value;
+  }
+  return "";
+}
+
 export function readRootToken(token: string): string {
-  return readRootStyle()?.getPropertyValue(token).trim() ?? "";
+  return readFirstRootToken([token]);
 }

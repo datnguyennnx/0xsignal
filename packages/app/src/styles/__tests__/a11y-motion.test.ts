@@ -2,14 +2,13 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 
-import { motionFor, REDUCED_MOTION, reducedMotionCss } from "../../lib/motion/adaptive";
-
 function read(name: string): string {
   return readFileSync(new URL(`../${name}`, import.meta.url), "utf8");
 }
 
 const a11y = read("a11y.css");
 const utilities = read("utilities.css");
+const tokens = read("tokens.scale.css");
 const index = readFileSync(new URL("../../index.css", import.meta.url), "utf8");
 
 const REDUCED_AT = a11y.indexOf("@media (prefers-reduced-motion: reduce)");
@@ -108,44 +107,7 @@ describe("reduced motion scope", () => {
   });
 });
 
-describe("the one reduced-motion map", () => {
-  const ROLES = ["state", "overlay", "drag", "light", "theme", "skeleton"] as const;
-
-  test("answers every role without travel or overshoot", () => {
-    expect(Object.keys(REDUCED_MOTION).sort()).toEqual([...ROLES].sort());
-    for (const role of ROLES) {
-      expect({ role, travel: REDUCED_MOTION[role].travel }).toEqual({ role, travel: false });
-      expect({ role, overshoot: REDUCED_MOTION[role].overshoot }).toEqual({
-        role,
-        overshoot: false,
-      });
-    }
-  });
-
-  test("is instant where a value changes and 120ms where a surface arrives", () => {
-    for (const role of ["state", "drag", "light", "theme", "skeleton"] as const) {
-      expect({ role, ms: REDUCED_MOTION[role].ms }).toEqual({ role, ms: 0 });
-    }
-    expect(REDUCED_MOTION.overlay.ms).toBe(120);
-    expect(REDUCED_MOTION.overlay.crossFade).toBe(true);
-  });
-
-  test("defers to the authored motion when the person did not ask", () => {
-    expect(motionFor(true)).toBe(REDUCED_MOTION);
-    expect(motionFor(false)).toBeNull();
-  });
-
-  test("is the same declarations a11y.css carries", () => {
-    const flat = reduced.replaceAll(/\s+/g, " ");
-    const declarations = reducedMotionCss()
-      .split("\n")
-      .map((line) => line.trim())
-      .filter((line) => line.startsWith("--"));
-
-    expect(declarations).toHaveLength(11);
-    for (const declaration of declarations) expect(flat).toContain(declaration);
-  });
-
+describe("reduced motion recipe", () => {
   test("collapses every spring and keeps the cross-fade on the surface", () => {
     for (const match of reduced.matchAll(/--spring-[\w-]+:\s*([^;]+);/g)) {
       expect(match[1]?.trim()).toBe("ease-out");
@@ -160,6 +122,73 @@ describe("the one reduced-motion map", () => {
       const value = pattern.exec(reduced)?.[1] ?? "";
       expect(value).not.toContain("transform");
       expect(value).toContain("linear");
+    }
+  });
+});
+
+describe("skeleton pulse and region enter", () => {
+  test("animations are opacity/transform-only and reduced motion disables them", () => {
+    const skeleton = readFileSync(
+      new URL("../../components/ui/skeleton.tsx", import.meta.url),
+      "utf8",
+    );
+    const region = readFileSync(new URL("../../components/region.tsx", import.meta.url), "utf8");
+    expect(skeleton).toContain('aria-hidden="true"');
+    expect(skeleton).toContain("state-delay");
+    expect(region).toContain("state-enter");
+    const reducedUtilities = utilities.slice(
+      utilities.indexOf("@media (prefers-reduced-motion: reduce)"),
+    );
+    expect(reducedUtilities).toMatch(/\.state-delay\s*\{\s*animation:\s*none;\s*\}/);
+    expect(reducedUtilities).toMatch(/\.state-enter\s*\{\s*animation:\s*none;\s*\}/);
+    expect(reduced).toContain(".state-enter");
+    for (const name of ["state-delay-pulse", "state-enter"]) {
+      const body =
+        new RegExp(`@keyframes\\s+${name}\\s*\\{([\\s\\S]*?)\\n\\}`).exec(utilities)?.[1] ?? "";
+      expect(body).toContain("opacity");
+      expect(body).not.toMatch(/--|width:|height:|top:|left:|background/);
+    }
+  });
+});
+
+describe("chart attribution tap target", () => {
+  const logo = 'a[id="tv-attr-logo"]';
+  const anchor = rules(utilities).find((rule) => owns(rule, logo));
+  const box = rules(utilities).find((rule) => owns(rule, `${logo}::after`));
+
+  test("targets the runtime logo by the id the library injects", () => {
+    expect(anchor?.selector).toBe(logo);
+    expect(box?.selector).toBe(`${logo}::after`);
+  });
+
+  test("anchors the runtime logo without moving it", () => {
+    expect(anchor?.body).toContain("position: relative;");
+    expect(anchor?.body).not.toMatch(/(?:^|\s)(?:width|height|inset|translate):/);
+  });
+
+  test("expands only the hit box to the 44px hit minimum", () => {
+    expect(box).toBeDefined();
+    expect(box?.body).toContain('content: "";');
+    expect(box?.body).toContain("position: absolute;");
+    expect(box?.body).toContain("top: 50%;");
+    expect(box?.body).toContain("left: 50%;");
+    expect(box?.body).toContain("width: 100%;");
+    expect(box?.body).toContain("height: 100%;");
+    expect(box?.body).toContain("min-width: var(--hit-min);");
+    expect(box?.body).toContain("min-height: var(--hit-min);");
+    expect(box?.body).toContain("translate: -50% -50%;");
+    expect(box?.body).not.toMatch(/\d+px/);
+  });
+
+  test("resolves the token to 44px on a coarse pointer", () => {
+    const declared = /--hit-min:\s*([\d.]+)rem;/.exec(tokens)?.[1] ?? "";
+    expect(Number(declared) * 16).toBe(44);
+    expect(tokens).toMatch(/@media \(pointer: coarse\) \{[\s\S]*?--hit-min: 2\.75rem;/);
+  });
+
+  test("never hides or shrinks the attribution", () => {
+    for (const rule of [anchor, box]) {
+      expect(rule?.body).not.toMatch(/display:\s*none|visibility:\s*hidden|opacity:\s*0/);
     }
   });
 });

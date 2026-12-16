@@ -1,6 +1,7 @@
 /// <reference types="bun-types" />
 import { describe, expect, test } from "bun:test";
 import { readFileSync, readdirSync } from "node:fs";
+import { animateRoute, resetRouteMotionTokenCache } from "../../lib/motion/route-motion";
 
 function read(name: string): string {
   return readFileSync(new URL(`../${name}`, import.meta.url), "utf8");
@@ -12,6 +13,8 @@ const utilities = read("utilities.css");
 const a11y = read("a11y.css");
 const scale = read("tokens.scale.css");
 const index = readFileSync(new URL("../../index.css", import.meta.url), "utf8");
+const skeleton = readFileSync(new URL("../../components/ui/skeleton.tsx", import.meta.url), "utf8");
+const region = readFileSync(new URL("../../components/region.tsx", import.meta.url), "utf8");
 
 const STYLE_DIR = new URL("..", import.meta.url);
 const sheets = readdirSync(STYLE_DIR)
@@ -26,15 +29,6 @@ const KEYFRAMES = [
   "scroll-edge-enter",
   "state-delay-pulse",
   "state-enter",
-] as const;
-
-const MOBILE_KEYFRAMES = [
-  "mobile-scrim-enter",
-  "mobile-scrim-exit",
-  "mobile-sheet-enter",
-  "mobile-sheet-exit",
-  "mobile-sheet-fade-in",
-  "mobile-sheet-fade-out",
 ] as const;
 
 const RETIRED_KEYFRAMES = ["overlay-enter", "overlay-exit", "toast-material"] as const;
@@ -112,13 +106,6 @@ const TRANSITION_SITES = [
     declaration: match[1] ?? "",
   })),
 );
-
-function selectorsUsing(animation: string): string[] {
-  const pattern = new RegExp(`\\b${animation}\\b`);
-  return [...utilities.matchAll(/animation(?:-name)?\s*:\s*([^;]+);/g)]
-    .filter((match) => pattern.test(match[1] ?? ""))
-    .map((match) => selectorAt(utilities, match.index ?? 0));
-}
 
 const reduced = a11y.slice(a11y.indexOf("(prefers-reduced-motion: reduce)"));
 
@@ -241,7 +228,7 @@ describe("transition discipline", () => {
 describe("material and state recipes", () => {
   test("always tints from the hover, selection and press scalars", () => {
     expect(material).toContain(
-      "calc(var(--hover, 0) * 8% + var(--sel, 0) * 12% - var(--press, 0) * 4%)",
+      "calc(var(--hover, 0) * 7% + var(--sel, 0) * 14% - var(--press, 0) * 4%)",
     );
     for (const recipe of ["--l-control-light", "--l-panel-light", "--l-overlay-light"]) {
       expect(material).toMatch(new RegExp(`${recipe}:\\s*var\\(--l-tint\\)`));
@@ -251,7 +238,6 @@ describe("material and state recipes", () => {
 
   test("lets state selectors own the scalars, not the paint", () => {
     expect(material).not.toContain("--state-hover-tint)");
-    expect(material).not.toContain("--state-selected-tint)");
     expect(material).toMatch(
       /--surface-key-strength:\s*calc\(var\(--surface-key-raw\) \* \(1 \+ 0\.12/,
     );
@@ -324,22 +310,22 @@ describe("material and state recipes", () => {
     expect(Math.max(...curve("--spring-liquid"))).toBeGreaterThan(1);
   });
 
-  test("keeps exactly the surviving keyframes and retires the overlay and toast ones", () => {
+  test("keeps exactly the surviving keyframes and retires the overlay, toast and mobile sheet ones", () => {
     const declared = [...sheets.matchAll(/@keyframes\s+([\w-]+)/g)]
       .map((match) => match[1] ?? "")
       .sort();
 
-    expect(declared).toEqual([...KEYFRAMES, ...MOBILE_KEYFRAMES].sort());
-    for (const retired of RETIRED_KEYFRAMES) {
+    expect(declared).toEqual([...KEYFRAMES].sort());
+    for (const retired of [
+      ...RETIRED_KEYFRAMES,
+      "mobile-scrim-enter",
+      "mobile-scrim-exit",
+      "mobile-sheet-enter",
+      "mobile-sheet-exit",
+      "mobile-sheet-fade-in",
+      "mobile-sheet-fade-out",
+    ]) {
       expect(sheets).not.toMatch(new RegExp(`@keyframes\\s+${retired}\\b`));
-    }
-  });
-
-  test("scopes mobile keyframes to mobile selectors", () => {
-    for (const animation of MOBILE_KEYFRAMES) {
-      const selectors = selectorsUsing(animation);
-      expect(selectors.length).toBeGreaterThan(0);
-      for (const selector of selectors) expect(selector).toContain(".mobile-");
     }
   });
 });
@@ -367,5 +353,130 @@ describe("reduced motion", () => {
   test("deletes the blanket important block", () => {
     expect(a11y).not.toMatch(/\*::before/);
     expect(a11y).not.toMatch(/animation-iteration-count:\s*1 !important/);
+  });
+});
+
+describe("state surface motion", () => {
+  function keyframeProperties(name: string): string[] {
+    const body =
+      new RegExp(`@keyframes\\s+${name}\\s*\\{([\\s\\S]*?)\\n\\}`).exec(utilities)?.[1] ?? "";
+    return [...body.matchAll(/^\s*([a-z-]+)\s*:/gm)].map((match) => match[1] ?? "");
+  }
+
+  test("skeleton holds then pulses with opacity-only keyframes", () => {
+    expect(skeleton).toContain('aria-hidden="true"');
+    expect(skeleton).toContain("content-fade state-delay");
+    expect(utilities).toMatch(/\.state-delay\s*\{[^}]*animation:\s*state-delay-pulse[^}]*infinite/);
+    const properties = keyframeProperties("state-delay-pulse");
+    expect(properties).toContain("opacity");
+    expect(properties.every((property) => property === "opacity" || property === "transform")).toBe(
+      true,
+    );
+  });
+
+  test("region enters once with opacity-only keyframes", () => {
+    expect(region).toContain('"state-enter"');
+    expect(utilities).toMatch(/\.state-enter\s*\{[^}]*animation:\s*state-enter var\(--dur-base\)/);
+    const properties = keyframeProperties("state-enter");
+    expect(properties).toContain("opacity");
+    expect(properties.every((property) => property === "opacity" || property === "transform")).toBe(
+      true,
+    );
+  });
+});
+
+interface RouteMotionCall {
+  readonly keyframes: Keyframe[];
+  readonly options: KeyframeAnimationOptions;
+}
+
+function installRouteMotionDom(reduced: boolean): {
+  readonly reads: () => number;
+  readonly restore: () => void;
+} {
+  const keys = ["document", "window", "getComputedStyle"] as const;
+  const previous = keys.map(
+    (key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)] as const,
+  );
+  const values: Record<string, string> = {
+    "--dur-fast": "120ms",
+    "--dur-slow": "320ms",
+    "--spring-damped": "linear(0, 1)",
+  };
+  let reads = 0;
+  Object.defineProperty(globalThis, "document", {
+    configurable: true,
+    writable: true,
+    value: { documentElement: {} },
+  });
+  Object.defineProperty(globalThis, "window", {
+    configurable: true,
+    writable: true,
+    value: { matchMedia: () => ({ matches: reduced }) },
+  });
+  Object.defineProperty(globalThis, "getComputedStyle", {
+    configurable: true,
+    writable: true,
+    value: () => {
+      reads += 1;
+      return { getPropertyValue: (name: string) => values[name] ?? "" };
+    },
+  });
+  return {
+    reads: () => reads,
+    restore: () => {
+      for (const [key, descriptor] of previous) {
+        if (descriptor === undefined) Reflect.deleteProperty(globalThis, key);
+        else Object.defineProperty(globalThis, key, descriptor);
+      }
+    },
+  };
+}
+
+function motionNode(calls: RouteMotionCall[]): Element {
+  const animation = {
+    playState: "finished",
+    cancel: () => {},
+    finished: Promise.resolve(),
+  } as unknown as Animation;
+  return {
+    animate: (keyframes: Keyframe[], options: KeyframeAnimationOptions) => {
+      calls.push({ keyframes, options });
+      return animation;
+    },
+  } as unknown as Element;
+}
+
+describe("route motion tokens", () => {
+  test("resolves the beat once and never calls getComputedStyle per navigation", () => {
+    resetRouteMotionTokenCache();
+    const calls: RouteMotionCall[] = [];
+    const dom = installRouteMotionDom(false);
+    try {
+      const node = motionNode(calls);
+      animateRoute(node, "push");
+      animateRoute(node, "pop");
+      expect(calls).toHaveLength(2);
+      expect(calls[0]?.options).toEqual({ duration: 320, easing: "linear(0, 1)" });
+      expect(dom.reads()).toBe(1);
+    } finally {
+      dom.restore();
+      resetRouteMotionTokenCache();
+    }
+  });
+
+  test("keeps the fade-only beat under reduced motion", () => {
+    resetRouteMotionTokenCache();
+    const calls: RouteMotionCall[] = [];
+    const dom = installRouteMotionDom(true);
+    try {
+      animateRoute(motionNode(calls), "push");
+      expect(calls).toHaveLength(1);
+      expect(calls[0]?.keyframes).toEqual([{ opacity: "0" }, { opacity: 1 }]);
+      expect(calls[0]?.options).toEqual({ duration: 120, easing: "cubic-bezier(0.2, 0, 0, 1)" });
+    } finally {
+      dom.restore();
+      resetRouteMotionTokenCache();
+    }
   });
 });

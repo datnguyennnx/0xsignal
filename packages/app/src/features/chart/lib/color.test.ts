@@ -1,7 +1,10 @@
 /// <reference types="bun-types" />
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 
 import { toRgb, toRgba } from "./color";
+
+const COLOR_SOURCE = readFileSync(new URL("./color.ts", import.meta.url), "utf8");
 
 describe("toRgb", () => {
   test("maps oklch white to hex", () => {
@@ -26,11 +29,19 @@ describe("toRgb", () => {
     expect(toRgb("rgba(1, 2, 3, 0.5)")).toBe("rgba(1, 2, 3, 0.5)");
   });
 
-  test("falls back to the ink stand-in on invalid input", () => {
-    expect(toRgb("color-mix(in srgb, red, blue)")).toBe("#636363");
-    expect(toRgb("transparent")).toBe("#636363");
-    expect(toRgb("oklch(0.5 abc 0)")).toBe("#636363");
-    expect(toRgb("")).toBe("#636363");
+  test("falls back to the ink token chain, never a literal", () => {
+    const chain = /const FALLBACK_TOKENS = \[([^\]]+)\]/.exec(COLOR_SOURCE)?.[1];
+    expect(chain?.split(",").map((token) => token.trim().replaceAll('"', ""))).toEqual([
+      "--ink",
+      "--text-primary",
+      "--data-axis",
+    ]);
+    expect(COLOR_SOURCE).toContain('const FALLBACK_VAR = "var(--ink)";');
+    expect(COLOR_SOURCE).not.toMatch(/#636363|rgb\(99,\s*99,\s*99\)/i);
+
+    for (const value of ["color-mix(in srgb, red, blue)", "transparent", "oklch(0.5 abc 0)", ""]) {
+      expect(toRgb(value)).toBe("var(--ink)");
+    }
   });
 
   test("preserves alpha from oklch tokens", () => {

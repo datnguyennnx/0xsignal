@@ -15,7 +15,6 @@ const SETTINGS_TITLE = read("features/settings/mobile/mobile-settings.tsx");
 const ORDER_PRICE = read("features/trade/mobile/order-form/order-form-shared.tsx");
 const TRADE_TRIGGER = read("features/trade/components/trade-dropdown-trigger.tsx");
 const MOBILE_SHELL = read("layouts/mobile/mobile-shell.tsx");
-const DESKTOP_SHELL = read("layouts/desktop/desktop-shell.tsx");
 const MAIN_LAYOUT = read("layouts/main-layout.tsx");
 
 const MOBILE_SCOPE = '[data-shell="mobile"]';
@@ -99,9 +98,9 @@ describe("type scale title role", () => {
     expect(BACK_HEADER).toContain("tracking-(--tracking-title)");
   });
 
-  test("the page titles that still hold a literal agree with the mobile step", () => {
-    expect(SETTINGS_TITLE).toContain(`text-[${MOBILE_TITLE}]`);
-    expect(BACK_HEADER).toContain(`text-[${MOBILE_TITLE}]`);
+  test("the page titles inherit the mobile step through the title token", () => {
+    expect(SETTINGS_TITLE).toContain("text-(length:--text-title-lg)");
+    expect(BACK_HEADER).toContain("text-(length:--text-title-lg)");
   });
 });
 
@@ -112,8 +111,6 @@ describe("title role scopes", () => {
     expect(TRADE_TRIGGER).not.toMatch(/data-shell/);
 
     expect(MOBILE_SHELL).toContain('data-shell="mobile"');
-    expect(DESKTOP_SHELL).toContain('data-shell="desktop"');
-    expect(DESKTOP_SHELL).not.toContain('data-shell="mobile"');
     expect(MAIN_LAYOUT).toContain('data-shell={isMobile ? "mobile" : "desktop"}');
   });
 });

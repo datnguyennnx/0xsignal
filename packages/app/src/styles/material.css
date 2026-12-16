@@ -138,6 +138,13 @@
     --l-sheen-k: 0.56;
   }
 
+  [data-shell="mobile"] :is([data-role="pane"], [data-role="card"]) {
+    --l-edge: 0 0 transparent;
+    --l-drop: 0 0 transparent;
+    --content-occlusion: 0 0 transparent;
+    box-shadow: none;
+  }
+
   [data-role="control"] {
     --surface-fill: var(--surface-elevated);
     --surface-light: var(--l-control-light);
@@ -230,7 +237,7 @@
 
   /* The mobile shell paints one reference glass on the nav capsule, the header pills and the menu
      circle. It rides each role's owned surface slots, so no second rim, filter or border is drawn. */
-  [data-shell="mobile"] [data-role="pill"] {
+  [data-shell="mobile"] [data-role="pill"][data-material] {
     --surface-fill: var(--glass-ref-pill-fill);
     --surface-backdrop: var(--glass-ref-backdrop);
     --surface-edge: var(--glass-ref-highlight);
@@ -239,7 +246,7 @@
     --material-inner-glow: none;
   }
 
-  [data-shell="mobile"] [data-role="chrome"] {
+  [data-shell="mobile"] [data-role="chrome"][data-material] {
     --surface-fill: var(--glass-ref-chrome-fill);
     --surface-backdrop: var(--glass-ref-backdrop);
     --surface-edge: var(--glass-ref-highlight);
@@ -248,7 +255,7 @@
     --material-inner-glow: none;
   }
 
-  [data-shell="mobile"] [data-role="overlay"] {
+  [data-shell="mobile"] [data-role="overlay"][data-material] {
     --surface-fill: var(--glass-ref-overlay-fill);
     --surface-backdrop: var(--glass-ref-backdrop);
     --surface-edge: var(--glass-ref-highlight);
@@ -317,18 +324,6 @@
     backdrop-filter: none;
   }
 
-  /* The segmented indicator and slider thumb fill from these aliases; inside an overlay the
-     glass fill they were tuned for is replaced by content. */
-  [data-role="overlay"] [data-role="pill"] {
-    --segmented-pill-fill: var(--content-fill);
-    --slider-thumb-fill: var(--content-fill);
-  }
-
-  /* The dialog frame owns one glass for every layout: layout chooses width, never fill. */
-  [data-slot="dialog-content"] {
-    --surface-fill: var(--dialog-surface-fill);
-  }
-
   [data-role="control"] [data-role="control"] {
     --surface-light: none;
     --surface-sheen: none;
@@ -367,7 +362,7 @@
     );
     --l-tint-strength: clamp(
       0%,
-      calc(var(--hover, 0) * 8% + var(--sel, 0) * 12% - var(--press, 0) * 4%),
+      calc(var(--hover, 0) * 7% + var(--sel, 0) * 14% - var(--press, 0) * 4%),
       20%
     );
     --l-sel-gain: calc(1 + 0.75 * var(--sel, 0));
@@ -525,9 +520,31 @@
     --surface-thickness: var(--surface-thickness-raw);
   }
 
-  /* The floating menu lifts above the nav through one drop shadow instead of the glass rim. */
-  [data-sheet="menu"] {
+  /* Solid sheets, dialogs and the floating menu lift through the shared elevation instead of glass. */
+  [data-role="overlay"]:is(
+    [data-slot="sheet-content"],
+    [data-slot="sheet-bottom"],
+    [data-sheet="menu"]
+  ) {
+    --surface-fill: var(--sheet-fill);
+    --surface-light: var(--l-panel-light);
     box-shadow: var(--elev-3);
+  }
+
+  [data-role="overlay"][data-slot="dialog-content"] {
+    --surface-fill: var(--surface-elevated);
+    --surface-light: var(--l-panel-light);
+    box-shadow: var(--elev-3);
+  }
+
+  [data-slot="side-panel-region"][data-layout="sheet"] [data-role="overlay"] {
+    --surface-fill: var(--sheet-fill);
+    --surface-light: var(--l-panel-light);
+    box-shadow: var(--elev-3);
+  }
+
+  [data-role="overlay"][data-slot="tooltip-content"] {
+    --surface-fill: var(--tooltip-bg);
   }
 
   @media (hover: hover) and (pointer: fine) {
