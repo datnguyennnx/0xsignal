@@ -1,11 +1,9 @@
-import { useClearinghouseState, useOpenOrders } from "./use-user-data";
-import { useUserBalances, useWhaleBalances } from "./use-user-balances";
+import type { OpenOrder } from "@0xsignal/shared";
+import { queryLoading, useOpenOrders } from "./use-user-data";
+import { useUserBalances, useWhaleBalances, type UserBalancesView } from "./use-user-balances";
 import { useIsSigningDisabled } from "@/hooks/use-effective-address";
 import type { PositionRow } from "../components/positions-table";
-import {
-  useWhaleClearinghouseState,
-  useWhaleOpenOrders,
-} from "@/features/portfolio/hooks/use-portfolio-data";
+import { useWhaleOpenOrders } from "@/features/portfolio/hooks/use-portfolio-data";
 
 interface PositionBalances {
   positions: PositionRow[];
@@ -27,6 +25,8 @@ interface WhaleClearinghouseQueryLike extends ClearinghouseQueryLike {
 interface OrdersQueryLike {
   data?: readonly unknown[] | undefined;
   isLoading: boolean;
+  isPending?: boolean | undefined;
+  fetchStatus?: string | undefined;
 }
 
 export interface PositionManagementSources {
@@ -56,6 +56,21 @@ export interface PositionManagementData {
   isOoLoading: boolean;
 }
 
+export interface PositionOpenOrdersQuery {
+  readonly data: readonly OpenOrder[] | undefined;
+  readonly isLoading: boolean;
+  readonly isError: boolean;
+  refetch: () => unknown;
+}
+
+export interface PositionManagementHookData extends PositionManagementData {
+  readonly readOnly: boolean;
+  readonly signingDisabled: boolean;
+  readonly tabCounts: PositionTabCounts;
+  readonly balances?: UserBalancesView | undefined;
+  readonly openOrders?: PositionOpenOrdersQuery | undefined;
+}
+
 /** Read-only views read the whale queries; live views read the signed-in user's. */
 export function selectPositionManagementData(
   sources: PositionManagementSources,
@@ -71,11 +86,11 @@ export function selectPositionManagementData(
     balanceCount: balances.balanceCount,
     positions,
     positionsCount: sources.readOnly ? positions.length : balances.positionsCount,
-    isChLoading: sources.readOnly ? sources.whaleState.isLoading : balances.isChLoading,
+    isChLoading: sources.readOnly ? queryLoading(sources.whaleState) : balances.isChLoading,
     isChError: clearinghouse.isError,
     retryPositions: clearinghouse.refetch,
     openOrdersCount: openOrders.data?.length ?? 0,
-    isOoLoading: openOrders.isLoading,
+    isOoLoading: queryLoading(openOrders),
   };
 }
 
@@ -93,15 +108,24 @@ export function selectTabCounts(
   };
 }
 
-export function usePositionManagementData(readOnlyAddress?: string) {
+export function usePositionManagementData(readOnlyAddress?: string): PositionManagementHookData {
   const readOnly = readOnlyAddress !== undefined;
   const signingDisabled = useIsSigningDisabled() || readOnly;
-  const whaleState = useWhaleClearinghouseState(readOnlyAddress);
-  const ownChState = useClearinghouseState(!readOnly);
   const ownBalances = useUserBalances(!readOnly);
   const whaleBalances = useWhaleBalances(readOnlyAddress);
   const ownOpenOrders = useOpenOrders(!readOnly);
   const whaleOpenOrders = useWhaleOpenOrders(readOnlyAddress);
+
+  const ownChState: ClearinghouseQueryLike = {
+    isError: ownBalances.isError,
+    refetch: ownBalances.refetch,
+  };
+  const whaleState: WhaleClearinghouseQueryLike = {
+    data: { assetPositions: whaleBalances.positions },
+    isLoading: whaleBalances.isChLoading,
+    isError: whaleBalances.isError,
+    refetch: whaleBalances.refetch,
+  };
 
   const data = selectPositionManagementData({
     readOnly,
@@ -112,11 +136,19 @@ export function usePositionManagementData(readOnlyAddress?: string) {
     ownOpenOrders,
     whaleOpenOrders,
   });
+  const selectedOpenOrders = readOnly ? whaleOpenOrders : ownOpenOrders;
 
   return {
     readOnly,
     signingDisabled,
     ...data,
     tabCounts: selectTabCounts(data),
+    balances: readOnly ? whaleBalances : ownBalances,
+    openOrders: {
+      data: selectedOpenOrders.data,
+      isLoading: data.isOoLoading,
+      isError: selectedOpenOrders.isError,
+      refetch: selectedOpenOrders.refetch,
+    },
   };
 }

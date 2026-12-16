@@ -71,7 +71,7 @@ export function MobilePositionCard({
         </span>
       </header>
 
-      <dl className="flex flex-col divide-y divide-border/30">
+      <dl className="flex flex-col gap-1">
         <CardField label="Size" value={`${formatSize(display.absoluteSize)} ${position.coin}`} />
         <CardField label="Entry" value={formatPrice(display.entryPrice)} />
         <CardField

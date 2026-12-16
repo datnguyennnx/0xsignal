@@ -1,7 +1,11 @@
 import type { ReactNode } from "react";
 
 import { cn } from "cn";
-import { CONNECT_WALLET_KEYS, openConnectWallet } from "@/components/connect-wallet-loader";
+import {
+  CONNECT_WALLET_KEYS,
+  openConnectWallet,
+  warmConnectDialog,
+} from "@/components/connect-wallet-loader";
 import { EmptyState } from "@/components/empty-state";
 import { ErrorState } from "@/components/error-state";
 import { Surface } from "@/components/surface/surface";
@@ -11,19 +15,31 @@ import { formatCompactUsd, formatSignedPercent, formatSize } from "@/core/utils/
 
 import type { PositionRow } from "../components/positions-table";
 import { resolveRowStatus } from "../components/shared-table-components";
-import { useUserBalances, useWhaleBalances } from "../hooks/use-user-balances";
+import { useUserBalances, useWhaleBalances, type UserBalances } from "../hooks/use-user-balances";
 import { MobilePositionCard } from "./mobile-position-card";
 import type { MobileAccountGate } from "./mobile-positions-tabs";
 
 export type TpSlByCoin = Record<string, { tp: string | null; sl: string | null }>;
 
-/** A label-left/value-right stack: hairlines separate rows, never a container. */
-export const ACCOUNT_ROWS_CLASS = "flex w-full min-w-0 flex-col divide-y divide-border/30";
+/** A label-left/value-right stack: spacing separates rows, never a container. */
+export const ACCOUNT_ROWS_CLASS = "flex w-full min-w-0 flex-col gap-1";
+export const LIST_SKELETON_RESERVE_CLASS = "min-h-[max(var(--panel-state-min-h),80dvh)]";
 
 const SUMMARY_PLACEMENT = {
   inline: { label: "Info", section: "info" },
   detail: { label: "Unified Account", section: undefined },
 } as const;
+const SUMMARY_SKELETON_KEYS = ["portfolio-value", "unrealized-pnl", "ratio", "leverage"] as const;
+const POSITION_SKELETON_FIELD_KEYS = ["size", "entry", "mark", "liq", "upnl", "tpsl"] as const;
+
+function AccountStatSkeleton() {
+  return (
+    <div className="flex items-baseline justify-between gap-inline py-1.5">
+      <Skeleton className="h-[1lh] w-24 type-label" />
+      <Skeleton className="h-[1lh] w-16 type-data" />
+    </div>
+  );
+}
 
 export function AccountSectionHeader({
   label,
@@ -64,6 +80,8 @@ export function AccountGateNotice({ gate }: { gate: MobileAccountGate }) {
         type="button"
         variant="cta"
         className="w-full"
+        onPointerDown={warmConnectDialog}
+        onTouchStart={warmConnectDialog}
         onClick={() => {
           openConnectWallet(CONNECT_WALLET_KEYS.tradePositionManagement);
         }}
@@ -91,16 +109,48 @@ function AccountStat({
   );
 }
 
+interface AccountSummaryProps {
+  readOnlyAddress?: string | undefined;
+  placement?: "inline" | "detail" | undefined;
+  balances?: UserBalances | undefined;
+}
+
 export function AccountSummary({
   readOnlyAddress,
   placement = "inline",
+  balances,
+}: AccountSummaryProps) {
+  if (balances === undefined) {
+    return <ConnectedAccountSummary readOnlyAddress={readOnlyAddress} placement={placement} />;
+  }
+  return <AccountSummaryBody balances={balances} placement={placement} />;
+}
+
+function ConnectedAccountSummary({
+  readOnlyAddress,
+  placement,
 }: {
-  readOnlyAddress?: string | undefined;
-  placement?: "inline" | "detail" | undefined;
+  readOnlyAddress: string | undefined;
+  placement: "inline" | "detail";
 }) {
   const own = useUserBalances(readOnlyAddress === undefined);
   const whale = useWhaleBalances(readOnlyAddress);
-  const { marginSummary, totalUnrealizedPnl } = readOnlyAddress === undefined ? own : whale;
+  return (
+    <AccountSummaryBody
+      balances={readOnlyAddress === undefined ? own : whale}
+      placement={placement}
+    />
+  );
+}
+
+function AccountSummaryBody({
+  balances,
+  placement,
+}: {
+  balances: UserBalances;
+  placement: "inline" | "detail";
+}) {
+  const { marginSummary, totalUnrealizedPnl } = balances;
   const { label, section } = SUMMARY_PLACEMENT[placement];
   const accountValue = Number(marginSummary?.accountValue ?? 0);
   const accountRatio =
@@ -117,7 +167,16 @@ export function AccountSummary({
     >
       <AccountSectionHeader label={label} />
       {marginSummary === undefined ? (
-        <Skeleton className="h-[1em] w-32" />
+        <>
+          <output aria-live="polite" aria-busy="true" className="sr-only">
+            Loading account summary
+          </output>
+          <div aria-hidden="true" className={ACCOUNT_ROWS_CLASS}>
+            {SUMMARY_SKELETON_KEYS.map((key) => (
+              <AccountStatSkeleton key={key} />
+            ))}
+          </div>
+        </>
       ) : (
         <dl className={ACCOUNT_ROWS_CLASS}>
           <AccountStat
@@ -146,21 +205,31 @@ export function AccountSummary({
   );
 }
 
-function AccountPositionSkeleton() {
+function AccountPositionSkeleton({ showActions }: { showActions: boolean }) {
   return (
-    <div data-mobile-position className="flex flex-col gap-1.5 py-2 first:pt-0 last:pb-0">
-      <div className="flex items-center justify-between gap-inline">
-        <Skeleton className="h-[1em] w-12" />
-        <Skeleton className="h-[1em] w-8" />
+    <div
+      data-mobile-position
+      aria-hidden="true"
+      className="flex flex-col gap-1.5 py-2 first:pt-0 last:pb-0"
+    >
+      <div className="flex items-baseline justify-between gap-inline">
+        <Skeleton className="h-[1lh] w-12 type-control" />
+        <Skeleton className="h-[1lh] w-8 type-label" />
       </div>
-      <div className="flex flex-col gap-1">
-        {[0, 1, 2, 3].map((row) => (
-          <div key={row} className="flex items-center justify-between gap-inline">
-            <Skeleton className="h-[0.75em] w-10" />
-            <Skeleton className="h-[0.75em] w-16" />
+      <dl className="flex flex-col gap-1">
+        {POSITION_SKELETON_FIELD_KEYS.map((field) => (
+          <div key={field} className="flex items-baseline justify-between gap-inline py-1">
+            <Skeleton className="h-[1lh] w-16 type-label" />
+            <Skeleton className="h-[1lh] w-20 type-data" />
           </div>
         ))}
-      </div>
+      </dl>
+      {showActions ? (
+        <div className="grid grid-cols-2 gap-2 pt-0.5">
+          <Skeleton className="h-(--action-h) rounded-control" />
+          <Skeleton className="h-(--action-h) rounded-control" />
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -196,11 +265,15 @@ export function AccountPositionList({
 
   let body: ReactNode;
   if (state === "loading") {
+    const showActions = !readOnly && (onCloseMarket !== undefined || onCloseLimit !== undefined);
     body = (
-      <>
-        <AccountPositionSkeleton />
-        <AccountPositionSkeleton />
-      </>
+      <div className={`flex flex-col ${LIST_SKELETON_RESERVE_CLASS}`}>
+        <output aria-live="polite" aria-busy="true" className="sr-only">
+          Loading positions
+        </output>
+        <AccountPositionSkeleton showActions={showActions} />
+        <AccountPositionSkeleton showActions={showActions} />
+      </div>
     );
   } else if (state === "error") {
     body = (

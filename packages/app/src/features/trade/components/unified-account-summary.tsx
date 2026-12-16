@@ -16,23 +16,28 @@ const SKELETON_ROW_KEYS = ["value", "pnl", "ratio", "leverage"];
 /** Each block sits in the same line box as the text it replaces. */
 function AccountSummarySkeleton() {
   return (
-    <div className={STACK}>
-      <div className={ROW}>
-        <span className="type-label">
-          <Skeleton className="h-[1em] w-24" />
-        </span>
-      </div>
-      {SKELETON_ROW_KEYS.map((key) => (
-        <div key={key} className={ROW}>
+    <>
+      <output aria-live="polite" aria-busy="true" className="sr-only">
+        Loading account
+      </output>
+      <div aria-hidden="true" className={STACK}>
+        <div className={ROW}>
           <span className="type-label">
-            <Skeleton className="h-[1em] w-20" />
-          </span>
-          <span className="type-data">
-            <Skeleton className="h-[1em] w-14" />
+            <Skeleton className="inline-block h-[1lh] w-24 align-baseline" />
           </span>
         </div>
-      ))}
-    </div>
+        {SKELETON_ROW_KEYS.map((key) => (
+          <div key={key} className={ROW}>
+            <span className="type-label">
+              <Skeleton className="inline-block h-[1lh] w-20 align-baseline" />
+            </span>
+            <span className="type-data">
+              <Skeleton className="inline-block h-[1lh] w-14 align-baseline" />
+            </span>
+          </div>
+        ))}
+      </div>
+    </>
   );
 }
 

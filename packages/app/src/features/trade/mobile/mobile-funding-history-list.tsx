@@ -16,9 +16,10 @@ import { useUserFunding } from "@/hooks/use-user-funding";
 
 import { FieldRow, PosDirLabel, resolveRowStatus } from "../components/shared-table-components";
 import { formatTime } from "../utils/shared-table-utils";
+import { LIST_SKELETON_RESERVE_CLASS } from "./account-parts";
 
 const PAGE_SIZE = 20;
-const LIST_CLASS = "flex w-full min-w-0 flex-col divide-y divide-border/30";
+const LIST_CLASS = "flex w-full min-w-0 flex-col gap-1";
 const CARD_CLASS = "flex flex-col gap-1 py-2 first:pt-0 last:pb-0";
 const HEADER_CLASS = "flex items-baseline justify-between gap-inline";
 const META_CLASS = "type-label tabular-nums text-muted-foreground";
@@ -88,19 +89,28 @@ function MobileFundingHistoryCard({ entry }: { entry: UserFundingEntry }) {
 
 function MobileFundingHistorySkeletons() {
   return (
-    <div className={LIST_CLASS}>
+    <div className={`${LIST_CLASS} ${LIST_SKELETON_RESERVE_CLASS}`}>
       <output aria-live="polite" aria-busy="true" className="sr-only">
         Loading funding history
       </output>
       {[0, 1].map((row) => (
-        <div key={row} className={CARD_CLASS} aria-hidden="true">
-          <div className="flex items-center justify-between gap-inline">
-            <Skeleton className="h-[1em] w-16" />
-            <Skeleton className="h-[0.75em] w-12" />
+        <article key={row} className={CARD_CLASS} aria-hidden="true">
+          <header className={HEADER_CLASS}>
+            <span className="flex min-w-0 items-baseline gap-2">
+              <Skeleton className="h-[1lh] w-12 type-control" />
+              <Skeleton className="h-[1lh] w-20 type-label" />
+            </span>
+            <Skeleton className="h-[1lh] w-14 type-data" />
+          </header>
+          <div className="flex flex-col">
+            {["size", "side", "rate"].map((field) => (
+              <div key={field} className="flex items-center justify-between py-1">
+                <Skeleton className="h-[1lh] w-16 type-label" />
+                <Skeleton className="h-[1lh] w-20 type-data" />
+              </div>
+            ))}
           </div>
-          <Skeleton className="h-[0.75em] w-full" />
-          <Skeleton className="h-[0.75em] w-2/3" />
-        </div>
+        </article>
       ))}
     </div>
   );

@@ -11,7 +11,11 @@ import { useWhaleOpenOrders } from "@/features/portfolio/hooks/use-portfolio-dat
 import { useAuthStore } from "@/stores/use-auth-store";
 
 import type { PositionRow } from "../components/positions-table";
-import { usePositionManagementData } from "../hooks/use-position-management-data";
+import {
+  usePositionManagementData,
+  type PositionManagementHookData,
+  type PositionOpenOrdersQuery,
+} from "../hooks/use-position-management-data";
 import { useOpenOrders } from "../hooks/use-user-data";
 import { buildTpSlByCoinMap } from "../utils/trigger-utils";
 
@@ -21,6 +25,7 @@ import {
   AccountPositionList,
   AccountSectionHeader,
   AccountSummary,
+  LIST_SKELETON_RESERVE_CLASS,
   type TpSlByCoin,
 } from "./account-parts";
 import { MobileAccountDetail } from "./mobile-account-detail";
@@ -39,20 +44,33 @@ const SECTIONS_CLASS = "flex w-full min-w-0 flex-col gap-3 pb-4";
 // section needs a border of its own.
 const PANEL_CLASS = "flex w-full min-w-0 flex-col gap-4 p-(--panel-pad)";
 const SECTION_CLASS = "flex w-full min-w-0 flex-col gap-1";
-const ROW_CLASS = "flex w-full min-w-0 items-baseline justify-between gap-inline py-1.5";
 const HISTORY_CLASS =
   "hit-area focus-ring press inline-flex self-start items-center gap-0.5 type-label font-medium text-muted-foreground underline underline-offset-4";
+const SKELETON_ROW_KEYS = ["open-order-row-0", "open-order-row-1"] as const;
 
-function RowSkeleton({ rows }: { rows: number }) {
+function OpenOrdersSkeleton() {
   return (
-    <div className={ACCOUNT_ROWS_CLASS}>
-      {Array.from({ length: rows }, (_, index) => (
-        <div key={index} className={ROW_CLASS}>
-          <Skeleton className="h-[1em] w-12" />
-          <Skeleton className="h-[1em] w-20" />
+    <>
+      <output aria-live="polite" aria-busy="true" className="sr-only">
+        Loading open orders
+      </output>
+      <div
+        aria-hidden="true"
+        className={`flex w-full min-w-0 flex-col gap-1 ${LIST_SKELETON_RESERVE_CLASS}`}
+      >
+        <OpenOrderColumnHeader />
+        <div className={ACCOUNT_ROWS_CLASS}>
+          {SKELETON_ROW_KEYS.map((key) => (
+            <div key={key} className={`${OPEN_ORDER_GRID_CLASS} py-1.5`}>
+              <Skeleton className="h-[1lh] w-14 type-data" />
+              <Skeleton className="h-[1lh] w-10 type-label" />
+              <Skeleton className="ml-auto h-[1lh] w-16 type-data" />
+              <Skeleton className="ml-auto h-[1lh] w-20 type-data" />
+            </div>
+          ))}
         </div>
-      ))}
-    </div>
+      </div>
+    </>
   );
 }
 
@@ -73,7 +91,7 @@ function OpenOrdersSection({
     <section data-account-section="open-orders" aria-label="Open Orders" className={SECTION_CLASS}>
       <AccountSectionHeader label="Open Orders" count={count} />
       {isLoading ? (
-        <RowSkeleton rows={2} />
+        <OpenOrdersSkeleton />
       ) : isError ? (
         <ErrorState
           title="Couldn't load open orders"
@@ -141,18 +159,22 @@ function AssetsSection({
   );
 }
 
-function AccountSections({
-  readOnlyAddress,
-  onOpen,
-}: {
+interface AccountSectionsBodyProps {
   readOnlyAddress: string | undefined;
   onOpen: (entry: MobileAccountEntry) => void;
-}) {
-  const { readOnly, positions, isChLoading, isChError, retryPositions, tabCounts } =
-    usePositionManagementData(readOnlyAddress);
-  const ownOpenOrders = useOpenOrders(!readOnly);
-  const whaleOpenOrders = useWhaleOpenOrders(readOnlyAddress);
-  const orders = readOnly ? whaleOpenOrders : ownOpenOrders;
+  management: PositionManagementHookData;
+  orders: PositionOpenOrdersQuery;
+  isOoLoading: boolean;
+}
+
+function AccountSectionsBody({
+  readOnlyAddress,
+  onOpen,
+  management,
+  orders,
+  isOoLoading,
+}: AccountSectionsBodyProps) {
+  const { positions, isChLoading, isChError, retryPositions, tabCounts, balances } = management;
   const openOrders = useMemo(() => orders.data ?? [], [orders.data]);
   const tpSlByCoin = useMemo(() => buildTpSlByCoinMap(openOrders), [openOrders]);
 
@@ -166,7 +188,7 @@ function AccountSections({
     >
       <OpenOrdersSection
         orders={openOrders}
-        isLoading={orders.isLoading}
+        isLoading={isOoLoading}
         isError={orders.isError}
         onRetry={() => {
           void orders.refetch();
@@ -183,7 +205,7 @@ function AccountSections({
         }}
         count={tabCounts.positions}
       />
-      <AccountSummary readOnlyAddress={readOnlyAddress} />
+      <AccountSummary readOnlyAddress={readOnlyAddress} balances={balances} />
       <button
         type="button"
         className={HISTORY_CLASS}
@@ -195,6 +217,57 @@ function AccountSections({
         <ChevronRight aria-hidden="true" className="size-3.5" />
       </button>
     </Surface>
+  );
+}
+
+function AccountSectionsFallback({
+  readOnlyAddress,
+  onOpen,
+  management,
+}: {
+  readOnlyAddress: string | undefined;
+  onOpen: (entry: MobileAccountEntry) => void;
+  management: PositionManagementHookData;
+}) {
+  const ownOpenOrders = useOpenOrders(!management.readOnly);
+  const whaleOpenOrders = useWhaleOpenOrders(readOnlyAddress);
+  const orders = management.readOnly ? whaleOpenOrders : ownOpenOrders;
+  return (
+    <AccountSectionsBody
+      readOnlyAddress={readOnlyAddress}
+      onOpen={onOpen}
+      management={management}
+      orders={orders}
+      isOoLoading={management.isOoLoading || orders.isLoading}
+    />
+  );
+}
+
+function AccountSections({
+  readOnlyAddress,
+  onOpen,
+}: {
+  readOnlyAddress: string | undefined;
+  onOpen: (entry: MobileAccountEntry) => void;
+}) {
+  const management = usePositionManagementData(readOnlyAddress);
+  if (management.openOrders === undefined) {
+    return (
+      <AccountSectionsFallback
+        readOnlyAddress={readOnlyAddress}
+        onOpen={onOpen}
+        management={management}
+      />
+    );
+  }
+  return (
+    <AccountSectionsBody
+      readOnlyAddress={readOnlyAddress}
+      onOpen={onOpen}
+      management={management}
+      orders={management.openOrders}
+      isOoLoading={management.isOoLoading}
+    />
   );
 }
 

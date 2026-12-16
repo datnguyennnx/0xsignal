@@ -6,6 +6,7 @@ import type {
 } from "@0xsignal/shared";
 
 import {
+  queryLoading,
   useClearinghouseState,
   useSpotClearinghouseState,
 } from "@/features/trade/hooks/use-user-data";
@@ -32,6 +33,8 @@ import {
 interface SummaryQuery<T> {
   readonly data: T | undefined;
   readonly isLoading: boolean;
+  readonly isPending?: boolean | undefined;
+  readonly fetchStatus?: string | undefined;
   readonly isError: boolean;
   readonly refetch: () => Promise<unknown>;
 }
@@ -49,10 +52,10 @@ function summarize(
   return {
     portfolio,
     isLoading: anyQueryFlag([
-      portfolioQuery.isLoading,
-      clearinghouseQuery.isLoading,
-      spotQuery.isLoading,
-      vaultQuery.isLoading,
+      queryLoading(portfolioQuery),
+      queryLoading(clearinghouseQuery),
+      queryLoading(spotQuery),
+      queryLoading(vaultQuery),
     ]),
     isError: anyQueryFlag([
       portfolioQuery.isError,

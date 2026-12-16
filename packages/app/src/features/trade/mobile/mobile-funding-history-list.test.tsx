@@ -145,7 +145,18 @@ describe("MobileFundingHistoryList states", () => {
     const view = renderDom(<MobileFundingHistoryList />);
 
     expect(view.container.querySelector('[data-funding-state="loading"]')).not.toBeNull();
-    expect(view.container.querySelector('output[aria-busy="true"]')).not.toBeNull();
+    expect(view.container.querySelector('output[aria-busy="true"]')?.textContent).toContain(
+      "Loading funding history",
+    );
+    expect(view.queryByText("No funding payments for this account")).toBeNull();
+    expect(
+      view.container.querySelector('output[aria-busy="true"]')?.parentElement?.className,
+    ).toContain("min-h-[max(var(--panel-state-min-h),80dvh)]");
+    const card = view.container.querySelector<HTMLElement>("article");
+    expect(card).not.toBeNull();
+    expect(card?.className).toContain("py-2");
+    expect(card?.querySelector(":scope > header")).not.toBeNull();
+    expect(card?.querySelectorAll(":scope > div > div")).toHaveLength(3);
   });
 
   test("surfaces the error state and retries the same query", () => {

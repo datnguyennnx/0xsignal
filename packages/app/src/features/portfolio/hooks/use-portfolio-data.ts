@@ -21,6 +21,7 @@ import {
   getUserVaultEquitiesPublic,
 } from "@/services/hl-rest-client";
 import { queryKeys } from "@/lib/query-keys";
+import { queryLoading } from "@/features/trade/hooks/use-user-data";
 import { useOwnAddress } from "@/hooks/use-effective-address";
 import { isPageHidden } from "@/lib/page-visibility";
 import { useAuthStore } from "@/stores/use-auth-store";
@@ -119,25 +120,27 @@ export function isOwnAccountQueryEnabled(
 export function usePortfolio(enabled: boolean = true) {
   const ownAddress = useOwnAddress();
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
-  return useQuery({
+  const query = useQuery({
     queryKey: queryKeys.user.portfolio(ownAddress ?? ""),
     queryFn: () => getPortfolio(ownAddress ?? ""),
     enabled: isOwnAccountQueryEnabled(enabled, ownAddress, isAuthenticated),
     staleTime: 30 * 1000,
     refetchOnWindowFocus: true,
   });
+  return { ...query, isLoading: queryLoading(query) };
 }
 
 export function useUserVaultEquities(enabled: boolean = true) {
   const ownAddress = useOwnAddress();
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
-  return useQuery({
+  const query = useQuery({
     queryKey: queryKeys.user.vaultEquities(ownAddress ?? ""),
     queryFn: () => getUserVaultEquities(ownAddress ?? ""),
     enabled: isOwnAccountQueryEnabled(enabled, ownAddress, isAuthenticated),
     staleTime: 2 * 60 * 1000,
     refetchOnWindowFocus: false,
   });
+  return { ...query, isLoading: queryLoading(query) };
 }
 
 /**
@@ -145,23 +148,25 @@ export function useUserVaultEquities(enabled: boolean = true) {
  * third party's data never travels through an authenticated backend call.
  */
 export function useWhalePortfolio(address: string | undefined) {
-  return useQuery({
+  const query = useQuery({
     queryKey: queryKeys.whales.portfolio(address ?? ""),
     queryFn: () => getPortfolioPublic(address ?? ""),
     enabled: address !== undefined,
     staleTime: 30 * 1000,
     refetchOnWindowFocus: false,
   });
+  return { ...query, isLoading: queryLoading(query) };
 }
 
 export function useWhaleVaultEquities(address: string | undefined) {
-  return useQuery({
+  const query = useQuery({
     queryKey: queryKeys.whales.vaultEquities(address ?? ""),
     queryFn: () => getUserVaultEquitiesPublic(address ?? ""),
     enabled: address !== undefined,
     staleTime: 2 * 60 * 1000,
     refetchOnWindowFocus: false,
   });
+  return { ...query, isLoading: queryLoading(query) };
 }
 
 /**
@@ -189,18 +194,19 @@ export function whaleClearinghouseStateQuery(address?: string): WhaleClearinghou
 export function useWhaleClearinghouseState(address?: string) {
   const { live, restAllowed } = useWhaleChannelStatus(address, "clearinghouseState");
   const base = whaleClearinghouseStateQuery(address);
-  return useQuery({
+  const query = useQuery({
     ...base,
     staleTime: live ? Infinity : base.staleTime,
     refetchOnWindowFocus: !live,
     refetchInterval: () => whaleRestRefetchInterval(restAllowed, live),
   });
+  return { ...query, isLoading: queryLoading(query) };
 }
 
 /** Public spot balances for a third party; address-gated, never auth-gated. */
 export function useWhaleSpotClearinghouseState(address?: string) {
   const { live, restAllowed } = useWhaleChannelStatus(address, "spotState");
-  return useQuery<SpotClearinghouseState>({
+  const query = useQuery<SpotClearinghouseState>({
     queryKey: queryKeys.whales.spotClearinghouseState(address ?? ""),
     queryFn: () => getSpotClearinghouseStatePublic(address ?? ""),
     enabled: address !== undefined && address !== "",
@@ -208,11 +214,12 @@ export function useWhaleSpotClearinghouseState(address?: string) {
     refetchOnWindowFocus: !live,
     refetchInterval: () => whaleRestRefetchInterval(restAllowed, live),
   });
+  return { ...query, isLoading: queryLoading(query) };
 }
 
 export function useWhaleOpenOrders(address?: string) {
   const { live, restAllowed } = useWhaleChannelStatus(address, "openOrders");
-  return useQuery<OpenOrder[]>({
+  const query = useQuery<OpenOrder[]>({
     queryKey: queryKeys.whales.openOrders(address ?? ""),
     queryFn: () => getOpenOrdersPublic(address ?? ""),
     enabled: address !== undefined && address !== "",
@@ -220,11 +227,12 @@ export function useWhaleOpenOrders(address?: string) {
     refetchOnWindowFocus: !live,
     refetchInterval: () => whaleRestRefetchInterval(restAllowed, live),
   });
+  return { ...query, isLoading: queryLoading(query) };
 }
 
 export function useWhaleFills(address?: string) {
   const { live, restAllowed } = useWhaleChannelStatus(address, "userFills");
-  return useQuery<UserFill[]>({
+  const query = useQuery<UserFill[]>({
     queryKey: queryKeys.whales.fills(address ?? ""),
     queryFn: () => getUserFillsPublic(address ?? ""),
     enabled: address !== undefined && address !== "",
@@ -232,24 +240,27 @@ export function useWhaleFills(address?: string) {
     refetchOnWindowFocus: !live,
     refetchInterval: () => whaleRestRefetchInterval(restAllowed, live),
   });
+  return { ...query, isLoading: queryLoading(query) };
 }
 
 export function useWhaleFunding(address?: string) {
-  return useQuery<UserFundingEntry[]>({
+  const query = useQuery<UserFundingEntry[]>({
     queryKey: queryKeys.whales.userFunding(address ?? ""),
     queryFn: () => getUserFundingPublic(address ?? ""),
     enabled: address !== undefined && address !== "",
     staleTime: 5 * 60 * 1000,
     refetchOnWindowFocus: false,
   });
+  return { ...query, isLoading: queryLoading(query) };
 }
 
 export function useWhaleHistoricalOrders(address?: string) {
-  return useQuery<HistoricalOrderEntry[]>({
+  const query = useQuery<HistoricalOrderEntry[]>({
     queryKey: queryKeys.whales.historicalOrders(address ?? ""),
     queryFn: () => getHistoricalOrdersPublic(address ?? ""),
     enabled: address !== undefined && address !== "",
     staleTime: 2 * 60 * 1000,
     refetchOnWindowFocus: false,
   });
+  return { ...query, isLoading: queryLoading(query) };
 }

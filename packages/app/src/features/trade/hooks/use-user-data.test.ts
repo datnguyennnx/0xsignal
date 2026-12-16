@@ -1,14 +1,24 @@
 /// <reference types="bun-types" />
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createElement } from "react";
 
+import { registerAuthTokenBridge } from "@/lib/auth-token";
 import { queryKeys } from "@/lib/query-keys";
+import { useAuthStore } from "@/stores/use-auth-store";
 import { restoreDomGlobals } from "../../../../test/setup";
+import { cleanup, renderDom } from "../../../../test/render";
+import { stubModule, type ModuleStubScope } from "../../../../test/isolate";
+import { stubFetch } from "@/test/fixtures";
+import * as effectiveAddressModule from "@/hooks/use-effective-address";
+import * as userStreamModule from "../lib/user-stream-default";
 
 import {
   markUserDataWsWrite,
   resolveUserDataRestResult,
   userRestRefetchInterval,
 } from "./user-query-race";
+import { useClearinghouseState } from "./use-user-data";
 
 const USER_REST_FALLBACK_MS = 30_000;
 
@@ -29,8 +39,10 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  cleanup();
   Date.now = realDateNow;
   restoreDomGlobals();
+  useAuthStore.setState({ token: null, isAuthenticated: false });
 });
 
 const restState = { time: 1_000 };
@@ -87,6 +99,103 @@ describe("user data REST/WS race guard", () => {
     markUserDataWsWrite(key);
 
     expect(resolveUserDataRestResult(key, startedAt, restState, () => undefined)).toBe(restState);
+  });
+});
+
+const CLEARINGHOUSE_DATA = {
+  marginSummary: {
+    accountValue: "0",
+    totalNtlPos: "0",
+    totalRawUsd: "0",
+    totalMarginUsed: "0",
+  },
+  crossMarginSummary: {
+    accountValue: "0",
+    totalNtlPos: "0",
+    totalRawUsd: "0",
+    totalMarginUsed: "0",
+  },
+  crossMaintenanceMarginUsed: "0",
+  withdrawable: "0",
+  assetPositions: [],
+  time: 1,
+};
+
+function ClearinghouseProbe() {
+  const query = useClearinghouseState();
+  return createElement(
+    "output",
+    { "data-testid": "clearinghouse-query" },
+    query.isLoading ? "loading" : query.data === undefined ? "idle" : "ready",
+  );
+}
+
+const hookScopes = (): ModuleStubScope[] => [
+  stubModule(effectiveAddressModule, () => ({
+    useOwnAddress: () => ADDRESS,
+    useWhaleAddress: () => undefined,
+    useIsSigningDisabled: () => false,
+  })),
+  stubModule(userStreamModule, () => ({
+    subscribeClearinghouseState: () => Promise.resolve({ unsubscribe: () => undefined }),
+    subscribeSpotState: () => Promise.resolve({ unsubscribe: () => undefined }),
+    subscribeOpenOrders: () => Promise.resolve({ unsubscribe: () => undefined }),
+    subscribeUserFills: () => Promise.resolve({ unsubscribe: () => undefined }),
+    getUserStreamConnectionState: () => "idle",
+    onUserStreamConnectionStateChange: () => () => undefined,
+    reportUserStreamFailure: () => undefined,
+  })),
+];
+
+describe("user data REST-first query gate", () => {
+  const realFetch = globalThis.fetch;
+
+  beforeEach(() => {
+    registerAuthTokenBridge({
+      read: () => useAuthStore.getState().token,
+      write: (token) => {
+        useAuthStore.getState().setToken(token);
+      },
+    });
+  });
+
+  afterEach(() => {
+    globalThis.fetch = realFetch;
+  });
+
+  test("an enabled gate starts REST immediately without waiting for the old grace window", () => {
+    jest.useFakeTimers();
+    const scopes = hookScopes();
+    try {
+      useAuthStore.setState({ token: null, isAuthenticated: false });
+      const calls = stubFetch(CLEARINGHOUSE_DATA);
+      const disabledClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const disabledView = renderDom(
+        createElement(
+          QueryClientProvider,
+          { client: disabledClient },
+          createElement(ClearinghouseProbe),
+        ),
+      );
+
+      expect(calls).toHaveLength(0);
+      expect(disabledView.getByTestId("clearinghouse-query").textContent).toBe("idle");
+      cleanup();
+
+      useAuthStore.setState({ token: "test-token", isAuthenticated: true });
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const view = renderDom(
+        createElement(QueryClientProvider, { client }, createElement(ClearinghouseProbe)),
+      );
+
+      expect(calls).toHaveLength(1);
+      expect(view.getByTestId("clearinghouse-query").textContent).toBe("loading");
+      cleanup();
+    } finally {
+      cleanup();
+      for (const scope of scopes) scope.restore();
+      jest.useRealTimers();
+    }
   });
 });
 

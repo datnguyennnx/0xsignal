@@ -29,6 +29,7 @@ import * as userDataModule from "@/features/trade/hooks/use-user-data";
 
 import { WalletRoot } from "@/components/wallet-provider";
 import { PositionManagement } from "@/features/trade/components/position-management";
+import { PositionsConnectAction } from "@/features/trade/components/balance-table-sections";
 import type { PositionRow } from "@/features/trade/components/positions-table";
 import { MobileAccountDetail } from "@/features/trade/mobile/mobile-account-detail";
 import { MobilePositionCard } from "@/features/trade/mobile/mobile-position-card";
@@ -118,11 +119,23 @@ let scopes: ModuleStubScope[] = [];
 let mountKeys: Set<string>;
 let hiddenCalls: boolean[];
 let chLoading: boolean;
+let openOrdersLoading: boolean;
+let openOrdersEmpty: boolean;
+let historicalLoading: boolean;
 let closeMarketCalls: Array<[string, string, boolean]>;
 let closeLimitCalls: Array<{ coin: string; sz: number; isLong: boolean; markPx: number }>;
 let cancelOrderCalls: Array<[string, number]>;
+let warmCalls: number;
+let balanceHookCalls: number;
+let openOrdersHookCalls: number;
 
 const realFetch = globalThis.fetch;
+
+const ownedOpenOrdersQuery = () => ({
+  ...emptyQuery(),
+  isLoading: openOrdersLoading,
+  data: openOrdersLoading || openOrdersEmpty ? [] : [openOrder],
+});
 
 const installStubs = ({
   realPositionActions = false,
@@ -144,29 +157,43 @@ const installStubs = ({
           isChError: false,
           retryPositions: noop,
           openOrdersCount: 1,
-          isOoLoading: false,
+          isOoLoading: openOrdersLoading,
           tabCounts: COUNTS,
+          balances: { ...balanceView(), isChLoading: chLoading },
+          openOrders: ownedOpenOrdersQuery(),
         };
       },
     })),
     stubModule(balancesModule, () => ({
-      useUserBalances: balanceView,
-      useWhaleBalances: balanceView,
+      useUserBalances: () => {
+        balanceHookCalls += 1;
+        return balanceView();
+      },
+      useWhaleBalances: () => {
+        balanceHookCalls += 1;
+        return balanceView();
+      },
     })),
     stubModule(userDataModule, () => ({
       useClearinghouseState: emptyQuery,
       useSpotClearinghouseState: emptyQuery,
-      useOpenOrders: () => ({ ...emptyQuery(), data: [openOrder] }),
-      useHistoricalOrders: emptyQuery,
+      useOpenOrders: () => {
+        openOrdersHookCalls += 1;
+        return ownedOpenOrdersQuery();
+      },
+      useHistoricalOrders: () => ({ ...emptyQuery(), isLoading: historicalLoading }),
       useUserFills: emptyQuery,
     })),
     stubModule(portfolioModule, () => ({
       useWhaleClearinghouseState: emptyQuery,
       useWhaleSpotClearinghouseState: emptyQuery,
-      useWhaleOpenOrders: () => ({ ...emptyQuery(), data: [openOrder] }),
+      useWhaleOpenOrders: () => {
+        openOrdersHookCalls += 1;
+        return ownedOpenOrdersQuery();
+      },
       useWhaleFills: emptyQuery,
       useWhaleFunding: emptyQuery,
-      useWhaleHistoricalOrders: emptyQuery,
+      useWhaleHistoricalOrders: () => ({ ...emptyQuery(), isLoading: historicalLoading }),
     })),
     stubModule(userFundingModule, () => ({ useUserFunding: emptyQuery })),
     stubModule(metaModule, () => ({
@@ -196,6 +223,9 @@ const installStubs = ({
       ConnectWalletMount: (props: { mountKey: string }) => {
         mountKeys.add(props.mountKey);
         return <div data-testid="wallet-mount" />;
+      },
+      warmConnectDialog: () => {
+        warmCalls += 1;
       },
     })),
   ];
@@ -279,9 +309,15 @@ beforeEach(() => {
   mountKeys = new Set();
   hiddenCalls = [];
   chLoading = false;
+  openOrdersLoading = false;
+  openOrdersEmpty = false;
+  historicalLoading = false;
   closeMarketCalls = [];
   closeLimitCalls = [];
   cancelOrderCalls = [];
+  warmCalls = 0;
+  balanceHookCalls = 0;
+  openOrdersHookCalls = 0;
   useAuthStore.setState({ token: "test-token", isAuthenticated: true });
   useAppStore.setState({ connectWalletOpen: {} });
   useMarketDataStore.setState({ allMids: { BTC: 30000 } });
@@ -354,12 +390,22 @@ describe("root account sections", () => {
     expect(view.getByRole("button", { name: "Previous page" })).not.toBeNull();
 
     const detail = view.container.querySelector<HTMLElement>("[data-mobile-account-detail]");
-    expect(detail?.className).toContain("bg-(--surface-canvas)");
+    expect(detail?.className).not.toContain("bg-(--surface-canvas)");
     expect(detail?.className).not.toContain("backdrop-blur");
+    const header = detail?.querySelector<HTMLElement>("[data-mobile-page-header]");
+    expect(header?.className).not.toContain("bg-(--surface-canvas)");
+    expect(header?.className).not.toContain("backdrop-blur");
+    const tabStrip = detail?.querySelector<HTMLElement>("[data-mobile-tab-strip]");
+    expect(tabStrip?.className).not.toContain("bg-(--surface-canvas)");
+    expect(tabStrip?.parentElement?.className).not.toContain("bg-(--surface-canvas)");
+    const back = view.getByRole("button", { name: "Back" });
+    expect(back.dataset.mobileIconSurface).toBe("glass");
+    expect(back.dataset.role).toBe("pill");
+    expect(back.dataset.material).toBe("thin");
     expect(view.container.querySelector('[data-role="card"]') === null).toBe(true);
     expect(hiddenCalls).toEqual([true]);
 
-    fireEvent.click(view.getByRole("button", { name: "Back" }));
+    fireEvent.click(back);
     expect(view.queryByRole("tablist") === null).toBe(true);
     expect(view.getByRole("heading", { name: /^Open Orders/ })).not.toBeNull();
     expect(hiddenCalls).toEqual([true, false]);
@@ -479,8 +525,95 @@ describe("MobilePositionsPanel composition", () => {
     chLoading = true;
     const view = renderPanel();
 
-    const skeletons = view.container.querySelectorAll("[data-mobile-position]");
+    expect(view.container.querySelector('output[aria-busy="true"]')?.textContent).toContain(
+      "Loading positions",
+    );
+    expect(view.queryByText("No open positions")).toBeNull();
+    const skeletons = view.container.querySelectorAll<HTMLElement>("[data-mobile-position]");
     expect(skeletons.length).toBe(2);
+    for (const skeleton of skeletons) {
+      expect(skeleton.getAttribute("aria-hidden")).toBe("true");
+      expect(skeleton.querySelectorAll("dl > div")).toHaveLength(6);
+    }
+  });
+
+  test("open orders loading mirrors the column header and two four-column rows", () => {
+    openOrdersLoading = true;
+    const view = renderPanel();
+    const section = accountSection(view, "open-orders");
+
+    expect(section.querySelector('output[aria-busy="true"]')?.textContent).toContain(
+      "Loading open orders",
+    );
+    expect(section.textContent).not.toContain("No open orders.");
+    const grids = [
+      ...section.querySelectorAll<HTMLElement>('[aria-hidden="true"] [class*="grid-cols-"]'),
+    ];
+    expect(grids).toHaveLength(3);
+    for (const row of grids) expect(row.children).toHaveLength(4);
+    expect(section.querySelector<HTMLElement>('[aria-hidden="true"]')?.className).toContain(
+      "min-h-[max(var(--panel-state-min-h),80dvh)]",
+    );
+  });
+
+  test("settled empty open orders keep the empty copy instead of a skeleton", () => {
+    openOrdersEmpty = true;
+    const view = renderPanel();
+    const section = accountSection(view, "open-orders");
+
+    expect(section.textContent).toContain("No open orders.");
+    expect(section.querySelector('output[aria-busy="true"]') === null).toBe(true);
+  });
+
+  test("detail open-orders loading mirrors the card header, field rows, and cancel placeholder", () => {
+    openOrdersLoading = true;
+    const view = renderPanel();
+    openHistory(view);
+    fireEvent.click(tabNamed(view, "Open Orders"));
+    const part = accountPart(view, "open-orders");
+
+    expect(part.querySelector('output[aria-busy="true"]')?.textContent).toContain(
+      "Loading open orders",
+    );
+    const cards = [...part.querySelectorAll<HTMLElement>("article")];
+    expect(cards).toHaveLength(2);
+    for (const card of cards) {
+      expect(card.className).toContain("py-2");
+      expect(card.querySelectorAll("header > [data-slot='skeleton']")).toHaveLength(4);
+      expect(card.querySelectorAll(":scope > div > div")).toHaveLength(6);
+      expect(card.querySelectorAll(":scope > [data-slot='skeleton']")).toHaveLength(1);
+    }
+    expect(part.textContent).not.toContain("No open orders");
+    expect(cards[0]?.closest("[aria-hidden='true']")?.className).toContain("min-h-");
+  });
+
+  test("order history loading mirrors the card header and eight field rows", () => {
+    historicalLoading = true;
+    const view = renderPanel();
+    openHistory(view);
+    fireEvent.click(tabNamed(view, "Order History"));
+
+    const list = view.getByText("Loading order history").parentElement!;
+    expect(list.className).toContain("min-h-[max(var(--panel-state-min-h),80dvh)]");
+    const cards = [...list.querySelectorAll<HTMLElement>("article")];
+    expect(cards).toHaveLength(3);
+    for (const card of cards) {
+      expect(card.className).toContain("py-2.5");
+      expect(card.querySelectorAll(":scope > div > div")).toHaveLength(8);
+    }
+  });
+
+  test("account summary and balances reuse the screen's single balances read", () => {
+    const view = renderPanel();
+
+    expect(view.getByText("Portfolio Value")).not.toBeNull();
+    expect(view.container.textContent).toContain("$9,000.00");
+    openHistory(view);
+    fireEvent.click(tabNamed(view, "Balances"));
+    expect(view.container.textContent).toContain("$8,000.00");
+
+    expect(balanceHookCalls).toBe(0);
+    expect(openOrdersHookCalls).toBe(0);
   });
 
   test("inline and pushed surfaces render the same shared account parts", () => {
@@ -615,9 +748,24 @@ describe("MobilePositionsPanel gates", () => {
     ).not.toBeNull();
     const signIn = view.getByRole("button", { name: "Sign In" });
     expect(view.getAllByTestId("wallet-mount").length).toBe(1);
+    expect(view.container.querySelector('output[aria-busy="true"]') === null).toBe(true);
 
     fireEvent.click(signIn);
     expect(useAppStore.getState().connectWalletOpen[WALLET_KEY]).toBe(true);
+  });
+
+  test("connect gates and the shared connect action warm the dialog on contact", () => {
+    ownAddress = undefined;
+    const view = renderPanel();
+    const connect = view.getByRole("button", { name: "Connect Wallet" });
+    fireEvent.pointerDown(connect);
+    fireEvent.touchStart(connect);
+    expect(warmCalls).toBe(2);
+
+    const action = renderDom(<PositionsConnectAction context={WALLET_KEY} />);
+    const actionButton = within(action.container).getByRole("button", { name: "Connect Wallet" });
+    fireEvent.pointerDown(actionButton);
+    expect(warmCalls).toBe(3);
   });
 
   test("the pushed detail reuses the inline gate notice part", () => {

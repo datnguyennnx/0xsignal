@@ -1,4 +1,3 @@
-export const REST_GRACE_MS = 800;
 /**
  * The book stream settles on this cadence. A transition that lasts at least half
  * of it is still in flight when the next value lands, so the screen would show a

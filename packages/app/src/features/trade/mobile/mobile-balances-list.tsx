@@ -16,7 +16,7 @@ import {
 } from "../components/shared-table-components";
 import { derivePositionDisplay } from "../lib/position-display";
 
-import { AccountSectionHeader } from "./account-parts";
+import { AccountSectionHeader, LIST_SKELETON_RESERVE_CLASS } from "./account-parts";
 
 /** The desktop table's props: the mobile list cannot drift from the data it presents. */
 export type MobileBalancesListProps = BalanceTableBodyProps;
@@ -25,8 +25,8 @@ type BalancePosition = BalanceTableBodyProps["positions"][number]["position"];
 
 const ROOT_CLASS = "flex w-full min-w-0 flex-col gap-2";
 const SECTION_CLASS = "flex w-full min-w-0 flex-col gap-1";
-const ROWS_CLASS = "flex flex-col divide-y divide-border/30";
-const LIST_CLASS = "flex w-full min-w-0 flex-col divide-y divide-border/30";
+const ROWS_CLASS = "flex flex-col gap-1";
+const LIST_CLASS = "flex w-full min-w-0 flex-col gap-1";
 const CARD_CLASS = "flex flex-col gap-1.5 py-2 first:pt-0 last:pb-0";
 const VALUE_CLASS = "type-data tabular-nums font-medium";
 const COIN_CLASS = "type-control font-semibold text-foreground";
@@ -106,17 +106,27 @@ function MobileBalanceCard({
   );
 }
 
+const BALANCES_SKELETON_SECTIONS = [3, 4] as const;
+
 function MobileBalancesSkeleton() {
   return (
-    <div className={ROOT_CLASS}>
+    <div className={`${ROOT_CLASS} ${LIST_SKELETON_RESERVE_CLASS}`}>
       <output aria-live="polite" aria-busy="true" className="sr-only">
         Loading balances
       </output>
-      {[0, 1].map((section) => (
-        <div key={section} className={SECTION_CLASS} aria-hidden="true">
-          <Skeleton className="h-[1em] w-16" />
-          <Skeleton className="h-[0.8em] w-full" />
-          <Skeleton className="h-[0.8em] w-2/3" />
+      {BALANCES_SKELETON_SECTIONS.map((rowCount) => (
+        <div key={rowCount} className={SECTION_CLASS} aria-hidden="true">
+          <div className="flex min-h-(--control-h) items-center">
+            <Skeleton className="h-[1lh] w-16 type-label" />
+          </div>
+          <div className={ROWS_CLASS}>
+            {Array.from({ length: rowCount }, (_, index) => (
+              <div key={index} className="flex items-center justify-between py-1">
+                <Skeleton className="h-[1lh] w-24 type-label" />
+                <Skeleton className="h-[1lh] w-16 type-data" />
+              </div>
+            ))}
+          </div>
         </div>
       ))}
     </div>

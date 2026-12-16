@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import type {
   ClearinghouseState,
@@ -23,7 +23,6 @@ import {
   type UserStreamEventMap,
   type UserStreamSubscription,
 } from "../lib/user-stream-default";
-import { createRestFallbackGate, type RestFallbackGate } from "../lib/rest-fallback-gate";
 import {
   markUserDataWsWrite,
   resolveUserDataRestResult,
@@ -244,32 +243,15 @@ function useUserStreamChannel(user: string, channel: UserStreamChannel, enabled:
   return enabled && user !== "" && status === "confirmed" && connectionState === "open";
 }
 
-/**
- * REST stays closed while the stream is racing to open, opens once the grace
- * window expires with no confirmation, and opens immediately after a confirmed
- * stream disconnects so an outage never leaves consumers on stale data.
- */
-function useUserRestFallback(live: boolean, enabled: boolean, user: string): boolean {
-  const [allowed, setAllowed] = useState(false);
-  const gateRef = useRef<RestFallbackGate | null>(null);
+export interface QueryLoadingLike {
+  readonly isLoading?: boolean | undefined;
+  readonly isPending?: boolean | undefined;
+  readonly fetchStatus?: string | undefined;
+}
 
-  useEffect(() => {
-    const gate = createRestFallbackGate(() => {
-      setAllowed(true);
-    });
-    gateRef.current = gate;
-    return () => {
-      gate.dispose();
-      gateRef.current = null;
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!enabled || user === "") return;
-    gateRef.current?.setLive(live);
-  }, [enabled, user, live]);
-
-  return allowed;
+/** A gated query that has not settled is still loading, even before its fetch starts. */
+export function queryLoading(query: QueryLoadingLike): boolean {
+  return query.isLoading === true || (query.isPending === true && query.fetchStatus !== "idle");
 }
 
 export function useClearinghouseState(enabled: boolean = true) {
@@ -278,9 +260,7 @@ export function useClearinghouseState(enabled: boolean = true) {
   const key = queryKeys.user.clearinghouseState(gate.walletAddress);
 
   const live = useUserStreamChannel(gate.walletAddress, "clearinghouseState", gate.enabled);
-  const restAllowed = useUserRestFallback(live, gate.enabled, gate.walletAddress);
-
-  return useQuery({
+  const query = useQuery({
     queryKey: key,
     queryFn: async ({ queryKey }) => {
       const startedAt = Date.now();
@@ -289,11 +269,12 @@ export function useClearinghouseState(enabled: boolean = true) {
         queryClient.getQueryData<ClearinghouseState>(queryKey),
       );
     },
-    enabled: gate.enabled && restAllowed,
+    enabled: gate.enabled,
     staleTime: live ? Infinity : 10 * 1000,
     refetchOnWindowFocus: !live,
     refetchInterval: () => userRestRefetchInterval(live),
   });
+  return { ...query, isLoading: queryLoading(query) };
 }
 
 export function useSpotClearinghouseState(enabled: boolean = true) {
@@ -302,9 +283,7 @@ export function useSpotClearinghouseState(enabled: boolean = true) {
   const key = queryKeys.user.spotClearinghouseState(gate.walletAddress);
 
   const live = useUserStreamChannel(gate.walletAddress, "spotState", gate.enabled);
-  const restAllowed = useUserRestFallback(live, gate.enabled, gate.walletAddress);
-
-  return useQuery({
+  const query = useQuery({
     queryKey: key,
     queryFn: async ({ queryKey }) => {
       const startedAt = Date.now();
@@ -313,11 +292,12 @@ export function useSpotClearinghouseState(enabled: boolean = true) {
         queryClient.getQueryData<SpotClearinghouseState>(queryKey),
       );
     },
-    enabled: gate.enabled && restAllowed,
+    enabled: gate.enabled,
     staleTime: live ? Infinity : 10 * 1000,
     refetchOnWindowFocus: !live,
     refetchInterval: () => userRestRefetchInterval(live),
   });
+  return { ...query, isLoading: queryLoading(query) };
 }
 
 export function useOpenOrders(enabled: boolean = true) {
@@ -326,9 +306,7 @@ export function useOpenOrders(enabled: boolean = true) {
   const key = queryKeys.user.openOrders(gate.walletAddress);
 
   const live = useUserStreamChannel(gate.walletAddress, "openOrders", gate.enabled);
-  const restAllowed = useUserRestFallback(live, gate.enabled, gate.walletAddress);
-
-  return useQuery({
+  const query = useQuery({
     queryKey: key,
     queryFn: async ({ queryKey }) => {
       const startedAt = Date.now();
@@ -337,22 +315,24 @@ export function useOpenOrders(enabled: boolean = true) {
         queryClient.getQueryData<readonly OpenOrder[]>(queryKey),
       );
     },
-    enabled: gate.enabled && restAllowed,
+    enabled: gate.enabled,
     staleTime: live ? Infinity : 30 * 1000,
     refetchOnWindowFocus: !live,
     refetchInterval: () => userRestRefetchInterval(live),
   });
+  return { ...query, isLoading: queryLoading(query) };
 }
 
 export function useHistoricalOrders(enabled: boolean = true) {
   const gate = useUserQueryGate(enabled);
-  return useQuery({
+  const query = useQuery({
     queryKey: queryKeys.user.historicalOrders(gate.walletAddress),
     queryFn: () => getHistoricalOrders(gate.walletAddress),
     enabled: gate.enabled,
     staleTime: 2 * 60 * 1000,
     refetchOnWindowFocus: true,
   });
+  return { ...query, isLoading: queryLoading(query) };
 }
 
 export function useUserFills(enabled: boolean = true) {
@@ -361,9 +341,7 @@ export function useUserFills(enabled: boolean = true) {
   const key = queryKeys.user.fills(gate.walletAddress);
 
   const live = useUserStreamChannel(gate.walletAddress, "userFills", gate.enabled);
-  const restAllowed = useUserRestFallback(live, gate.enabled, gate.walletAddress);
-
-  return useQuery({
+  const query = useQuery({
     queryKey: key,
     queryFn: async ({ queryKey }) => {
       const startedAt = Date.now();
@@ -372,9 +350,10 @@ export function useUserFills(enabled: boolean = true) {
         queryClient.getQueryData<UserFill[]>(queryKey),
       );
     },
-    enabled: gate.enabled && restAllowed,
+    enabled: gate.enabled,
     staleTime: live ? Infinity : 30 * 1000,
     refetchOnWindowFocus: !live,
     refetchInterval: () => userRestRefetchInterval(live),
   });
+  return { ...query, isLoading: queryLoading(query) };
 }

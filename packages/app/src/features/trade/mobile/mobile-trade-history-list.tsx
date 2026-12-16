@@ -8,13 +8,14 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 import { DirDisplay, FieldRow, resolveRowStatus } from "../components/shared-table-components";
 import { prepareFillRows } from "../lib/order-history-rows";
+import { LIST_SKELETON_RESERVE_CLASS } from "./account-parts";
 
-const LIST_CLASS = "flex w-full min-w-0 flex-col divide-y divide-border/30";
+const LIST_CLASS = "flex w-full min-w-0 flex-col gap-1";
 const CARD_CLASS = "flex min-w-0 flex-col gap-0.5 py-2.5 first:pt-0 last:pb-0";
 const HEADER_CLASS = "flex min-w-0 items-baseline justify-between gap-inline";
 const META_CLASS = "type-label tabular-nums text-muted-foreground";
 const PRIMARY_GROUP_CLASS = "flex flex-col";
-const SECONDARY_GROUP_CLASS = "mt-0.5 flex flex-col border-t border-border/30 pt-0.5";
+const SECONDARY_GROUP_CLASS = "mt-1 flex flex-col pt-0.5";
 const PRIMARY_VALUE_CLASS = "type-data tabular-nums font-medium";
 const MUTED_VALUE_CLASS = "type-data tabular-nums text-muted-foreground";
 
@@ -72,27 +73,46 @@ function MobileTradeHistoryCard({ row }: { row: FillRow }) {
   );
 }
 
+function FieldRowSkeleton({ valueWidth }: { valueWidth: string }) {
+  return (
+    <div className="flex items-center justify-between py-1">
+      <Skeleton className="h-[1lh] w-16 type-label" />
+      <Skeleton className={`h-[1lh] type-data ${valueWidth}`} />
+    </div>
+  );
+}
+
 function MobileTradeHistorySkeletons() {
   return (
-    <div className={LIST_CLASS}>
+    <div className={`${LIST_CLASS} ${LIST_SKELETON_RESERVE_CLASS}`}>
       <output aria-live="polite" aria-busy="true" className="sr-only">
-        Loading data
+        Loading trade history
       </output>
       {[0, 1].map((row) => (
-        <div key={row} className={CARD_CLASS} aria-hidden="true">
-          <div className="flex items-center justify-between gap-inline">
-            <Skeleton className="h-[1em] w-16" />
-            <Skeleton className="h-[0.75em] w-24" />
+        <article key={row} className={CARD_CLASS} aria-hidden="true">
+          <header className={HEADER_CLASS}>
+            <span className="flex min-w-0 items-baseline gap-2">
+              <Skeleton className="h-[1lh] w-12 type-control" />
+              <Skeleton className="h-[1lh] w-16 type-label" />
+            </span>
+            <Skeleton className="h-[1lh] w-20 type-label" />
+          </header>
+          <div className={PRIMARY_GROUP_CLASS}>
+            <FieldRowSkeleton valueWidth="w-16" />
+            <FieldRowSkeleton valueWidth="w-20" />
           </div>
-          <Skeleton className="h-[0.75em] w-full" />
-          <Skeleton className="h-[0.75em] w-2/3" />
-        </div>
+          <div className={SECONDARY_GROUP_CLASS}>
+            <FieldRowSkeleton valueWidth="w-16" />
+            <FieldRowSkeleton valueWidth="w-20" />
+            <FieldRowSkeleton valueWidth="w-12" />
+          </div>
+        </article>
       ))}
     </div>
   );
 }
 
-/** Fills as a single 360px-wide column: essentials first, price/value/fee demoted behind hairlines. */
+/** Fills as a single 360px-wide column: essentials first, price/value/fee demoted below. */
 export function MobileTradeHistoryList({
   fills,
   isLoading,

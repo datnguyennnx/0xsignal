@@ -35,11 +35,13 @@ import { TwapContent } from "../components/twap-content";
 import { useHyperliquidMeta } from "../hooks/use-hyperliquid-meta";
 import { usePositionActions } from "../hooks/use-position-actions";
 import {
+  type PositionManagementHookData,
+  type PositionOpenOrdersQuery,
   type PositionTabCounts,
   usePositionManagementData,
 } from "../hooks/use-position-management-data";
 import { usePositionModalsState } from "../hooks/use-position-modals-state";
-import { useUserBalances, useWhaleBalances } from "../hooks/use-user-balances";
+import { useUserBalances, useWhaleBalances, type UserBalances } from "../hooks/use-user-balances";
 import {
   useClearinghouseState,
   useHistoricalOrders,
@@ -48,7 +50,12 @@ import {
 } from "../hooks/use-user-data";
 import { buildTpSlByCoinMap } from "../utils/trigger-utils";
 
-import { AccountGateNotice, AccountPositionList, AccountSummary } from "./account-parts";
+import {
+  AccountGateNotice,
+  AccountPositionList,
+  AccountSummary,
+  LIST_SKELETON_RESERVE_CLASS,
+} from "./account-parts";
 import { MOBILE_ACCOUNT_ENTRY_VIEW, resolveMobileAccountGate } from "./mobile-account-model";
 import { MobileBalancesList } from "./mobile-balances-list";
 import { MobileFundingHistoryList } from "./mobile-funding-history-list";
@@ -89,7 +96,6 @@ function AccountPageFrame({
       title="Account"
       onBack={onBack}
       scroll={false}
-      className="bg-(--surface-canvas)"
       rootData={{
         "data-mobile-account-detail": "",
         "data-account-view": view,
@@ -108,27 +114,47 @@ function AccountPageFrame({
 
 function AccountTabStrip({ counts }: { counts?: PositionTabCounts | undefined }) {
   return (
-    <div className="shrink-0 bg-(--surface-canvas) px-3">
+    <div className="shrink-0 px-3">
       <MobilePositionsTabs counts={counts} />
     </div>
   );
 }
 
+const ORDER_HISTORY_SKELETON_FIELDS = [
+  "status",
+  "type",
+  "size",
+  "filled-size",
+  "price",
+  "value",
+  "reduce-only",
+  "trigger",
+] as const;
+
 function MobileListSkeleton() {
   return (
-    <div className="flex flex-col">
+    <div className={`flex flex-col ${LIST_SKELETON_RESERVE_CLASS}`}>
       <output aria-live="polite" aria-busy="true" className="sr-only">
-        Loading data
+        Loading order history
       </output>
       {[0, 1, 2].map((row) => (
-        <div key={row} className={MOBILE_CARD_CLASS} aria-hidden="true">
-          <div className="flex items-center justify-between gap-inline">
-            <Skeleton className="h-[1em] w-16" />
-            <Skeleton className="h-[0.75em] w-10" />
+        <article key={row} className={MOBILE_CARD_CLASS} aria-hidden="true">
+          <header className={MOBILE_HEADER_CLASS}>
+            <span className="flex min-w-0 items-baseline gap-2">
+              <Skeleton className="h-[1lh] w-12 type-control" />
+              <Skeleton className="h-[1lh] w-16 type-label" />
+            </span>
+            <Skeleton className="h-[1lh] w-20 type-label" />
+          </header>
+          <div className="flex flex-col">
+            {ORDER_HISTORY_SKELETON_FIELDS.map((field) => (
+              <div key={field} className="flex items-center justify-between py-1">
+                <Skeleton className="h-[1lh] w-16 type-label" />
+                <Skeleton className="h-[1lh] w-20 type-data" />
+              </div>
+            ))}
           </div>
-          <Skeleton className="h-[0.75em] w-full" />
-          <Skeleton className="h-[0.75em] w-2/3" />
-        </div>
+        </article>
       ))}
     </div>
   );
@@ -162,23 +188,36 @@ function MobileListState({
   return <EmptyState title={emptyTitle} />;
 }
 
-function MobileBalances({ readOnlyAddress }: { readOnlyAddress: string | undefined }) {
-  const readOnly = readOnlyAddress !== undefined;
-  const ownBalances = useUserBalances(!readOnly);
-  const whaleBalances = useWhaleBalances(readOnlyAddress);
-  const ownCh = useClearinghouseState(!readOnly);
-  const whaleCh = useWhaleClearinghouseState(readOnlyAddress);
-  const balances = readOnly ? whaleBalances : ownBalances;
-  const { isError: isChError, refetch } = readOnly ? whaleCh : ownCh;
+interface MobileBalancesProps {
+  readOnlyAddress: string | undefined;
+  balances?: UserBalances | undefined;
+  isChLoading?: boolean | undefined;
+  isChError?: boolean | undefined;
+  onRetry?: (() => void) | undefined;
+}
+
+interface MobileBalancesViewProps {
+  readOnlyAddress: string | undefined;
+  balances: UserBalances;
+  isChLoading: boolean;
+  isChError: boolean;
+  onRetry: () => void;
+}
+
+function MobileBalancesView({
+  readOnlyAddress,
+  balances,
+  isChLoading,
+  isChError,
+  onRetry,
+}: MobileBalancesViewProps) {
   const { openCoin } = useCoinContextPanel();
 
   return (
     <MobileBalancesList
-      isChLoading={balances.isChLoading}
+      isChLoading={isChLoading || balances.isChLoading}
       isChError={isChError}
-      onRetry={() => {
-        void refetch();
-      }}
+      onRetry={onRetry}
       marginSummary={balances.marginSummary}
       positions={balances.positions}
       usdcTotalBalance={balances.usdcTotalBalance}
@@ -186,7 +225,55 @@ function MobileBalances({ readOnlyAddress }: { readOnlyAddress: string | undefin
       totalUnrealizedPnl={balances.totalUnrealizedPnl}
       effectiveAccountTotal={balances.effectiveAccountTotal}
       effectiveAvailableBalance={balances.effectiveAvailableBalance}
-      onSelectCoin={readOnly ? openCoin : undefined}
+      onSelectCoin={readOnlyAddress === undefined ? undefined : openCoin}
+    />
+  );
+}
+
+function ConnectedMobileBalances({ readOnlyAddress }: { readOnlyAddress: string | undefined }) {
+  const readOnly = readOnlyAddress !== undefined;
+  const ownBalances = useUserBalances(!readOnly);
+  const whaleBalances = useWhaleBalances(readOnlyAddress);
+  const ownCh = useClearinghouseState(!readOnly);
+  const whaleCh = useWhaleClearinghouseState(readOnlyAddress);
+  const balances = readOnly ? whaleBalances : ownBalances;
+  const { isError, refetch } = readOnly ? whaleCh : ownCh;
+
+  return (
+    <MobileBalancesView
+      readOnlyAddress={readOnlyAddress}
+      balances={balances}
+      isChLoading={balances.isChLoading}
+      isChError={isError}
+      onRetry={() => {
+        void refetch();
+      }}
+    />
+  );
+}
+
+function MobileBalances({
+  readOnlyAddress,
+  balances,
+  isChLoading,
+  isChError,
+  onRetry,
+}: MobileBalancesProps) {
+  if (
+    balances === undefined ||
+    isChLoading === undefined ||
+    isChError === undefined ||
+    onRetry === undefined
+  ) {
+    return <ConnectedMobileBalances readOnlyAddress={readOnlyAddress} />;
+  }
+  return (
+    <MobileBalancesView
+      readOnlyAddress={readOnlyAddress}
+      balances={balances}
+      isChLoading={isChLoading}
+      isChError={isChError}
+      onRetry={onRetry}
     />
   );
 }
@@ -276,10 +363,7 @@ function MobileOrderHistory({ readOnlyAddress }: { readOnlyAddress: string | und
   return (
     <>
       {state === "ready" ? (
-        <div
-          data-account-part="order-history"
-          className="flex w-full min-w-0 flex-col divide-y divide-border/30"
-        >
+        <div data-account-part="order-history" className="flex w-full min-w-0 flex-col">
           {rows.map(({ entry, key }) => (
             <MobileOrderHistoryCard key={key} entry={entry} />
           ))}
@@ -325,17 +409,26 @@ function GatedAccountDetail({
   );
 }
 
-function ConnectedAccountDetail({
-  entry,
-  account,
-  readOnlyAddress,
-  onBack,
-}: {
+interface ConnectedAccountDetailProps {
   entry: MobileAccountEntry;
   account: AccountViewController;
   readOnlyAddress: string | undefined;
   onBack: () => void;
-}) {
+}
+
+interface ConnectedAccountDetailBodyProps extends ConnectedAccountDetailProps {
+  management: PositionManagementHookData;
+  openOrdersQuery: PositionOpenOrdersQuery;
+}
+
+function ConnectedAccountDetailBody({
+  entry,
+  account,
+  readOnlyAddress,
+  onBack,
+  management,
+  openOrdersQuery,
+}: ConnectedAccountDetailBodyProps) {
   const {
     readOnly,
     signingDisabled,
@@ -345,11 +438,9 @@ function ConnectedAccountDetail({
     retryPositions,
     tabCounts,
     openOrdersCount,
-  } = usePositionManagementData(readOnlyAddress);
+    balances,
+  } = management;
 
-  const ownOpenOrders = useOpenOrders(!readOnly);
-  const whaleOpenOrders = useWhaleOpenOrders(readOnlyAddress);
-  const openOrdersQuery = readOnly ? whaleOpenOrders : ownOpenOrders;
   const openOrders = openOrdersQuery.data;
   const openOrdersPage = usePagination(openOrders ?? [], 20);
   const tpSlByCoin = useMemo(() => buildTpSlByCoinMap(openOrders), [openOrders]);
@@ -411,17 +502,31 @@ function ConnectedAccountDetail({
         <AccountTabStrip counts={tabCounts} />
         <div ref={bodyRef} className={TAB_BODY_CLASS}>
           <Surface surfaceRole="pane" className={TAB_PANEL_CLASS}>
-            <AccountSummary readOnlyAddress={readOnlyAddress} placement="detail" />
+            <AccountSummary
+              readOnlyAddress={readOnlyAddress}
+              placement="detail"
+              balances={balances}
+            />
           </Surface>
 
           <div className="flex min-h-0 flex-col">
-            {activeView === "balances" && <MobileBalances readOnlyAddress={readOnlyAddress} />}
+            {activeView === "balances" && (
+              <MobileBalances
+                readOnlyAddress={readOnlyAddress}
+                balances={balances}
+                isChLoading={isChLoading}
+                isChError={isChError}
+                onRetry={() => {
+                  void retryPositions();
+                }}
+              />
+            )}
             {activeView === "positions" && positionsList}
             {activeView === "open-orders" && (
               <>
                 <MobileOpenOrdersList
                   openOrders={openOrdersPage.pageData}
-                  isLoading={openOrdersQuery.isLoading}
+                  isLoading={management.isOoLoading || openOrdersQuery.isLoading}
                   isError={openOrdersQuery.isError}
                   onRetry={() => {
                     void openOrdersQuery.refetch();
@@ -477,6 +582,41 @@ function ConnectedAccountDetail({
         isPending={isPlacePending}
       />
     </AccountPageFrame>
+  );
+}
+
+function ConnectedAccountDetailFallback({
+  management,
+  ...props
+}: ConnectedAccountDetailProps & { management: PositionManagementHookData }) {
+  const ownOpenOrders = useOpenOrders(!management.readOnly);
+  const whaleOpenOrders = useWhaleOpenOrders(props.readOnlyAddress);
+  const orders = management.readOnly ? whaleOpenOrders : ownOpenOrders;
+  return (
+    <ConnectedAccountDetailBody
+      {...props}
+      management={management}
+      openOrdersQuery={{
+        data: orders.data,
+        isLoading: orders.isLoading,
+        isError: orders.isError,
+        refetch: orders.refetch,
+      }}
+    />
+  );
+}
+
+function ConnectedAccountDetail(props: ConnectedAccountDetailProps) {
+  const management = usePositionManagementData(props.readOnlyAddress);
+  if (management.openOrders === undefined) {
+    return <ConnectedAccountDetailFallback {...props} management={management} />;
+  }
+  return (
+    <ConnectedAccountDetailBody
+      {...props}
+      management={management}
+      openOrdersQuery={management.openOrders}
+    />
   );
 }
 

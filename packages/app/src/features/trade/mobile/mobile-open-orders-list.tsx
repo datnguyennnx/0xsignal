@@ -12,7 +12,7 @@ import { FieldRow, resolveRowStatus } from "../components/shared-table-component
 import { formatOrderValue, getOrderType, getTriggerLabel } from "../utils/trigger-utils";
 import { formatTime } from "../utils/shared-table-utils";
 
-import { AccountSectionHeader } from "./account-parts";
+import { AccountSectionHeader, LIST_SKELETON_RESERVE_CLASS } from "./account-parts";
 import {
   OPEN_ORDER_GRID_CLASS,
   OPEN_ORDER_NUMERIC_CELL_CLASS,
@@ -23,7 +23,7 @@ import {
 } from "./open-order-rows";
 
 const PANEL_CLASS = "flex w-full min-w-0 flex-col gap-1 p-(--panel-pad)";
-const LIST_CLASS = "flex w-full min-w-0 flex-col divide-y divide-border/30";
+const LIST_CLASS = "flex w-full min-w-0 flex-col gap-1";
 const CARD_CLASS = "flex flex-col gap-1.5 py-2 first:pt-0 last:pb-0";
 const VALUE_CLASS = "type-data tabular-nums font-medium";
 
@@ -117,19 +117,41 @@ function MobileOpenOrderCard({
   );
 }
 
-function MobileOpenOrderSkeletons() {
+const SKELETON_FIELD_KEYS = ["type", "value", "orig", "reduce", "trigger", "placed"] as const;
+
+function MobileOpenOrderSkeletons({ readOnly }: { readOnly: boolean }) {
   return (
-    <div className={LIST_CLASS}>
+    <div className="flex w-full min-w-0 flex-col gap-1">
       <output aria-live="polite" aria-busy="true" className="sr-only">
-        Loading data
+        Loading open orders
       </output>
-      {[0, 1].map((row) => (
-        <div key={row} className={CARD_CLASS} aria-hidden="true">
-          <Skeleton className="h-[1em] w-20" />
-          <Skeleton className="h-[0.8em] w-full" />
-          <Skeleton className="h-[0.8em] w-2/3" />
+      <div
+        aria-hidden="true"
+        className={`flex w-full min-w-0 flex-col gap-1 ${LIST_SKELETON_RESERVE_CLASS}`}
+      >
+        <OpenOrderColumnHeader />
+        <div className={LIST_CLASS}>
+          {[0, 1].map((row) => (
+            <article key={row} className={CARD_CLASS}>
+              <header className={OPEN_ORDER_GRID_CLASS}>
+                <Skeleton className="h-[1lh] w-12 type-control" />
+                <Skeleton className="h-[1lh] w-8 type-label" />
+                <Skeleton className="ml-auto h-[1lh] w-14 type-data" />
+                <Skeleton className="ml-auto h-[1lh] w-16 type-data" />
+              </header>
+              <div className="flex flex-col">
+                {SKELETON_FIELD_KEYS.map((field) => (
+                  <div key={field} className="flex items-center justify-between py-1">
+                    <Skeleton className="h-[1lh] w-16 type-label" />
+                    <Skeleton className="h-[1lh] w-20 type-data" />
+                  </div>
+                ))}
+              </div>
+              {readOnly ? null : <Skeleton className="h-(--action-h) w-full rounded-control" />}
+            </article>
+          ))}
         </div>
-      ))}
+      </div>
     </div>
   );
 }
@@ -163,7 +185,7 @@ export function MobileOpenOrdersList({
 
   let body: ReactNode;
   if (state === "loading") {
-    body = <MobileOpenOrderSkeletons />;
+    body = <MobileOpenOrderSkeletons readOnly={readOnly} />;
   } else if (state === "error") {
     body = (
       <ErrorState

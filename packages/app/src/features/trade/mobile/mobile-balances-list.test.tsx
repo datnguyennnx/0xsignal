@@ -157,7 +157,17 @@ describe("MobileBalancesList states", () => {
   test("a loading read announces itself instead of showing rows", () => {
     const view = renderList({ isChLoading: true });
 
-    expect(view.getByText("Loading balances")).not.toBeNull();
+    const loading = view.getByText("Loading balances");
     expect(view.container.querySelector("[data-mobile-balance]") === null).toBe(true);
+    expect(view.queryByText("No balances for this account")).toBeNull();
+
+    const root = loading.parentElement!;
+    expect(root.className).toContain("min-h-[max(var(--panel-state-min-h),80dvh)]");
+    const sections = [...root.querySelectorAll<HTMLElement>(":scope > div[aria-hidden='true']")];
+    expect(sections).toHaveLength(2);
+    for (const section of sections) {
+      expect(section.firstElementChild?.className).toContain("min-h-(--control-h)");
+    }
+    expect(sections.map((section) => section.lastElementChild?.children.length)).toEqual([3, 4]);
   });
 });

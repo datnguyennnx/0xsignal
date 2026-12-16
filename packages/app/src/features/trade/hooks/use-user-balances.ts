@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import type { ClearinghouseState, SpotClearinghouseState } from "@0xsignal/shared";
 import { isQuoteAsset } from "@/core/utils/instrument";
 import { toAsyncState, type AsyncState } from "@/lib/async-state";
-import { useClearinghouseState, useSpotClearinghouseState } from "./use-user-data";
+import { queryLoading, useClearinghouseState, useSpotClearinghouseState } from "./use-user-data";
 import {
   useWhaleClearinghouseState,
   useWhaleSpotClearinghouseState,
@@ -41,58 +41,82 @@ export interface UserBalances {
   isChLoading: boolean;
 }
 
-type UserBalancesView = UserBalances & {
+export type UserBalancesView = UserBalances & {
   state: AsyncState<ClearinghouseState>;
+  isError: boolean;
   refetch: () => void;
 };
 
-export function useUserBalances(enabled: boolean = true): UserBalancesView {
-  const chQuery = useClearinghouseState(enabled);
-  const { data: chData } = chQuery;
-  const { data: spotData } = useSpotClearinghouseState(enabled);
+interface ClearinghouseQueryLike {
+  readonly data: ClearinghouseState | undefined;
+  readonly fetchStatus: string;
+  readonly isFetched: boolean;
+  readonly isFetching: boolean;
+  readonly isError: boolean;
+  readonly error: unknown;
+  readonly refetch: () => unknown;
+}
 
-  // A disabled query (no wallet, no auth) is "connect a wallet", not a spinner.
+function useBalanceState(query: ClearinghouseQueryLike) {
+  const { data: chData } = query;
+  const isChLoading = queryLoading(query);
   const state = useMemo<AsyncState<ClearinghouseState>>(() => {
-    if (chData === undefined && chQuery.fetchStatus === "idle" && !chQuery.isFetched) {
+    if (chData === undefined && query.fetchStatus === "idle" && !query.isFetched) {
       return { status: "empty", reason: "first-use" };
     }
     return toAsyncState({
-      isPending: chQuery.isPending,
-      isFetching: chQuery.isFetching,
-      isError: chQuery.isError,
-      error: chQuery.error,
+      isPending: isChLoading,
+      isFetching: query.isFetching,
+      isError: query.isError,
+      error: query.error,
       data: chData,
     });
   }, [
     chData,
-    chQuery.fetchStatus,
-    chQuery.isFetched,
-    chQuery.isPending,
-    chQuery.isFetching,
-    chQuery.isError,
-    chQuery.error,
+    query.fetchStatus,
+    query.isFetched,
+    query.isFetching,
+    query.isError,
+    query.error,
+    isChLoading,
   ]);
+  return { chData, isChLoading, state, refetch: query.refetch, isError: query.isError };
+}
 
-  const refetch = chQuery.refetch;
+export function useUserBalances(enabled: boolean = true): UserBalancesView {
+  const chQuery = useClearinghouseState(enabled);
+  const { data: spotData } = useSpotClearinghouseState(enabled);
+  const { chData, isChLoading, state, refetch, isError } = useBalanceState(chQuery);
+
   return useMemo(
     () => ({
-      ...buildUserBalances(chData, spotData, chQuery.isLoading),
+      ...buildUserBalances(chData, spotData, isChLoading),
       state,
+      isError,
       refetch: () => {
         void refetch();
       },
     }),
-    [chData, spotData, chQuery.isLoading, state, refetch],
+    [chData, spotData, isChLoading, state, refetch, isError],
   );
 }
 
 /** Read-only balance view for a third party, fed only by the public readers. */
-export function useWhaleBalances(address?: string): UserBalances {
-  const { data: chData, isLoading: isChLoading } = useWhaleClearinghouseState(address);
+export function useWhaleBalances(address?: string): UserBalancesView {
+  const chQuery = useWhaleClearinghouseState(address);
   const { data: spotData } = useWhaleSpotClearinghouseState(address);
+  const { chData, isChLoading, state, refetch, isError } = useBalanceState(chQuery);
+
   return useMemo(
-    () => buildUserBalances(chData, spotData, isChLoading),
-    [chData, spotData, isChLoading],
+    () => ({
+      ...buildUserBalances(chData, spotData, isChLoading),
+      state,
+      isError,
+      refetch: () => {
+        void refetch();
+      },
+    }),
+    [chData, spotData, isChLoading, state, refetch, isError],
   );
 }
 
