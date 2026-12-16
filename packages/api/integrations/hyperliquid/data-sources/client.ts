@@ -8,7 +8,7 @@ export const hyperliquidClientLayer = Layer.effect(
   HyperliquidClient,
   Effect.sync(() =>
     HyperliquidClient.of({
-      info: new InfoClient(new Transport()),
+      info: new InfoClient(new Transport({ retries: 0 })),
     }),
   ),
 );

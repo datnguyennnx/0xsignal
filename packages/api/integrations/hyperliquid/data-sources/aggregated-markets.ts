@@ -75,7 +75,7 @@ const fetchAllDexMetas = (
         // failure must surface instead of reading as an empty market list.
         () => dexName !== "",
       ),
-    { concurrency: 3 },
+    { concurrency: 2 },
   );
 
 interface DexRef {
@@ -210,7 +210,7 @@ export function getAggregatedMarketsSnapshot(
 
         optionalData: fetchOptionalData(info, preFetchedSpot),
       },
-      { concurrency: 3 },
+      { concurrency: 2 },
     );
 
     const {

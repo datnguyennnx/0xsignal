@@ -1,4 +1,4 @@
-import { Cache, Duration, Effect, Match, Ref, Result, Schedule } from "effect";
+import { Cache, Clock, Duration, Effect, Match, Ref, Result, Schedule } from "effect";
 import {
   candleCountForRange,
   normalizeCandles,
@@ -41,8 +41,13 @@ import type { MarketTimeframe } from "../../../modules/market-data";
 import { withDedup } from "./request-dedup";
 import { guardWithLeaderLock, MARKETS_REFRESH_LOCK_KEY } from "../../../platform/db/leader-lock";
 
-/** TTL for aggregated markets cache (60s) — REST metadata, NOT real-time data. */
-const AGGREGATED_MARKETS_TTL_MS = 60_000;
+const REFRESH_INTERVAL_MS = 24_000;
+const REFRESH_RATE_LIMIT_BASE_MS = 24_000;
+const REFRESH_RATE_LIMIT_MAX_MS = 300_000;
+const REFRESH_ERROR_BASE_MS = 5_000;
+const REFRESH_ERROR_MAX_MS = 60_000;
+/** REST metadata may be served stale while the refresh fibre recovers. */
+const AGGREGATED_MARKETS_MAX_STALE_MS = 10 * 60_000;
 
 /** One upstream snapshot per burst, shared by the refresh fibre and request fills. */
 const AGGREGATED_SNAPSHOT_DEDUP_KEY = "aggregated:snapshot";
@@ -190,6 +195,24 @@ const canLiveOnAnotherDex = (symbol: string): boolean => {
   return parseSymbol(symbol).kind === "perp" && !normalized.includes(":") && !symbol.includes("/");
 };
 
+const isRateLimitedFailure = (error: unknown): boolean =>
+  error instanceof HyperliquidError && error.kind === "RATE_LIMITED";
+
+const describeRefreshFailure = (error: unknown): string =>
+  Match.value(error).pipe(
+    Match.when(Match.instanceOf(HyperliquidError), (e) => e.message),
+    Match.when(Match.instanceOf(Error), (e) => e.message),
+    Match.orElse(() => String(error)),
+  );
+
+const refreshBackoffMillis = (failures: number, rateLimited: boolean): number => {
+  const baseMillis = rateLimited ? REFRESH_RATE_LIMIT_BASE_MS : REFRESH_ERROR_BASE_MS;
+  const capMillis = rateLimited ? REFRESH_RATE_LIMIT_MAX_MS : REFRESH_ERROR_MAX_MS;
+  const exponential = Math.min(capMillis, baseMillis * 2 ** Math.max(0, failures - 1));
+  const jitter = 0.5 + Math.random() * 0.5;
+  return Math.round(exponential * jitter);
+};
+
 export const makeHyperliquidProvider = () =>
   Effect.gen(function* () {
     const client = yield* HyperliquidClient;
@@ -261,11 +284,47 @@ export const makeHyperliquidProvider = () =>
         return yield* Effect.fail(toMarketError(allResult.failure));
       });
 
+    type StoredAggregatedMarkets = {
+      readonly markets: readonly HyperliquidAggregatedAsset[];
+      readonly fetchedAtMillis: number;
+    };
+    const lastGoodMarketsRef = yield* Ref.make<StoredAggregatedMarkets | null>(null);
+
+    const storeAggregatedMarkets = (markets: readonly HyperliquidAggregatedAsset[]) =>
+      Effect.gen(function* () {
+        const fetchedAtMillis = yield* Clock.currentTimeMillis;
+        yield* Ref.set(lastGoodMarketsRef, { markets, fetchedAtMillis });
+
+        const spotIndex: Record<string, string> = {};
+        for (const asset of markets) {
+          if (asset.marketType === "spot") {
+            spotIndex[asset.rawCoin] = asset.name;
+          }
+        }
+        yield* Ref.set(spotIndexRef, spotIndex);
+        yield* Ref.set(warmedRef, true);
+      });
+
+    const readAggregatedMarkets = (): Effect.Effect<
+      readonly HyperliquidAggregatedAsset[],
+      HyperliquidError
+    > =>
+      Effect.gen(function* () {
+        const lastGood = yield* Ref.get(lastGoodMarketsRef);
+        if (lastGood !== null) {
+          const ageMillis = (yield* Clock.currentTimeMillis) - lastGood.fetchedAtMillis;
+          if (ageMillis <= AGGREGATED_MARKETS_MAX_STALE_MS) return lastGood.markets;
+        }
+        const markets = yield* fetchAggregatedMarkets();
+        yield* storeAggregatedMarkets(markets);
+        return markets;
+      });
+
     // Spot pair identifiers need the spot universe's query name ("@1"), which the
     // aggregated markets index already carries; perps go through resolveQuery.
     const resolveSpotPairCoin = (symbol: string): Effect.Effect<string, HyperliquidError> =>
       Effect.gen(function* () {
-        yield* Cache.get(aggregatedCache, "aggregated");
+        yield* readAggregatedMarkets();
         return (yield* Ref.get(spotIndexRef))[symbol] ?? symbol;
       });
 
@@ -274,42 +333,33 @@ export const makeHyperliquidProvider = () =>
         ? resolveSpotPairCoin(symbol)
         : resolveQuery(symbol).pipe(Effect.map((resolved) => resolved.symbol));
 
-    // Aggregated markets cache — REST metadata (not real-time), refreshed every 24s
-    const aggregatedCache = yield* Cache.make({
-      capacity: 1,
-      timeToLive: Duration.millis(AGGREGATED_MARKETS_TTL_MS),
-      lookup: () => fetchAggregatedMarkets(),
-    });
-
     const refreshPipeline = Effect.gen(function* () {
       const aggregatedMarkets = yield* fetchAggregatedMarkets();
-
-      const spotIndex: Record<string, string> = {};
-      for (const asset of aggregatedMarkets) {
-        if (asset.marketType === "spot") {
-          spotIndex[asset.rawCoin] = asset.name;
-        }
-      }
-      yield* Ref.set(spotIndexRef, spotIndex);
-      yield* Cache.set(aggregatedCache, "aggregated", aggregatedMarkets);
-      yield* Ref.set(warmedRef, true);
+      yield* storeAggregatedMarkets(aggregatedMarkets);
     });
 
-    yield* Effect.forkScoped(
-      guardWithLeaderLock(MARKETS_REFRESH_LOCK_KEY, refreshPipeline).pipe(
-        Effect.catch((err) =>
-          Effect.logError(
-            "[Hyperliquid] Unified refresh failed",
-            Match.value(err).pipe(
-              Match.when(Match.instanceOf(HyperliquidError), (e) => e.message),
-              Match.when(Match.instanceOf(Error), (e) => e.message),
-              Match.orElse(() => String(err)),
-            ),
-          ),
-        ),
-        Effect.repeat(Schedule.spaced("24 seconds")),
-      ),
-    );
+    const refreshOnce = guardWithLeaderLock(MARKETS_REFRESH_LOCK_KEY, refreshPipeline);
+
+    const refreshLoop = Effect.gen(function* () {
+      let consecutiveFailures = 0;
+      while (true) {
+        const outcome = yield* Effect.result(refreshOnce);
+        if (Result.isSuccess(outcome)) {
+          consecutiveFailures = 0;
+          yield* Effect.sleep(Duration.millis(REFRESH_INTERVAL_MS));
+          continue;
+        }
+        consecutiveFailures += 1;
+        const rateLimited = isRateLimitedFailure(outcome.failure);
+        const delayMillis = refreshBackoffMillis(consecutiveFailures, rateLimited);
+        yield* Effect.logError(
+          `[Hyperliquid] Unified refresh failed (${consecutiveFailures}), cooling down ${delayMillis}ms: ${describeRefreshFailure(outcome.failure)}`,
+        );
+        yield* Effect.sleep(Duration.millis(delayMillis));
+      }
+    });
+
+    yield* Effect.forkScoped(refreshLoop);
 
     return HyperliquidProvider.of({
       getCandleSnapshot: (coin, interval, start, end) =>
@@ -344,18 +394,7 @@ export const makeHyperliquidProvider = () =>
 
       getAllMids: () => readSnapshot().pipe(Effect.map((s) => s.allMids)),
 
-      getAggregatedMarkets: () =>
-        Cache.get(aggregatedCache, "aggregated").pipe(
-          Effect.tap((markets) => {
-            const spotIndex: Record<string, string> = {};
-            for (const asset of markets) {
-              if (asset.marketType === "spot") {
-                spotIndex[asset.rawCoin] = asset.name;
-              }
-            }
-            return Ref.set(spotIndexRef, spotIndex).pipe(Effect.andThen(Ref.set(warmedRef, true)));
-          }),
-        ),
+      getAggregatedMarkets: () => readAggregatedMarkets(),
 
       isWarm: Ref.get(warmedRef),
 
