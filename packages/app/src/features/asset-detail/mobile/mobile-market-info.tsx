@@ -25,7 +25,7 @@ interface MobileMarketInfoProps {
 
 function InfoRow({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="flex items-baseline justify-between gap-3 border-b border-border/40 py-2.5">
+    <div className="flex items-baseline justify-between gap-3 py-2">
       <dt className="shrink-0 type-label text-muted-foreground">{label}</dt>
       <dd className="min-w-0 truncate type-data font-medium tabular-nums">{children}</dd>
     </div>
@@ -70,7 +70,7 @@ export function MobileMarketInfo({
         <p className="type-label uppercase tracking-(--tracking-label) text-muted-foreground">
           {displayName} · {symbol}
         </p>
-        <dl className="mt-2 flex flex-col">
+        <dl className="mt-2 flex flex-col gap-0.5">
           {!isSpot && (
             <InfoRow label="Oracle price">{formatHeaderPrice(derived.oraclePrice)}</InfoRow>
           )}

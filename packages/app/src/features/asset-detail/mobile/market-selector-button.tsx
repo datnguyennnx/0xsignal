@@ -9,7 +9,7 @@ interface MarketSelectorButtonProps {
   readonly onOpen: () => void;
 }
 
-const SELECTOR_GLASS = surfaceAttrs({ role: "pill" });
+const SELECTOR_SURFACE = surfaceAttrs({ role: "control" });
 
 export const CAPSULE_CLASS =
   "relative box-border inline-flex h-[36px] shrink-0 items-center rounded-full px-2 [--ctl-h:36px]";
@@ -20,11 +20,11 @@ export function MarketSelectorButton({ label, onOpen }: MarketSelectorButtonProp
   return (
     <button
       type="button"
-      {...SELECTOR_GLASS}
+      {...SELECTOR_SURFACE}
       ref={lightRef}
       aria-label="Select market"
       onClick={onOpen}
-      data-market-selector="glass"
+      data-market-selector="solid"
       data-shape="capsule"
       className={cn(
         CAPSULE_CLASS,

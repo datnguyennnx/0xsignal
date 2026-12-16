@@ -18,14 +18,11 @@ import {
 } from "../components/market-header-values";
 import { CAPSULE_CLASS, MarketSelectorButton } from "./market-selector-button";
 
-/* The frame stays transparent: the selector, the readout and each action are their own pill on
-   the shared glass recipe, so all of them track the global material dials instead of a bar copy. */
 const HEADER_CLASS =
   "sticky top-0 z-(--z-bar) flex h-[56px] min-w-0 shrink-0 items-center gap-(--control-gap)";
 const MARKET_GROUP_CLASS = "flex min-w-0 flex-1 items-center gap-(--space-1)";
 const SYMBOL_GROUP_CLASS = "flex shrink-0 items-center gap-(--control-gap)";
-/** The readout is glass like the selector, so the number carries the same pill silhouette. */
-const CHANGE_PILL = surfaceAttrs({ role: "pill" });
+const CHANGE_SURFACE = surfaceAttrs({ role: "control" });
 
 interface MobileMarketHeaderProps {
   readonly symbol: string;
@@ -101,7 +98,7 @@ export function MobileMarketHeader({
           </div>
         ) : (
           <span
-            {...CHANGE_PILL}
+            {...CHANGE_SURFACE}
             ref={lightRef}
             data-mobile-change
             data-shape="capsule"

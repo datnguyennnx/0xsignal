@@ -1,9 +1,14 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { normalizeSymbol } from "@0xsignal/shared";
 
+import type { TradeTick } from "@/core/market-stream-port";
 import { isSigFigs } from "@/core/utils/formatters";
 import { orderbookStoreKey } from "@/features/trade/lib/orderbook-book";
-import { useOrderbookData, useStoredMidPrice, useTrades } from "@/stores/use-market-data-store";
+import {
+  useMarketDataStore,
+  useStoredMidPrice,
+  type MarketDataState,
+} from "@/stores/use-market-data-store";
 import { useTradeUIStore } from "@/stores/use-trade-ui-store";
 
 export type LastPriceTone = "up" | "down" | "neutral";
@@ -21,50 +26,70 @@ const TONE_CLASS: Readonly<Record<LastPriceTone, string>> = {
 
 export const lastPriceToneClass = (tone: LastPriceTone): string => TONE_CLASS[tone];
 
-/** The store already carries the top of book its own streams feed; this reads it, it opens none. */
+const positiveOrUndefined = (value: number | undefined): number | undefined =>
+  value !== undefined && value > 0 ? value : undefined;
+
+/** Reads top-of-book primitives from the stream-owned store; it opens and retains no book. */
 export function useBestBidAsk(symbol: string): TopOfBook {
   const coin = useMemo(() => normalizeSymbol(symbol), [symbol]);
   const nSigFigs = useTradeUIStore((state) => state.nSigFigs);
-  const book = useOrderbookData(orderbookStoreKey(coin, isSigFigs(nSigFigs) ? nSigFigs : null));
+  const key = orderbookStoreKey(coin, isSigFigs(nSigFigs) ? nSigFigs : null);
+  const bestBid = useMarketDataStore((state) =>
+    positiveOrUndefined(state.orderbookData[key]?.bids[0]?.price),
+  );
+  const bestAsk = useMarketDataStore((state) =>
+    positiveOrUndefined(state.orderbookData[key]?.asks[0]?.price),
+  );
 
-  return useMemo(() => {
-    const bestBid = book?.bids.reduce((best, level) => Math.max(best, level.price), 0) ?? 0;
-    const bestAsk =
-      book?.asks.reduce(
-        (best, level) => (best === 0 ? level.price : Math.min(best, level.price)),
-        0,
-      ) ?? 0;
-    return {
-      bestBid: bestBid > 0 ? bestBid : undefined,
-      bestAsk: bestAsk > 0 ? bestAsk : undefined,
-    };
-  }, [book]);
+  return useMemo(() => ({ bestBid, bestAsk }), [bestBid, bestAsk]);
+}
+
+interface MidToneState {
+  readonly mid: number | undefined;
+  readonly tone: LastPriceTone;
+}
+
+const INITIAL_MID_STATE: MidToneState = { mid: undefined, tone: "neutral" };
+
+const selectLatestTrade = (state: MarketDataState, coin: string): TradeTick | undefined =>
+  coin === "" ? undefined : state.trades[coin]?.[0];
+
+function toneFromMid(current: MidToneState, mid: number): LastPriceTone {
+  if (current.mid === undefined || mid === current.mid) return current.tone;
+  return mid > current.mid ? "up" : "down";
+}
+
+function resolveMidState(current: MidToneState, mid: number | undefined): MidToneState {
+  if (mid === undefined || mid === current.mid) return current;
+  return { mid, tone: toneFromMid(current, mid) };
+}
+
+const hitsAsk = (trade: TradeTick, bestAsk: number | undefined): boolean =>
+  trade.side === "buy" || (bestAsk !== undefined && trade.px >= bestAsk);
+
+const hitsBid = (trade: TradeTick, bestBid: number | undefined): boolean =>
+  trade.side === "sell" || (bestBid !== undefined && trade.px <= bestBid);
+
+function resolveTradeTone(
+  trade: TradeTick | undefined,
+  { bestBid, bestAsk }: TopOfBook,
+): LastPriceTone | undefined {
+  if (trade === undefined) return undefined;
+  if (hitsAsk(trade, bestAsk)) return "up";
+  if (hitsBid(trade, bestBid)) return "down";
+  return undefined;
 }
 
 /**
  * Tones the last price the way a tape does: the newest trade's side against the book it hit, and
  * the mid's previous value when no tape has arrived.
  */
-export function useLastPriceTone(symbol: string, { bestBid, bestAsk }: TopOfBook): LastPriceTone {
+export function useLastPriceTone(symbol: string, top: TopOfBook): LastPriceTone {
   const coin = useMemo(() => normalizeSymbol(symbol), [symbol]);
-  const lastTrade = useTrades(coin)?.[0];
+  const lastTrade = useMarketDataStore((state) => selectLatestTrade(state, coin));
   const mid = useStoredMidPrice(coin);
-  const previousMidRef = useRef<number | null>(null);
-  const [midTone, setMidTone] = useState<LastPriceTone>("neutral");
-
-  useEffect(() => {
-    if (mid === undefined) return;
-    const previous = previousMidRef.current;
-    previousMidRef.current = mid;
-    if (previous === null || mid === previous) return;
-    setMidTone(mid > previous ? "up" : "down");
-  }, [mid]);
-
-  if (lastTrade !== undefined) {
-    if (lastTrade.side === "buy" || (bestAsk !== undefined && lastTrade.px >= bestAsk)) return "up";
-    if (lastTrade.side === "sell" || (bestBid !== undefined && lastTrade.px <= bestBid))
-      return "down";
-  }
-
-  return midTone;
+  const [midState, setMidState] = useState<MidToneState>(INITIAL_MID_STATE);
+  const nextState = resolveMidState(midState, mid);
+  if (nextState !== midState) setMidState(nextState);
+  return resolveTradeTone(lastTrade, top) ?? nextState.tone;
 }

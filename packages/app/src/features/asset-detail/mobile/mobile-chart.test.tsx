@@ -312,6 +312,7 @@ describe("mobile chart composition", () => {
       "1h",
       "4h",
       "1D",
+      "More",
     ]);
     expect(presets.getByRole("button", { name: "1h" }).getAttribute("aria-pressed")).toBe("true");
 
@@ -320,11 +321,42 @@ describe("mobile chart composition", () => {
     expect(presets.getByRole("button", { name: "4h" }).getAttribute("aria-pressed")).toBe("true");
     expect(presets.getByRole("button", { name: "1h" }).getAttribute("aria-pressed")).toBe("false");
 
-    const more = presets.getByRole("combobox", { name: "More intervals" }) as HTMLSelectElement;
-    expect(more.value).toBe("");
-    fireEvent.change(more, { target: { value: "5m" } });
+    // Contract update: More opens the card sheet, not an anchored menu or native select.
+    const more = presets.getByRole("button", { name: /^More intervals/ });
+    expect(more.textContent).toContain("More");
+    expect(more.getAttribute("aria-haspopup")).toBe("dialog");
+    expect(more.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(more);
+    expect(more.getAttribute("aria-expanded")).toBe("true");
+    const intervalSheet = view.getByRole("dialog", { name: "More intervals" });
+    expect(intervalSheet.dataset.presentation).toBe("sheet");
+    expect(view.queryByRole("menu")).toBeNull();
+    const intervalGroup = within(intervalSheet).getByRole("radiogroup", { name: "More intervals" });
+    const intervalRadios = within(intervalGroup).getAllByRole("radio") as HTMLInputElement[];
+    expect(intervalRadios.every((radio) => radio.type === "radio")).toBe(true);
+    expect(
+      intervalRadios.map((radio) => radio.closest('[data-slot="choice-card"]')?.textContent),
+    ).toEqual(["1m", "5m", "30m", "2h", "8h", "12h", "1W"]);
+    expect(within(intervalGroup).queryByRole("radio", { name: "More" })).toBeNull();
+    expect(intervalRadios.filter((radio) => radio.checked)).toHaveLength(0);
+    expect(intervalGroup.querySelector('[data-slot="choice-card-check"]')).toBeNull();
+    fireEvent.click(within(intervalGroup).getByRole("radio", { name: "5m" }));
     expect(onIntervalChange).toHaveBeenCalledWith("5m");
-    expect(more.value).toBe("5m");
+    expect(more.textContent).toContain("5m");
+    expect(more.getAttribute("aria-expanded")).toBe("false");
+    expect(view.queryByRole("dialog") === null).toBe(true);
+
+    fireEvent.click(more);
+    const reopened = view.getByRole("dialog", { name: "More intervals" });
+    const reopenedGroup = within(reopened).getByRole("radiogroup", { name: "More intervals" });
+    expect(
+      (within(reopenedGroup).getByRole("radio", { name: "5m" }) as HTMLInputElement).checked,
+    ).toBe(true);
+    expect(
+      reopenedGroup.querySelectorAll<HTMLInputElement>('input[type="radio"]:checked'),
+    ).toHaveLength(1);
+    expect(reopenedGroup.querySelector('[data-slot="choice-card-check"]')).toBeNull();
+    expect(within(reopenedGroup).queryByRole("radio", { name: "More" })).toBeNull();
 
     for (const label of ["MA", "EMA", "BOLL", "MACD", "RSI"]) {
       expect(toolbar().queryByRole("button", { name: label })).toBeNull();
@@ -615,12 +647,13 @@ describe("mobile chart tap-to-inspect", () => {
 
 describe("chart OHLC presentation", () => {
   test("keeps the shared capsule by default and drops it when the mobile host opts out", () => {
+    const capsule = '[data-role="control"][data-shape="capsule"]';
     const shared = renderDom(sharedCanvas());
-    expect(shared.container.querySelector('[data-role="overlay"]') === null).toBe(false);
+    expect(shared.container.querySelector(capsule) === null).toBe(false);
     shared.unmount();
 
     const optedOut = renderDom(sharedCanvas(false));
-    expect(optedOut.container.querySelector('[data-role="overlay"]') === null).toBe(true);
+    expect(optedOut.container.querySelector(capsule) === null).toBe(true);
     optedOut.unmount();
   });
 });

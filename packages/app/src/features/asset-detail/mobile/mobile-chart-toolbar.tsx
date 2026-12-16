@@ -1,7 +1,6 @@
 import { memo } from "react";
-import { ChevronDown } from "lucide-react";
 import { cn } from "cn";
-import { NativeSelectOption } from "@/components/ui/native-select";
+import { Picker } from "@/components/ui/picker";
 import { ALL_INTERVALS } from "@/features/chart/utils/constants";
 
 interface MobileChartToolbarProps {
@@ -11,20 +10,12 @@ interface MobileChartToolbarProps {
   onToggleVolume: () => void;
 }
 
-interface IntervalOption {
-  value: string;
-  label: string;
-}
-
 const PRESET_INTERVAL_VALUES = new Set(["15m", "1h", "4h", "1d"]);
 const PRESET_INTERVAL_OPTIONS = ALL_INTERVALS.filter((option) =>
   PRESET_INTERVAL_VALUES.has(option.value),
 );
 const MORE_INTERVAL_OPTIONS = ALL_INTERVALS.filter(
   (option) => !PRESET_INTERVAL_VALUES.has(option.value),
-);
-const INTERVAL_LABELS = new Map<string, string>(
-  ALL_INTERVALS.map((option) => [option.value, option.label]),
 );
 
 const CHIP_CLASS =
@@ -37,54 +28,8 @@ function chipClass(active: boolean): string {
   );
 }
 
-interface FlatIntervalSelectProps {
-  ariaLabel: string;
-  value: string;
-  label: string;
-  options: readonly IntervalOption[];
-  placeholderLabel?: string | undefined;
-  onChange: (interval: string) => void;
-}
-
-function FlatIntervalSelect({
-  ariaLabel,
-  value,
-  label,
-  options,
-  placeholderLabel,
-  onChange,
-}: FlatIntervalSelectProps) {
-  return (
-    <div className="relative inline-flex h-[2.125rem] shrink-0 items-center">
-      <select
-        aria-label={ariaLabel}
-        value={value}
-        onChange={(event) => {
-          onChange(event.target.value);
-        }}
-        className="absolute inset-x-0 top-1/2 h-(--hit-min) min-h-[2.125rem] w-full -translate-y-1/2 cursor-pointer appearance-none bg-transparent text-transparent"
-      >
-        {placeholderLabel === undefined ? null : (
-          <NativeSelectOption value="" disabled>
-            {placeholderLabel}
-          </NativeSelectOption>
-        )}
-        {options.map((option) => (
-          <NativeSelectOption key={option.value} value={option.value}>
-            {option.label}
-          </NativeSelectOption>
-        ))}
-      </select>
-      <span
-        aria-hidden="true"
-        className="pointer-events-none inline-flex h-[2.125rem] items-center gap-0.5 px-1 type-control font-semibold text-foreground tabular-nums"
-      >
-        {label}
-        <ChevronDown className="size-icon-sm text-muted-foreground" />
-      </span>
-    </div>
-  );
-}
+const MORE_TRIGGER_CLASS =
+  "hit-area h-[2.125rem] min-w-(--hit-min) shrink-0 justify-center rounded-chip px-1 type-control font-medium tabular-nums";
 
 interface ChartPresentationControlsProps {
   volumeVisible: boolean;
@@ -121,7 +66,6 @@ export const MobileChartToolbar = memo(function MobileChartToolbar({
   volumeVisible,
   onToggleVolume,
 }: MobileChartToolbarProps) {
-  const intervalLabel = INTERVAL_LABELS.get(interval) ?? interval;
   const isPreset = PRESET_INTERVAL_VALUES.has(interval);
 
   return (
@@ -141,13 +85,19 @@ export const MobileChartToolbar = memo(function MobileChartToolbar({
               {option.label}
             </button>
           ))}
-          <FlatIntervalSelect
-            ariaLabel="More intervals"
+          <Picker
+            label="More intervals"
             value={isPreset ? "" : interval}
-            label={isPreset ? "More" : intervalLabel}
             options={MORE_INTERVAL_OPTIONS}
-            placeholderLabel="More"
             onChange={onIntervalChange}
+            presentation="choice"
+            placeholder="More"
+            className={cn(
+              MORE_TRIGGER_CLASS,
+              isPreset
+                ? "bg-transparent text-muted-foreground hover:text-foreground"
+                : "bg-(--selected-fill) text-foreground",
+            )}
           />
         </fieldset>
 

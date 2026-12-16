@@ -457,10 +457,14 @@ describe("flat trade guards", () => {
       expect(card.dataset.glass).toBeUndefined();
     }
 
-    const visibleGlass = [...view.container.querySelectorAll<HTMLElement>("[data-glass]")].filter(
-      (node) => node.closest("[hidden]") === null,
-    );
-    expect(visibleGlass.length).toBeLessThanOrEqual(3);
+    const visibleGlass = [
+      ...view.container.querySelectorAll<HTMLElement>("[data-material]"),
+    ].filter((node) => node.closest("[hidden]") === null);
+    expect(visibleGlass).toHaveLength(2);
+    for (const node of visibleGlass) {
+      expect(node.dataset.role).toBe("pill");
+      expect(node.closest("[data-mobile-top-bar]")).not.toBeNull();
+    }
   });
 
   test("the chart view stacks the session, chart and chart-trade cards and floats no bar", () => {
@@ -568,7 +572,19 @@ describe("flat trade guards", () => {
     expect(view.container.querySelectorAll("[data-testid='mobile-quick-order']")).toHaveLength(1);
     expect(within(view.getByTestId("mobile-quick-order")).queryByRole("tab")).toBeNull();
     expect(view.container.querySelector("[data-orderbook-last]")!.className).toContain(
-      "text-data-up",
+      "text-trade-up",
     );
+  });
+
+  test("a pushed page drops the compact book, quick order and account while keeping one chart", () => {
+    const view = renderTrade("/trade/BTC?view=picker");
+
+    expect(chartMounts).toBe(1);
+    expect(view.container.querySelectorAll("[data-mobile-chart]")).toHaveLength(1);
+    expect(
+      view.container.querySelector('[data-orderbook-panel][data-layout="compact"]'),
+    ).toBeNull();
+    expect(view.queryByTestId("mobile-quick-order")).toBeNull();
+    expect(view.container.querySelector("[data-account-sections]")).toBeNull();
   });
 });

@@ -29,7 +29,6 @@ import type { TradeTick } from "@/features/trade/lib/trade-tick";
 import type { PositionRow } from "@/features/trade/components/positions-table";
 import { MobileShell } from "@/layouts/mobile/mobile-shell";
 import { defaultInstrumentPath } from "@/lib/route-registry";
-import { NAV_ROUTES } from "@/lib/routes";
 
 import { market, stubFetch } from "@/test/fixtures";
 import { CONNECT_WALLET_KEYS, useAppStore } from "@/stores/use-app-store";
@@ -180,7 +179,7 @@ const DESKTOP_ACTIONS: readonly DesktopAction[] = [
     id: "chart.more-timeframes",
     region: "chart",
     desktopTrigger: "chart-header.tsx:46-69",
-    mobile: { kind: "role", role: "combobox", name: "More intervals" },
+    mobile: { kind: "role", role: "button", name: /^More intervals/ },
   },
   {
     id: "chart.alerts",
@@ -271,11 +270,7 @@ const DESKTOP_ACTIONS: readonly DesktopAction[] = [
     id: "book.precision",
     region: "book",
     desktopTrigger: "orderbook-toolbar.tsx:44-57",
-    mobile: {
-      status: "absent",
-      reason:
-        "Desktop keeps the Price precision select; the flat mobile book has no precision or aggregation control in the root or the detail.",
-    },
+    mobile: { kind: "role", role: "button", name: /^Price precision/, scope: "book" },
   },
   {
     id: "book.row-detail",
@@ -323,7 +318,7 @@ const DESKTOP_ACTIONS: readonly DesktopAction[] = [
   {
     id: "trade.margin-mode.confirm",
     region: "trade",
-    desktopTrigger: "margin-mode-modal.tsx:80-85",
+    desktopTrigger: "order-form-controller.tsx:230-232",
     mobile: { kind: "role", role: "button", name: /set (isolated|cross)/i, scope: "overlay" },
   },
   {
@@ -342,7 +337,7 @@ const DESKTOP_ACTIONS: readonly DesktopAction[] = [
     id: "trade.order-type",
     region: "trade",
     desktopTrigger: "order-form-fields.tsx:154-173",
-    mobile: { kind: "role", role: "button", name: /order type|^market/i, scope: "trade" },
+    mobile: { kind: "role", role: "button", name: /^Order type: /, scope: "trade" },
   },
   {
     id: "trade.side",
@@ -366,7 +361,7 @@ const DESKTOP_ACTIONS: readonly DesktopAction[] = [
     id: "trade.size-asset",
     region: "trade",
     desktopTrigger: "order-size-field.tsx:90-106",
-    mobile: { kind: "role", role: "combobox", name: "Size asset", scope: "trade" },
+    mobile: { kind: "role", role: "button", name: /^Size asset:/, scope: "trade" },
   },
   {
     id: "trade.size-slider",
@@ -1233,7 +1228,6 @@ describe("desktop action parity matrix", () => {
       "book.depth-aggregation",
       "book.desktop-mid-price-field",
       "book.mark-price",
-      "book.precision",
       "positions.add-margin",
       "positions.remove-margin",
       "positions.twap-entry",
@@ -1278,7 +1272,7 @@ describe("flat trade root", () => {
     // The compact book prints the last price only; the seeded trade is a buy, so it reads up.
     const lastPrice = assertMappedRow("book.last-price");
     expect(lastPrice.textContent).toBe("100.00");
-    expect(lastPrice.className).toContain("text-data-up");
+    expect(lastPrice.className).toContain("text-trade-up");
     expect(lastPrice.className).toContain("tabular-nums");
     expect(document.querySelector("[data-orderbook-mark]")).toBeNull();
   });
@@ -1295,7 +1289,8 @@ describe("header parity", () => {
     expect(view.getByTestId("mobile-trade-screen").dataset.mode).toBe("picker");
     assertMappedRow("header.market-picker.search");
     assertMappedRow("header.market-picker.category");
-    assertMappedRow("header.market-picker.sort");
+    const sort = assertMappedRow("header.market-picker.sort");
+    expect(sort.getAttribute("aria-haspopup")).toBe("dialog");
     assertMappedRow("header.market-picker.select");
   });
 
@@ -1337,7 +1332,8 @@ describe("chart parity", () => {
     expect(within(toolbar!).getByRole("group", { name: "Chart interval" })).not.toBeNull();
     expect(within(toolbar!).getByRole("button", { name: "Volume" })).not.toBeNull();
     assertMappedRow("chart.timeframe-presets");
-    assertMappedRow("chart.more-timeframes");
+    const moreIntervals = assertMappedRow("chart.more-timeframes");
+    expect(moreIntervals.getAttribute("aria-haspopup")).toBe("dialog");
     assertMappedRow("chart.price-click-alert");
     assertMappedRow("chart.tap-inspect-ohlc");
     assertMappedRow("chart.zoom-pan");
@@ -1455,6 +1451,12 @@ describe("book parity", () => {
     expect(compact!.querySelectorAll('[data-book-side="ask"] [data-orderbook-row]').length).toBe(2);
     expect(compact!.querySelectorAll('[data-book-side="bid"] [data-orderbook-row]').length).toBe(2);
 
+    const precision = assertMappedRow("book.precision");
+    expect(precision.tagName).toBe("BUTTON");
+    expect(precision.getAttribute("aria-haspopup")).toBe("dialog");
+    expect(document.querySelector('[data-presentation="sheet"]')).toBeNull();
+    expect(document.querySelector('[role="menu"]')).toBeNull();
+
     fireEvent.click(compact!.querySelector("[data-orderbook-open-view]")!);
 
     await waitFor(() => {
@@ -1510,20 +1512,33 @@ describe("trade parity", () => {
     assertMappedRow("trade.wallet-prompt");
     expect(walletMounts).toContain(CONNECT_WALLET_KEYS.tradeOrderForm);
 
-    const typeChip = assertMappedRow("trade.order-type");
-    expect(typeChip.getAttribute("aria-haspopup")).toBe("listbox");
-    expect(typeChip.getAttribute("aria-expanded")).toBe("false");
-    expect(typeChip.textContent ?? "").toContain("Market");
+    const orderType = assertMappedRow("trade.order-type");
+    expect(orderType.dataset.slot).toBe("picker-trigger");
+    expect(orderType.getAttribute("aria-haspopup")).toBe("dialog");
+    expect(orderType.getAttribute("aria-expanded")).toBe("false");
+    expect(orderType.getAttribute("aria-label")).toBe("Order type: Market");
 
-    fireEvent.click(typeChip);
-    expect(typeChip.getAttribute("aria-expanded")).toBe("true");
-    const typeList = quick.getByRole("listbox");
-    expect(within(typeList).getAllByRole("option")).toHaveLength(2);
-    fireEvent.click(within(typeList).getByRole("option", { name: "Limit" }));
-    expect(typeChip.getAttribute("aria-expanded")).toBe("false");
-    expect(typeChip.textContent ?? "").toContain("Limit");
+    fireEvent.click(orderType);
+    const typeSheet = view.getByRole("dialog", { name: "Order type" });
+    const typeGroup = within(typeSheet).getByRole("radiogroup", { name: "Order type" });
+    const typeRadios = within(typeGroup).getAllByRole("radio") as HTMLInputElement[];
+    expect(typeRadios.every((radio) => radio.type === "radio")).toBe(true);
+    expect(
+      typeRadios.map((radio) => radio.closest('[data-slot="choice-card"]')?.textContent),
+    ).toEqual(["Market", "Limit"]);
+    expect(
+      (within(typeGroup).getByRole("radio", { name: "Market" }) as HTMLInputElement).checked,
+    ).toBe(true);
+    expect(typeGroup.querySelector('[data-slot="choice-card-check"]')).toBeNull();
+    fireEvent.click(within(typeGroup).getByRole("radio", { name: "Limit" }));
+    expect(orderType.getAttribute("aria-label")).toBe("Order type: Limit");
+    expect(orderType.getAttribute("aria-expanded")).toBe("false");
+    expect(view.queryByRole("menu") === null).toBe(true);
+    expect(quick.queryByRole("radiogroup", { name: "Order type" }) === null).toBe(true);
+    expect(quick.queryByRole("listbox") === null).toBe(true);
     assertMappedRow("trade.limit-price");
     expect((quick.getByLabelText("Price") as HTMLInputElement).disabled).toBe(false);
+    expect(assertMappedRow("trade.size-asset").getAttribute("aria-haspopup")).toBe("dialog");
 
     fireEvent.click(quick.getByRole("button", { name: /^Sell/ }));
     fireEvent.change(quick.getByLabelText("Price"), { target: { value: "120" } });
@@ -1566,7 +1581,8 @@ describe("trade parity", () => {
     expect(sheet.dataset.detent).toBe("medium");
     expect(trigger.getAttribute("aria-expanded")).toBe("true");
     expect(sheet.querySelector("[data-sheet-footer]")).toBeNull();
-    expect(within(sheet).queryByRole("button", { name: /^close$/i }) === null).toBe(true);
+    expect(within(sheet).queryByRole("button", { name: /^close$/i })).toBeNull();
+    expect(sheet.querySelector('[data-slot="sheet-header-close"]')).toBeNull();
     expect(sheet.querySelector("[data-sheet-drag-handle]")).not.toBeNull();
 
     const tpSl = within(sheet);
@@ -1704,7 +1720,7 @@ describe("positions parity", () => {
 });
 
 describe("bottom nav parity", () => {
-  test("draws four destinations plus a separate right menu button", () => {
+  test("draws four destinations plus a separate menu island", () => {
     const view = renderAssetDetail({}, "/trade/BTC", true);
     const shell = mobileShell(view);
     const main = view.getByRole("main");
@@ -1721,37 +1737,35 @@ describe("bottom nav parity", () => {
     expect(menu).not.toBeNull();
     expect(nav.contains(menu!)).toBe(false);
 
-    const destinations = [...nav.querySelectorAll<HTMLElement>("a[href], button")].filter(
-      (control) => control !== menu,
-    );
-    expect(destinations).toHaveLength(4);
-    const [wallet, alerts, settings, home] = destinations.map(controlLabel);
-    expect(wallet!).toMatch(/wallet/i);
-    expect(alerts!).toContain("Alerts");
-    expect(settings!).toContain("Settings");
-    expect(home).toContain("Home");
+    const controls = [...nav.querySelectorAll<HTMLElement>("a[href], button")];
+    expect(controls).toHaveLength(4);
+    const labels = controls.map(controlLabel);
+    expect(labels).toEqual(["Calendar", "Whales", "Portfolio", "Home"]);
     expect(within(nav).getByRole("link", { name: "Home" }).getAttribute("href")).toBe(
       defaultInstrumentPath(),
     );
-    expect(within(nav).queryByRole("link", { name: /^Trade$/ })).toBeNull();
-    expect(within(nav).queryByRole("link", { name: /^Portfolio$/ })).toBeNull();
+    expect(menu!.getAttribute("aria-haspopup")).toBe("dialog");
+    expect(menu!.getAttribute("aria-label")).toBe("Menu");
   });
 
-  test("the separate right menu button opens the four-page panel", () => {
+  test("the menu island opens the page menu sheet", () => {
     const view = renderAssetDetail({}, "/trade/BTC", true);
     const trigger = view.container.querySelector<HTMLElement>("[data-menu-trigger]");
     expect(trigger).not.toBeNull();
     fireEvent.click(trigger!);
 
     const sheet = view.getByRole("dialog");
+    expect(sheet.getAttribute("aria-label")).toBe("Menu");
     expect(sheet.dataset.sheet).toBe("menu");
-    const scrim = view.container.querySelector("[data-overlay-backdrop], .mobile-menu-scrim");
+    const scrim = view.container.querySelector("[data-overlay-backdrop]");
     expect(scrim).not.toBeNull();
-    const links = within(sheet).getAllByRole("link");
-    expect(links.map((link) => link.getAttribute("href"))).toEqual(
-      NAV_ROUTES.map((route) => route.path),
-    );
-    expect(links).toHaveLength(4);
+    expect(within(sheet).queryByRole("searchbox")).toBeNull();
+    expect(
+      [...sheet.querySelectorAll<HTMLElement>("[data-page]")].map((row) => row.dataset.page),
+    ).toEqual(["search", "wallet", "/alerts", "/settings"]);
+    expect(sheet.querySelectorAll("[data-row-subtitle]")).toHaveLength(4);
+    expect(within(sheet).getByText("Search")).toBeDefined();
+    expect(within(sheet).getByText("Settings")).toBeDefined();
   });
 
   test("hides the bottom nav in the chart state and on pushed pages", () => {
