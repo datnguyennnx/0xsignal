@@ -11,8 +11,7 @@ const USER_CHANGE_REASONS: ReadonlySet<SliderRootChangeEventReason> = new Set([
   "track-press",
 ]);
 
-// The thumb is a glass bead floating over the brand range, so the fill reads through; the track stays content.
-const THUMB_GLASS = surfaceAttrs({ role: "pill" });
+const THUMB_SURFACE = surfaceAttrs({ role: "control" });
 
 /** Edge-aligned thumbs stay hidden until Base UI measures layout; zero-layout hosts never measure. */
 function prepareThumbInput(input: HTMLInputElement | null): void {
@@ -76,13 +75,13 @@ function Slider({
         <SliderPrimitive.Thumb
           data-slot="slider-thumb"
           data-shape="circle"
-          {...THUMB_GLASS}
+          {...THUMB_SURFACE}
           ref={thumbRef}
           aria-label={ariaLabel}
           aria-labelledby={ariaLabelledBy}
           aria-valuetext={ariaValueText}
           inputRef={prepareThumbInput}
-          className="hit-area relative block size-icon shrink-0 [--surface-fill:var(--slider-thumb-fill)] select-none focus-has disabled:pointer-events-none"
+          className="hit-area relative block size-3.5 shrink-0 ring-1 ring-(--border-subtle) shadow-(--shadow-e1) [--surface-fill:var(--slider-thumb-fill)] select-none focus-has disabled:pointer-events-none"
         />
       </SliderPrimitive.Control>
     </SliderPrimitive.Root>

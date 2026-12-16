@@ -73,8 +73,9 @@ const tabsTriggerVariants = cva(
   {
     variants: {
       variant: {
-        default: "group-data-[variant=default]/tabs-list:h-[calc(100%-2*var(--seg-inset))]",
-        line: "h-control flex-none rounded-none border-b-2 py-0 shadow-none data-active:border-b-brand data-active:bg-transparent data-active:shadow-none data-active:text-foreground",
+        default:
+          "group-data-[variant=default]/tabs-list:h-[calc(100%-2*var(--seg-inset))] border-b-2 border-b-transparent hover:bg-(--state-hover-fill) data-active:border-b-(--selected-ink) data-active:bg-(--selected-fill) data-active:text-(--state-selected-ink) data-active:hover:bg-(--selected-fill)",
+        line: "h-control flex-none rounded-none border-b-2 py-0 shadow-none data-active:border-b-brand data-active:bg-transparent data-active:shadow-none data-active:text-(--selected-ink)",
       },
     },
     defaultVariants: {

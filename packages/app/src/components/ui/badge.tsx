@@ -12,8 +12,9 @@ const badgeVariants = cva(
         secondary: "bg-secondary text-secondary-foreground [a]:hover:bg-secondary/80",
         destructive:
           "bg-semantic-danger-bg border-semantic-danger-border text-semantic-danger-text [a]:hover:bg-destructive/25",
-        outline: "border-border text-foreground [a]:hover:bg-muted [a]:hover:text-muted-foreground",
-        ghost: "hover:bg-muted hover:text-muted-foreground",
+        outline:
+          "border-border text-foreground [a]:hover:bg-(--state-hover-fill) [a]:hover:text-muted-foreground",
+        ghost: "hover:bg-(--state-hover-fill) hover:text-muted-foreground",
         link: "text-primary underline-offset-4 hover:underline",
       },
     },

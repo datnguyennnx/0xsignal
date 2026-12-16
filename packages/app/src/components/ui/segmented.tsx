@@ -10,11 +10,7 @@ import { surfaceAttrs } from "@/components/surface/surface-attrs";
 
 const TRACK_SURFACE = surfaceAttrs({ role: "well" });
 const CELL_SURFACE = surfaceAttrs({ role: "control" });
-// The one glass element in the control: a thin lit pill travelling over the recessed track.
-const PILL_GLASS = surfaceAttrs({ role: "pill" });
-// The indicator's own rule paints --state-selected-fill, so the T3 pill fill feeds that token:
-// the glass owns the paint, and the reduced-transparency fallback still wins the property.
-const INDICATOR_FILL = "[--state-selected-fill:var(--segmented-pill-fill)]";
+const INDICATOR_SURFACE = surfaceAttrs({ role: "control" });
 
 const subscribeClient = (): (() => void) => () => {};
 const readClient = (): boolean => true;
@@ -38,7 +34,66 @@ type SegmentedProps<T extends string> = {
   className?: string;
 };
 
-function Segmented<T extends string>({
+interface SegmentedCellProps {
+  readonly name: string;
+  readonly value: string;
+  readonly label: React.ReactNode;
+  readonly isSelected: boolean;
+  readonly disabled: boolean;
+  readonly fill: boolean;
+  readonly cellRef: React.Ref<HTMLLabelElement>;
+  readonly onSelect: (value: string) => void;
+}
+
+function SegmentedCellInner({
+  name,
+  value,
+  label,
+  isSelected,
+  disabled,
+  fill,
+  cellRef,
+  onSelect,
+}: SegmentedCellProps) {
+  return (
+    <label
+      data-segmented-value={value}
+      data-active={isSelected || undefined}
+      {...CELL_SURFACE}
+      ref={cellRef}
+      className={cn(
+        "motion-control hit-area relative inline-flex h-full min-w-0 cursor-pointer items-center justify-center gap-(--control-gap) bg-transparent bg-none px-(--control-px) font-medium shadow-none select-none data-active:text-(--state-selected-ink)",
+        fill ? "flex-1" : "flex-none",
+        "focus-has",
+        disabled ? "pointer-events-none opacity-(--state-disabled-opacity)" : undefined,
+      )}
+    >
+      <input
+        type="radio"
+        className="sr-only"
+        name={name}
+        value={value}
+        checked={isSelected}
+        disabled={disabled}
+        onChange={() => {
+          onSelect(value);
+        }}
+      />
+      <span className="min-w-0 truncate">{label}</span>
+    </label>
+  );
+}
+
+const SegmentedCell = React.memo(SegmentedCellInner);
+
+function findOptionValue<T extends string>(
+  options: readonly SegmentedOption<T>[],
+  value: string,
+): T | undefined {
+  return options.find((option) => option.value === value)?.value;
+}
+
+function SegmentedView({
   options,
   value,
   onValueChange,
@@ -47,7 +102,7 @@ function Segmented<T extends string>({
   sizing = "intrinsic",
   disabled = false,
   className,
-}: SegmentedProps<T>) {
+}: SegmentedProps<string>) {
   const name = React.useId();
   const isFill = sizing === "fill";
   const trackRef = useLightRef();
@@ -55,7 +110,17 @@ function Segmented<T extends string>({
   const indicatorLightRef = useLightRef();
   const rootRef = React.useRef<HTMLDivElement | null>(null);
   const indicatorRef = React.useRef<HTMLSpanElement | null>(null);
+  const optionsRef = React.useRef(options);
+  const valueRef = React.useRef(value);
+  const onValueChangeRef = React.useRef(onValueChange);
   const isClient = React.useSyncExternalStore(subscribeClient, readClient, readServer);
+
+  React.useLayoutEffect(() => {
+    optionsRef.current = options;
+    valueRef.current = value;
+    onValueChangeRef.current = onValueChange;
+  });
+
   const groupRef = React.useCallback(
     (node: HTMLDivElement | null) => {
       rootRef.current = node;
@@ -99,18 +164,11 @@ function Segmented<T extends string>({
     sync();
     return observeResize(group, sync);
   }, [isClient, options, value]);
-  const optionByValue = React.useMemo(
-    () => new Map<string, SegmentedOption<T>>(options.map((option) => [option.value, option])),
-    [options],
-  );
-  const handleChange = React.useCallback(
-    (event: React.ChangeEvent<HTMLInputElement>) => {
-      const option = optionByValue.get(event.currentTarget.value);
-      if (option === undefined || option.value === value) return;
-      onValueChange(option.value);
-    },
-    [onValueChange, optionByValue, value],
-  );
+  const handleSelect = React.useCallback((next: string) => {
+    const optionValue = findOptionValue(optionsRef.current, next);
+    if (optionValue === undefined || optionValue === valueRef.current) return;
+    onValueChangeRef.current(optionValue);
+  }, []);
 
   return (
     <div
@@ -124,7 +182,8 @@ function Segmented<T extends string>({
       {...TRACK_SURFACE}
       ref={groupRef}
       className={cn(
-        "relative inline-flex h-control min-w-0 max-w-full items-center bg-(--segmented-track-fill) type-control text-muted-foreground",
+        "relative inline-flex h-control min-w-0 max-w-full items-center type-control text-muted-foreground",
+        "bg-(--segmented-track-fill)",
         isFill ? "w-full" : "w-fit",
         className,
       )}
@@ -134,42 +193,48 @@ function Segmented<T extends string>({
           ref={indicatorAttachRef}
           data-slot="segmented-indicator"
           aria-hidden="true"
-          {...PILL_GLASS}
-          className={cn("segmented-indicator", INDICATOR_FILL)}
+          {...INDICATOR_SURFACE}
+          className="segmented-indicator"
         />
       )}
-      {options.map((option) => {
-        const isDisabled = disabled || option.disabled === true;
-        const isSelected = value === option.value;
-
-        return (
-          <label
-            key={option.value}
-            data-segmented-value={option.value}
-            data-active={isSelected || undefined}
-            {...CELL_SURFACE}
-            ref={cellRef}
-            className={cn(
-              "motion-control hit-area relative inline-flex h-full min-w-0 cursor-pointer items-center justify-center gap-(--control-gap) data-active:bg-transparent px-(--control-px) font-medium select-none",
-              isFill ? "flex-1" : "flex-none",
-              "focus-has",
-              isDisabled ? "pointer-events-none opacity-(--state-disabled-opacity)" : undefined,
-            )}
-          >
-            <input
-              type="radio"
-              className="sr-only"
-              name={name}
-              value={option.value}
-              checked={isSelected}
-              disabled={isDisabled}
-              onChange={handleChange}
-            />
-            <span className="min-w-0 truncate">{option.label}</span>
-          </label>
-        );
-      })}
+      {options.map((option) => (
+        <SegmentedCell
+          key={option.value}
+          name={name}
+          value={option.value}
+          label={option.label}
+          isSelected={value === option.value}
+          disabled={disabled || option.disabled === true}
+          fill={isFill}
+          cellRef={cellRef}
+          onSelect={handleSelect}
+        />
+      ))}
     </div>
+  );
+}
+
+const SegmentedMemo = React.memo(SegmentedView);
+
+function Segmented<T extends string>({
+  options,
+  value,
+  onValueChange,
+  ...rest
+}: SegmentedProps<T>) {
+  const optionsRef = React.useRef(options);
+  const onValueChangeRef = React.useRef(onValueChange);
+  React.useLayoutEffect(() => {
+    optionsRef.current = options;
+    onValueChangeRef.current = onValueChange;
+  });
+  const handleValueChange = React.useCallback((next: string) => {
+    const optionValue = findOptionValue(optionsRef.current, next);
+    if (optionValue !== undefined) onValueChangeRef.current(optionValue);
+  }, []);
+
+  return (
+    <SegmentedMemo {...rest} options={options} value={value} onValueChange={handleValueChange} />
   );
 }
 

@@ -4,7 +4,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { cleanup, renderDom, renderMarkup } from "../../../test/render";
+import { cleanup, fireEvent, renderDom, renderMarkup } from "../../../test/render";
 import { ChartHeader } from "../../features/chart/components/chart-header";
 import { Segmented, type SegmentedOption } from "./segmented";
 
@@ -58,6 +58,88 @@ describe("segmented indicator", () => {
     );
 
     expect(view.container.querySelectorAll('[data-slot="segmented-indicator"]')).toHaveLength(1);
+  });
+
+  test("renders the selected pill as a non-glass content control", () => {
+    const view = renderDom(
+      <Segmented options={OPTIONS} value="one" onValueChange={() => {}} aria-label="View" />,
+    );
+
+    const track = view.container.querySelector<HTMLElement>('[data-slot="segmented"]');
+    expect(track?.dataset.role).toBe("well");
+    expect(Object.hasOwn(track?.dataset ?? {}, "material")).toBe(false);
+    expect(track?.className).toContain("bg-(--segmented-track-fill)");
+
+    const indicator = view.container.querySelector<HTMLElement>(
+      '[data-slot="segmented-indicator"]',
+    );
+    expect(indicator?.dataset.role).toBe("control");
+    expect(indicator?.dataset.light).toBe("true");
+    expect(Object.hasOwn(indicator?.dataset ?? {}, "material")).toBe(false);
+    expect(Object.hasOwn(indicator?.dataset ?? {}, "elevation")).toBe(false);
+    expect(indicator?.className).toBe("segmented-indicator");
+  });
+
+  test("keeps the track on the content well with no glass variant", () => {
+    const view = renderDom(
+      <Segmented options={OPTIONS} value="one" onValueChange={() => {}} aria-label="View" />,
+    );
+
+    const track = view.container.querySelector<HTMLElement>('[data-slot="segmented"]');
+    expect(track?.dataset.role).toBe("well");
+    expect(Object.hasOwn(track?.dataset ?? {}, "material")).toBe(false);
+    expect(track?.className).toContain("bg-(--segmented-track-fill)");
+  });
+
+  test("keeps radio semantics and reports a changed option", () => {
+    const changes: string[] = [];
+    const view = renderDom(
+      <Segmented
+        options={OPTIONS}
+        value="one"
+        onValueChange={(next) => changes.push(next)}
+        aria-label="View"
+      />,
+    );
+
+    expect(view.getByRole("radiogroup", { name: "View" })).toBeDefined();
+    expect((view.getByRole("radio", { name: "One" }) as HTMLInputElement).checked).toBe(true);
+    expect((view.getByRole("radio", { name: "Two" }) as HTMLInputElement).checked).toBe(false);
+
+    fireEvent.click(view.getByRole("radio", { name: "Two" }));
+    expect(changes).toEqual(["two"]);
+  });
+
+  test("leaves sr-only radio attributes untouched when the parent rerenders", async () => {
+    const changes: string[] = [];
+    const view = renderDom(
+      <Segmented options={OPTIONS} value="one" onValueChange={() => {}} aria-label="View" />,
+    );
+    const input = view.getByRole("radio", { name: "One" }) as HTMLInputElement;
+    const records: MutationRecord[] = [];
+    const observer = new MutationObserver((list) => {
+      records.push(...list);
+    });
+    observer.observe(input, { attributes: true });
+
+    view.rerender(
+      <Segmented options={OPTIONS} value="one" onValueChange={() => {}} aria-label="View" />,
+    );
+    view.rerender(
+      <Segmented
+        options={[...OPTIONS]}
+        value="one"
+        onValueChange={(next) => changes.push(next)}
+        aria-label="View"
+      />,
+    );
+    await Promise.resolve();
+    observer.disconnect();
+
+    expect(view.getByRole("radio", { name: "One" })).toBe(input);
+    expect(records).toHaveLength(0);
+    fireEvent.click(view.getByRole("radio", { name: "Two" }));
+    expect(changes).toEqual(["two"]);
   });
 
   test("drives the chart interval from the shared segmented control", () => {

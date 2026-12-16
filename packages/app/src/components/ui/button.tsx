@@ -20,8 +20,10 @@ const buttonVariants = cva(
         accent: "bg-brand-fill text-brand-foreground hover:bg-brand-fill/90",
         outline: "text-foreground",
         secondary: "bg-secondary text-secondary-foreground",
-        ghost: "bg-transparent text-foreground",
-        dismiss: "bg-transparent text-muted-foreground hover:text-foreground",
+        ghost:
+          "bg-(--state-rest-tint) text-foreground hover:bg-(--state-hover-fill) active:bg-(--state-pressed-tint)",
+        dismiss:
+          "bg-(--state-rest-tint) text-muted-foreground hover:bg-(--state-hover-fill) hover:text-foreground active:bg-(--state-pressed-tint)",
         destructive: "bg-destructive text-destructive-foreground hover:bg-destructive/80",
         link: "text-primary underline-offset-4 hover:underline",
       },

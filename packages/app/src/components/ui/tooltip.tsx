@@ -35,7 +35,7 @@ function TooltipContent({
   ...props
 }: TooltipPrimitive.Popup.Props &
   Pick<TooltipPrimitive.Positioner.Props, "align" | "alignOffset" | "side" | "sideOffset">) {
-  const surface = surfaceAttrs({ role: "overlay" });
+  const surface = surfaceAttrs({ role: "overlay", solid: true });
 
   return (
     <TooltipPrimitive.Portal container={overlayHost()}>

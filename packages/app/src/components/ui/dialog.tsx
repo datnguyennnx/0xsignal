@@ -168,7 +168,7 @@ function DialogContent({
   style,
   ...props
 }: DialogPrimitive.Popup.Props & {
-  /** Width ladder by content shape; every layout resolves the same glass frame. */
+  /** Width ladder by content shape; every layout resolves the same solid frame. */
   layout: DialogLayoutName;
 }) {
   const runtime = React.useContext(DialogRuntimeContext);
@@ -184,7 +184,7 @@ function DialogContent({
     },
     [lightRef],
   );
-  const surface = surfaceAttrs({ role: "overlay" });
+  const surface = surfaceAttrs({ role: "overlay", solid: true });
 
   // The frame's own scale reads `--transform-origin`, so the surface leaves toward
   // the control that opened it instead of the screen centre.

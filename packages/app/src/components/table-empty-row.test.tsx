@@ -10,6 +10,13 @@ type TableEmptyRowMountProps = {
   onRetry?: (() => void) | undefined;
   emptyTitle: string;
   rows?: number;
+  loadingColumns?: readonly {
+    key: string;
+    className?: string;
+    width?: string;
+    lines?: 1 | 2;
+  }[];
+  loadingRowClassName?: string;
 };
 
 function mountEmptyRow(props: TableEmptyRowMountProps) {
@@ -53,6 +60,48 @@ describe("TableEmptyRow states", () => {
     expect(html).toContain('aria-live="polite"');
     expect(html).toContain('aria-busy="true"');
     expect(html).toContain('aria-hidden="true"');
+  });
+
+  test("loading uses the table row height without the empty-state floor", () => {
+    const html = renderMarkup(
+      <TableEmptyRow colSpan={3} status="loading" rows={2} emptyTitle="Orders" />,
+    );
+
+    expect(html.match(/\sh-\(--row-table\)/g)).toHaveLength(2);
+    expect(html).not.toContain("min-h-(--empty-min-h)");
+    expect(html).not.toContain("py-6");
+  });
+
+  test("loading aligns rows to column descriptors and a custom row height", () => {
+    const html = renderMarkup(
+      <table>
+        <tbody>
+          <TableEmptyRow
+            colSpan={3}
+            status="loading"
+            rows={2}
+            loadingColumns={[
+              { key: "rank", className: "col-num px-3", width: "w-4" },
+              { key: "user", className: "col-addr px-3", width: "w-3/4" },
+              { key: "pnl", className: "col-num px-3", width: "w-1/2", lines: 2 },
+            ]}
+            loadingRowClassName="h-12"
+            emptyTitle="Positions"
+          />
+        </tbody>
+      </table>,
+    );
+
+    expect(html.match(/<tr[^>]*class="[^"]*\bh-12\b/g)).toHaveLength(2);
+    expect(html).toContain("col-num px-3");
+    expect(html).toContain("col-addr px-3");
+    expect(html).toContain("w-4");
+    expect(html).toContain("w-3/4");
+    expect(html).toContain("w-1/2");
+    expect(html).toContain("mt-1 h-[1.2em] w-1/2 type-label");
+    expect(html).not.toContain("min-h-(--empty-min-h)");
+    expect(html).not.toContain("py-6");
+    expect(html).toContain('aria-live="polite"');
   });
 
   test("error renders the shared alert and retry affordance", () => {
