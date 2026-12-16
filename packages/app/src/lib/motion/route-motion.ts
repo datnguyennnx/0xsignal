@@ -20,6 +20,13 @@ const FALLBACK_FADE_MS = 120;
 const REST: Keyframe = { opacity: 1, transform: "none" };
 
 const inFlight = new WeakMap<Element, Animation>();
+let durations: { readonly fastMs: number; readonly slowMs: number } | null = null;
+let easing: string | null = null;
+
+export function resetRouteMotionTokenCache(): void {
+  durations = null;
+  easing = null;
+}
 
 /** A replace carries no direction, so it takes no travel: the content simply swaps. */
 export function routeMotionKind(navigationType: string): RouteMotionKind | null {
@@ -33,17 +40,41 @@ function prefersReducedMotion(): boolean {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-function token(node: Element, name: string): string {
-  return getComputedStyle(node).getPropertyValue(name).trim();
+function rootStyle(): CSSStyleDeclaration | null {
+  if (typeof document === "undefined") return null;
+  return getComputedStyle(document.documentElement);
 }
 
-function durationMs(node: Element, name: string, fallback: number): number {
-  const raw = token(node, name);
+function parseDurationMs(raw: string, fallback: number): number {
+  if (raw === "") return fallback;
   const milliseconds = raw.endsWith("ms")
     ? Number(raw.slice(0, -2))
     : Number(raw.slice(0, -1)) * 1000;
   if (!Number.isFinite(milliseconds) || milliseconds <= 0) return fallback;
   return Math.round(milliseconds);
+}
+
+function resolveTokens(reduced: boolean): { duration: number; easing: string } {
+  if (durations === null) {
+    const style = rootStyle();
+    durations = {
+      fastMs: parseDurationMs(style?.getPropertyValue("--dur-fast").trim() ?? "", FALLBACK_FADE_MS),
+      slowMs: parseDurationMs(
+        style?.getPropertyValue("--dur-slow").trim() ?? "",
+        FALLBACK_TRAVEL_MS,
+      ),
+    };
+    const spring = style?.getPropertyValue("--spring-damped").trim() ?? "";
+    if (spring === "") easing = FALLBACK_EASING;
+    else if (!reduced) easing = spring;
+  } else if (!reduced && easing === null) {
+    const spring = rootStyle()?.getPropertyValue("--spring-damped").trim() ?? "";
+    easing = spring === "" ? FALLBACK_EASING : spring;
+  }
+  return {
+    duration: reduced ? durations.fastMs : durations.slowMs,
+    easing: reduced ? FALLBACK_EASING : (easing ?? FALLBACK_EASING),
+  };
 }
 
 /** The value the node shows right now, so an interruption continues from it. */
@@ -64,14 +95,9 @@ function enter(kind: RouteMotionKind): Keyframe {
 }
 
 function start(node: Element, keyframes: Keyframe[], reduced: boolean): Animation | null {
-  const duration = reduced
-    ? durationMs(node, "--dur-fast", FALLBACK_FADE_MS)
-    : durationMs(node, "--dur-slow", FALLBACK_TRAVEL_MS);
-  const spring = reduced ? "" : token(node, "--spring-damped");
-  const easing = spring === "" ? FALLBACK_EASING : spring;
-
+  const { duration, easing: curve } = resolveTokens(reduced);
   try {
-    return node.animate(keyframes, { duration, easing });
+    return node.animate(keyframes, { duration, easing: curve });
   } catch {
     try {
       return node.animate(keyframes, { duration, easing: FALLBACK_EASING });

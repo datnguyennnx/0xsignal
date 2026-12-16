@@ -1,6 +1,6 @@
 import { useCallback, useEffect } from "react";
 import { queryClient } from "@/lib/query-client";
-import { matchRouteRecord, ROUTES } from "@/lib/routes";
+import { matchRouteRecord, ROUTES, type RouteHandle } from "@/lib/routes";
 import { queryKeys } from "@/lib/query-keys";
 import { getMarkets, getMarketPrice, getTradeAnnotation } from "@/services/api/market";
 import { normalizeSymbol, parseSymbol } from "@0xsignal/shared";
@@ -9,6 +9,9 @@ import { mapToHLInterval, type HLInterval } from "@/core/utils/hyperliquid";
 
 /** How long the idle scheduler may wait for a free window before forcing the run. */
 const IDLE_TIMEOUT_MS = 2000;
+
+/** Idle route warming waits for a long quiet beat so boot and first interaction stay uncontended. */
+export const LIGHT_IDLE_DELAY_MS = 8_000;
 
 const DEFAULT_CANDLE_INTERVAL = "1h";
 // The price query outlives boot; keeping the hook's window avoids pinning a stale ticker.
@@ -117,9 +120,32 @@ export function preloadRoute(pathname: string): void {
     .catch(() => null);
 }
 
-/** Idle-time warm of every route chunk; the dynamic imports dedupe themselves. */
-function preloadAll(): void {
-  for (const record of ROUTES) void record.handle.preload().catch(() => null);
+/** Non-heavy route handles, one per page chunk; heavy routes warm on trade intent only. */
+export function lightPreloadHandles(): readonly RouteHandle[] {
+  const seen = new Set<RouteHandle["chunk"]>();
+  const handles: RouteHandle[] = [];
+  for (const { handle } of ROUTES) {
+    if (handle.heavy === true || seen.has(handle.chunk)) continue;
+    seen.add(handle.chunk);
+    handles.push(handle);
+  }
+  return handles;
+}
+
+function preloadLightRoutes(): void {
+  for (const handle of lightPreloadHandles()) void handle.preload().catch(() => null);
+}
+
+/** Schedules the light route warm after a long quiet beat; returns the cancel. */
+export function scheduleLightPreload(): () => void {
+  let cancelIdle: (() => void) | undefined;
+  const timer = setTimeout(() => {
+    cancelIdle = scheduleIdle(preloadLightRoutes);
+  }, LIGHT_IDLE_DELAY_MS);
+  return () => {
+    clearTimeout(timer);
+    cancelIdle?.();
+  };
 }
 
 interface IntentEvent {
@@ -138,9 +164,9 @@ export function usePreloadOnIntent(): (event: IntentEvent) => void {
 }
 
 /**
- * Warms every route chunk after first paint. Market data is owned by the query
- * client's boot prefetch and coin-index loader, so this hook never fetches.
+ * Warms non-heavy route chunks after a long idle beat. Heavy routes wait for
+ * link intent; market data is owned by the query client's boot prefetch.
  */
 export function usePreloadRoutes(): void {
-  useEffect(() => scheduleIdle(preloadAll), []);
+  useEffect(() => scheduleLightPreload(), []);
 }

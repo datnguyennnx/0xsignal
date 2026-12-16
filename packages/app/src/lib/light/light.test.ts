@@ -6,7 +6,9 @@ import { createElement } from "react";
 import "../../../test/setup";
 import { cleanup, renderDom } from "../../../test/render";
 import { Dialog, DialogContent, DialogTitle } from "../../components/ui/dialog";
+import { resetLightRegistry } from "./registry";
 import { SURFACE_ROLES } from "../../components/surface/role";
+import { Surface } from "../../components/surface/surface";
 import { surfaceAttrs } from "../../components/surface/surface-attrs";
 import { DEG, LAYERS, dropOffset, resolveSun, rimOffset, shadeOffset, SUN } from "./rig";
 import { quantizeSample, sampleLight, type Rect } from "./sample";
@@ -365,26 +367,16 @@ describe("initial light", () => {
     expect(popup).not.toBeNull();
     expect(popup?.closest("#overlay-root")).not.toBeNull();
     expect(popup?.dataset.role).toBe("overlay");
-    expect(popup?.dataset.material).toBe("thick");
+    expect(popup?.dataset.light).toBe("true");
+    expect(popup?.dataset.material).toBeUndefined();
+    expect(popup?.dataset.glass).toBeUndefined();
+    expect(popup?.dataset.overlayBackdrop).toBeUndefined();
 
     const dialog = readFileSync(new URL("../../components/ui/dialog.tsx", import.meta.url), "utf8");
     expect(dialog).toContain('from "@/lib/light/use-light-ref"');
     expect(dialog).toContain("useLightRef()");
     expect(dialog).toContain("lightRef(node)");
     expect(dialog).toContain("ref={attachPopup}");
-  });
-
-  test("hands the no-backdrop fallback to the light registry", () => {
-    const glass = readFileSync(new URL("../../styles/material.css", import.meta.url), "utf8");
-    const fallbackAt = glass.indexOf("@supports not ((backdrop-filter");
-    expect(fallbackAt).toBeGreaterThan(-1);
-    expect(glass.slice(fallbackAt, fallbackAt + 600)).toContain("--surface-light: none");
-
-    const registry = readFileSync(new URL("./registry.ts", import.meta.url), "utf8");
-    expect(registry).toContain('getPropertyValue("--surface-light")');
-    expect(registry).toContain('"none"');
-    expect(registry).toContain("return null");
-    expect(registry).toContain('"[data-light], [data-material]"');
   });
 
   test("lights content and glass but never the page canvas", () => {
@@ -397,6 +389,62 @@ describe("initial light", () => {
     for (const role of ["overlay", "chrome", "pill"] as const) {
       expect(surfaceAttrs({ role })["data-light"]).toBe("true");
       expect(surfaceAttrs({ role })["data-material"]).toBeDefined();
+    }
+  });
+
+  test("mobile panes and cards skip light registration", () => {
+    const observed: Element[] = [];
+    class TrackedIntersectionObserver {
+      observe(target: Element): void {
+        observed.push(target);
+      }
+
+      unobserve(): void {}
+
+      disconnect(): void {}
+
+      takeRecords(): IntersectionObserverEntry[] {
+        return [];
+      }
+    }
+    const descriptor = Object.getOwnPropertyDescriptor(globalThis, "IntersectionObserver");
+    resetLightRegistry();
+    Object.defineProperty(globalThis, "IntersectionObserver", {
+      configurable: true,
+      writable: true,
+      value: TrackedIntersectionObserver,
+    });
+
+    try {
+      document.documentElement.dataset.shell = "mobile";
+      renderDom(
+        createElement(
+          "div",
+          null,
+          createElement(Surface, { surfaceRole: "card", id: "mobile-card" }),
+          createElement(Surface, { surfaceRole: "pane", id: "mobile-pane" }),
+          createElement(Surface, { surfaceRole: "control", id: "mobile-control" }),
+        ),
+      );
+      expect(observed.map((node) => node.id)).toEqual(["mobile-control"]);
+
+      cleanup();
+      observed.length = 0;
+      document.documentElement.dataset.shell = "desktop";
+      renderDom(
+        createElement(
+          "div",
+          null,
+          createElement(Surface, { surfaceRole: "card", id: "desktop-card" }),
+        ),
+      );
+      expect(observed.map((node) => node.id)).toEqual(["desktop-card"]);
+    } finally {
+      cleanup();
+      resetLightRegistry();
+      delete document.documentElement.dataset.shell;
+      if (descriptor === undefined) Reflect.deleteProperty(globalThis, "IntersectionObserver");
+      else Object.defineProperty(globalThis, "IntersectionObserver", descriptor);
     }
   });
 });

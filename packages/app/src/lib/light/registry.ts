@@ -23,6 +23,9 @@ import {
 const MARGIN = 64;
 const DEFAULT_HEIGHT = 4;
 const WRITE_STEP = 0.001;
+const SCROLL_SETTLE_MS = 120;
+const POINTER_STEP = 0.0025;
+const SAMPLE_VARS = ["--l-x", "--l-y", "--l-z", "--l-i", "--l-hx", "--l-hy"] as const;
 const LIGHT_STYLE_VARS: readonly string[] = [
   "--light-azimuth",
   "--light-sun-elevation",
@@ -34,12 +37,18 @@ const LIGHT_STYLE_VARS: readonly string[] = [
 interface Entry {
   node: HTMLElement;
   role: SunRole;
-  height: number;
+  height: number | null;
   sample: LightSample | null;
   rect: Rect | null;
   visible: boolean;
   stopResize: () => void;
   stopVisible: () => void;
+}
+
+interface Lit {
+  entry: Entry;
+  rect: Rect;
+  height: number;
 }
 
 const entries = new Map<HTMLElement, Entry>();
@@ -51,9 +60,11 @@ let lastTick = 0;
 let listening = false;
 let focused = true;
 let dialDirty = true;
-let frozen = false;
+let scrolling = false;
+let scrollTimer = 0;
 let pointer: PointerOffset | null = null;
 let visibility: IntersectionObserver | null = null;
+let visibilityCtor: typeof IntersectionObserver | null = null;
 let themeObserver: MutationObserver | null = null;
 let sizeObserver: ResizeObserver | null = null;
 let reduced: MediaQueryList | null = null;
@@ -97,10 +108,65 @@ function roleOf(node: HTMLElement): SunRole {
 }
 
 function readHeight(node: HTMLElement): number | null {
-  if (!node.matches("[data-light], [data-material]")) return null;
   const style = getComputedStyle(node);
-  if (style.getPropertyValue("--surface-light").trim() === "none") return null;
+  const surface = style.getPropertyValue("--surface-light").trim();
+  if (surface === "") return null;
+  if (surface === "none") return DEFAULT_HEIGHT;
   return toNumber(style.getPropertyValue("--l-h0"), DEFAULT_HEIGHT);
+}
+
+const HEIGHT_CACHE = new Map<string, number | null>();
+const HEIGHT_CONTEXT_DEPTH = 3;
+
+function attributeKey(node: HTMLElement): string {
+  return Object.keys(node.dataset)
+    .toSorted()
+    .map((name) => `${name}=${node.dataset[name] ?? ""}`)
+    .join(",");
+}
+
+function ancestryKey(node: HTMLElement): string {
+  const ancestors: string[] = [];
+  for (
+    let parent = node.parentElement;
+    parent !== null && ancestors.length < HEIGHT_CONTEXT_DEPTH;
+    parent = parent.parentElement
+  ) {
+    const { role, material, stack, shell } = parent.dataset;
+    if (
+      role === undefined &&
+      material === undefined &&
+      stack === undefined &&
+      shell === undefined
+    ) {
+      continue;
+    }
+    ancestors.push(`${role ?? ""}:${material ?? ""}:${stack ?? ""}:${shell ?? ""}`);
+  }
+  return ancestors.join(">");
+}
+
+function heightKey(node: HTMLElement): string {
+  return `${node.tagName}/${attributeKey(node)}/${ancestryKey(node)}`;
+}
+
+function heightOf(node: HTMLElement): number | null {
+  const key = heightKey(node);
+  const cached = HEIGHT_CACHE.get(key);
+  if (cached !== undefined) return cached;
+  const height = readHeight(node);
+  HEIGHT_CACHE.set(key, height);
+  return height;
+}
+
+function resolveHeight(entry: Entry): number | null {
+  entry.height ??= heightOf(entry.node);
+  return entry.height;
+}
+
+function invalidateHeights(): void {
+  HEIGHT_CACHE.clear();
+  for (const entry of entries.values()) entry.height = null;
 }
 
 function sameSample(a: LightSample, b: LightSample): boolean {
@@ -119,6 +185,13 @@ function write(entry: Entry, next: LightSample): void {
   style.setProperty("--l-i", String(next.i));
   style.setProperty("--l-hx", String(next.hx));
   style.setProperty("--l-hy", String(next.hy));
+}
+
+function clear(entry: Entry): void {
+  if (entry.sample === null) return;
+  entry.sample = null;
+  const { style } = entry.node;
+  for (const name of SAMPLE_VARS) style.removeProperty(name);
 }
 
 function quantizeTight(sample: LightSample): LightSample {
@@ -201,13 +274,11 @@ function entrySample(
   cache: Map<SunRole, Sun>,
   baseSun: Sun,
   viewport: Viewport,
+  height: number,
 ): LightSample {
-  const ceiling = quantizeSample(sampleLight(baseSun, rect, entry.height));
+  const ceiling = quantizeSample(sampleLight(baseSun, rect, height));
   const cap = ceiling.i * ceiling.z;
-  const lit = clampSample(
-    sampleLight(sky(cache, entry.role, viewport), rect, entry.height),
-    ceiling,
-  );
+  const lit = clampSample(sampleLight(sky(cache, entry.role, viewport), rect, height), ceiling);
   const tight = quantizeTight(lit);
   if (tight.i * tight.z <= cap) return tight;
   tight.i = Math.floor(cap / tight.z / WRITE_STEP) * WRITE_STEP;
@@ -236,9 +307,16 @@ function layoutPass(): void {
   const started = performance.now();
   const viewport = { width: window.innerWidth, height: window.innerHeight };
   const baseSun = resolveSun(tokens, viewport);
+  const lit: Lit[] = [];
 
   for (const entry of entries.values()) {
+    if (gains[entry.role] === 0) {
+      clear(entry);
+      continue;
+    }
     if (!entry.visible) continue;
+    const height = resolveHeight(entry);
+    if (height === null) continue;
     const box = entry.node.getBoundingClientRect();
     if (box.width === 0 || box.height === 0) continue;
     if (
@@ -251,7 +329,11 @@ function layoutPass(): void {
     }
     const rect = syncRect(entry, box);
     entry.rect = rect;
-    write(entry, quantizeSample(sampleLight(baseSun, rect, entry.height)));
+    lit.push({ entry, rect, height });
+  }
+
+  for (const { entry, rect, height } of lit) {
+    write(entry, quantizeSample(sampleLight(baseSun, rect, height)));
   }
 
   if (import.meta.env.DEV) {
@@ -267,7 +349,7 @@ function sunPass(now: number): void {
   }
   sunFrameAt = now;
 
-  if (document.hidden || !focused || frozen) return;
+  if (document.hidden || !focused) return;
 
   const started = performance.now();
   const viewport = { width: window.innerWidth, height: window.innerHeight };
@@ -280,8 +362,11 @@ function sunPass(now: number): void {
     const baseSun = resolveSun(tokens, viewport);
     const cache = new Map<SunRole, Sun>();
     for (const entry of entries.values()) {
-      if (!entry.visible || entry.rect === null || gains[entry.role] === 0) continue;
-      write(entry, entrySample(entry, entry.rect, cache, baseSun, viewport));
+      const height = entry.height;
+      if (!entry.visible || entry.rect === null || height === null || gains[entry.role] === 0) {
+        continue;
+      }
+      write(entry, entrySample(entry, entry.rect, cache, baseSun, viewport, height));
     }
   }
 
@@ -322,16 +407,39 @@ const onIntersect = (records: IntersectionObserverEntry[]): void => {
   refresh();
   const viewport = { width: window.innerWidth, height: window.innerHeight };
   const baseSun = resolveSun(tokens, viewport);
+  const lit: Lit[] = [];
   for (const entry of revealed) {
-    if (entry.rect === null) continue;
-    write(entry, quantizeSample(sampleLight(baseSun, entry.rect, entry.height)));
+    if (gains[entry.role] === 0) {
+      clear(entry);
+      continue;
+    }
+    const height = resolveHeight(entry);
+    if (entry.rect === null || height === null) continue;
+    lit.push({ entry, rect: entry.rect, height });
   }
-  schedule("layout");
+  for (const { entry, rect, height } of lit) {
+    write(entry, quantizeSample(sampleLight(baseSun, rect, height)));
+  }
 };
 
+function isObserverCtor(value: unknown): value is typeof IntersectionObserver {
+  return typeof value === "function";
+}
+
+function observerCtor(): typeof IntersectionObserver | null {
+  const value: unknown = Reflect.get(globalThis, "IntersectionObserver");
+  return isObserverCtor(value) ? value : null;
+}
+
 function trackVisibility(entry: Entry): () => void {
-  if (typeof IntersectionObserver !== "function") return () => {};
-  visibility ??= new IntersectionObserver(onIntersect, { rootMargin: `${MARGIN}px` });
+  const Observer = observerCtor();
+  if (Observer === null) return () => {};
+  if (visibility === null || visibilityCtor !== Observer) {
+    visibility?.disconnect();
+    visibility = new Observer(onIntersect, { rootMargin: `${MARGIN}px` });
+    visibilityCtor = Observer;
+    for (const existing of entries.values()) visibility.observe(existing.node);
+  }
   visibility.observe(entry.node);
   return () => {
     visibility?.unobserve(entry.node);
@@ -344,12 +452,30 @@ function lightStyleKey(): string {
 }
 
 const onLayout = (): void => {
+  if (scrolling) return;
   schedule("layout");
+};
+
+const onScrollEnd = (): void => {
+  if (scrollTimer !== 0) {
+    window.clearTimeout(scrollTimer);
+    scrollTimer = 0;
+  }
+  if (!scrolling) return;
+  scrolling = false;
+  schedule("layout");
+};
+
+const onScroll = (): void => {
+  scrolling = true;
+  if (scrollTimer !== 0) window.clearTimeout(scrollTimer);
+  scrollTimer = window.setTimeout(onScrollEnd, SCROLL_SETTLE_MS);
 };
 
 const onDial = (): void => {
   dialDirty = true;
-  schedule("layout");
+  invalidateHeights();
+  onLayout();
 };
 
 const onRootAttribute = (records: MutationRecord[]): void => {
@@ -373,10 +499,16 @@ const onPointerMove = (event: PointerEvent): void => {
   const width = window.innerWidth;
   const height = window.innerHeight;
   if (width === 0 || height === 0) return;
-  pointer = {
-    u: (event.clientX - width / 2) / (width / 2),
-    v: (event.clientY - height / 2) / (height / 2),
-  };
+  const u = (event.clientX - width / 2) / (width / 2);
+  const v = (event.clientY - height / 2) / (height / 2);
+  if (
+    pointer !== null &&
+    Math.abs(pointer.u - u) < POINTER_STEP &&
+    Math.abs(pointer.v - v) < POINTER_STEP
+  ) {
+    return;
+  }
+  pointer = { u, v };
   schedule("sun");
 };
 
@@ -406,8 +538,8 @@ function listen(): void {
   listening = true;
   ensureMedia();
   window.addEventListener("resize", onLayout, { passive: true });
-  window.addEventListener("scroll", onLayout, { passive: true, capture: true });
-  window.addEventListener("pointerup", onLayout, true);
+  window.addEventListener("scroll", onScroll, { passive: true, capture: true });
+  window.addEventListener("scrollend", onScrollEnd, { passive: true, capture: true });
   window.addEventListener("pointermove", onPointerMove, { passive: true });
   window.addEventListener("blur", onBlur);
   window.addEventListener("focus", onFocus);
@@ -429,8 +561,8 @@ function unlisten(): void {
   if (!listening) return;
   listening = false;
   window.removeEventListener("resize", onLayout);
-  window.removeEventListener("scroll", onLayout, { capture: true });
-  window.removeEventListener("pointerup", onLayout, true);
+  window.removeEventListener("scroll", onScroll, { capture: true });
+  window.removeEventListener("scrollend", onScrollEnd, { capture: true });
   window.removeEventListener("pointermove", onPointerMove);
   window.removeEventListener("blur", onBlur);
   window.removeEventListener("focus", onFocus);
@@ -442,8 +574,14 @@ function unlisten(): void {
   themeObserver = null;
   visibility?.disconnect();
   visibility = null;
+  visibilityCtor = null;
   sizeObserver?.disconnect();
   sizeObserver = null;
+  if (scrollTimer !== 0) {
+    window.clearTimeout(scrollTimer);
+    scrollTimer = 0;
+  }
+  scrolling = false;
   pointer = null;
   focused = true;
   lastTick = 0;
@@ -452,13 +590,7 @@ function unlisten(): void {
   lightStyle = "";
   dialDirty = true;
   sun = null;
-}
-
-/** Drag owners hold the sun still while a surface is moving under the pointer. */
-export function setLightFrozen(active: boolean): void {
-  if (frozen === active) return;
-  frozen = active;
-  if (!active) schedule("sun");
+  invalidateHeights();
 }
 
 export interface LightOptions {
@@ -468,27 +600,57 @@ export interface LightOptions {
 
 function prime(entry: Entry): void {
   refresh();
+  if (gains[entry.role] === 0) return;
+  const height = resolveHeight(entry);
+  if (height === null) return;
   const viewport = { width: window.innerWidth, height: window.innerHeight };
   const box = entry.node.getBoundingClientRect();
   if (box.width === 0 || box.height === 0) return;
   const rect = syncRect(entry, box);
   entry.rect = rect;
-  write(entry, quantizeSample(sampleLight(resolveSun(tokens, viewport), rect, entry.height)));
+  write(entry, quantizeSample(sampleLight(resolveSun(tokens, viewport), rect, height)));
+}
+
+export function resetLightRegistry(): void {
+  for (const entry of entries.values()) {
+    entry.stopResize();
+    entry.stopVisible();
+  }
+  entries.clear();
+  if (frame !== 0) {
+    cancelAnimationFrame(frame);
+    frame = 0;
+  }
+  pending = null;
+  unlisten();
+  visibility?.disconnect();
+  visibility = null;
+  visibilityCtor = null;
+  sizeObserver?.disconnect();
+  sizeObserver = null;
+  if (scrollTimer !== 0) {
+    window.clearTimeout(scrollTimer);
+    scrollTimer = 0;
+  }
+  scrolling = false;
+  dialDirty = true;
+  sun = null;
+  signature = "";
+  invalidateHeights();
 }
 
 export function registerLight(node: HTMLElement, options: LightOptions = {}): () => void {
   if (entries.has(node)) return () => {};
+  if (!node.matches("[data-light], [data-material]")) return () => {};
 
-  const height = readHeight(node);
-  if (height === null) return () => {};
-
+  const observing = observerCtor() !== null;
   const entry: Entry = {
     node,
     role: roleOf(node),
-    height,
+    height: null,
     sample: null,
     rect: null,
-    visible: true,
+    visible: !observing,
     stopResize: trackSize(node),
     stopVisible: () => {},
   };
@@ -496,7 +658,7 @@ export function registerLight(node: HTMLElement, options: LightOptions = {}): ()
   entries.set(node, entry);
   if (options.prime === true) prime(entry);
   listen();
-  schedule("layout");
+  if (!observing) schedule("layout");
 
   return () => {
     entry.stopResize();
