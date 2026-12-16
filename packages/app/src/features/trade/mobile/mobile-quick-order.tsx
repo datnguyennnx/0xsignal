@@ -1,3 +1,5 @@
+import { memo } from "react";
+
 import { useOrderFormController } from "@/features/trade/components/order-form-controller";
 
 import { MobileQuickOrderFields } from "./order-form/quick-order-fields";
@@ -6,7 +8,7 @@ interface MobileQuickOrderProps {
   "data-testid"?: string;
 }
 
-export function MobileQuickOrder({
+export const MobileQuickOrder = memo(function MobileQuickOrder({
   "data-testid": testId = "mobile-quick-order",
 }: MobileQuickOrderProps) {
   const { side } = useOrderFormController();
@@ -21,4 +23,4 @@ export function MobileQuickOrder({
       <MobileQuickOrderFields />
     </section>
   );
-}
+});

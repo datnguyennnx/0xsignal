@@ -56,21 +56,22 @@ export function DirLabel({
 }) {
   if (reduceOnly === true) {
     return (
-      <span className={side === "B" ? "text-gain" : "text-loss"}>
+      <span className={side === "B" ? "text-trade-up" : "text-trade-down"}>
         {side === "B" ? "Close Short" : "Close Long"}
       </span>
     );
   }
   return (
-    <span className={side === "B" ? "text-gain" : "text-loss"}>
+    <span className={side === "B" ? "text-trade-up" : "text-trade-down"}>
       {side === "B" ? "Long" : "Short"}
     </span>
   );
 }
 
 export function PosDirLabel({ szi }: { szi: string }) {
-  const n = Number(szi);
-  return <span className={n >= 0 ? "text-gain" : "text-loss"}>{n >= 0 ? "Long" : "Short"}</span>;
+  const long = Number(szi) >= 0;
+  const tone = long ? "text-trade-up" : "text-trade-down";
+  return <span className={tone}>{long ? "Long" : "Short"}</span>;
 }
 
 /** Direction label from HL API `dir` field ("Open Long", "Close Short", etc.). */
@@ -78,7 +79,7 @@ export function DirDisplay({ dir }: { dir?: string | null | undefined }) {
   if (dir === undefined || dir === null || dir === "")
     return <span className="text-muted-foreground">—</span>;
   const isLong = dir.toLowerCase().includes("long");
-  return <span className={isLong ? "text-gain" : "text-loss"}>{dir}</span>;
+  return <span className={isLong ? "text-trade-up" : "text-trade-down"}>{dir}</span>;
 }
 
 /**

@@ -1,5 +1,4 @@
 import { useId } from "react";
-import { Check } from "lucide-react";
 import { surfaceAttrs } from "@/components/surface/surface-attrs";
 import { SELECTED_SURFACE_CLASS } from "@/lib/state-classes";
 import { cn } from "cn";
@@ -51,7 +50,7 @@ export function MarginModeOptions({ mode, onModeChange }: MarginModeOptionsProps
             }}
             className={cn(CARD_CLASS, selected ? SELECTED_SURFACE_CLASS : "text-muted-foreground")}
           >
-            <div className="flex items-start justify-between gap-stack">
+            <div className="flex items-start gap-stack">
               <div className="min-w-0 flex flex-col gap-field">
                 <div className="flex items-center gap-field">
                   <span className="type-body font-medium">{title}</span>
@@ -63,15 +62,6 @@ export function MarginModeOptions({ mode, onModeChange }: MarginModeOptionsProps
                 </div>
                 <p className="type-body text-muted-foreground max-w-sm">{description}</p>
               </div>
-              <span
-                aria-hidden="true"
-                className={cn(
-                  "mt-0.5 flex size-icon shrink-0 items-center justify-center text-(--focus-color)",
-                  selected ? "" : "invisible",
-                )}
-              >
-                <Check className="size-icon" />
-              </span>
             </div>
             {selected && (
               <span id={`${selectedHintId}-${value}`} className="sr-only">

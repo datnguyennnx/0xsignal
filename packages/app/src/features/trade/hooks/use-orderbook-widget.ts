@@ -61,34 +61,48 @@ export function useOrderbookWidget(symbol: string, view?: OrderbookView): Orderb
     orderbook,
   );
 
-  const derived = deriveOrderbookWidgetView({ orderbook, error, effectiveNSigFigs });
-  const controls: OrderbookWidgetControls = {
+  const derived = useMemo(
+    () => deriveOrderbookWidgetView({ orderbook, error, effectiveNSigFigs }),
+    [orderbook, error, effectiveNSigFigs],
+  );
+
+  return useMemo<OrderbookWidgetModel>(() => {
+    const controls: OrderbookWidgetControls = {
+      orderbookView,
+      setOrderbookView,
+      effectiveNSigFigs,
+      scalingOptions,
+      handleNSigFigsChange,
+      retry,
+    };
+
+    if (derived.status === "error") {
+      return {
+        ...controls,
+        status: "error",
+        description: derived.description,
+        displayNSigFigs: derived.displayNSigFigs,
+      };
+    }
+    if (derived.status === "ready") {
+      return {
+        ...controls,
+        status: "ready",
+        orderbook: derived.orderbook,
+        displayNSigFigs: derived.displayNSigFigs,
+      };
+    }
+    if (derived.status === "empty") {
+      return { ...controls, status: "empty", displayNSigFigs: derived.displayNSigFigs };
+    }
+    return { ...controls, status: derived.status, displayNSigFigs: derived.displayNSigFigs };
+  }, [
+    derived,
     orderbookView,
     setOrderbookView,
     effectiveNSigFigs,
     scalingOptions,
     handleNSigFigsChange,
     retry,
-  };
-
-  if (derived.status === "error") {
-    return {
-      ...controls,
-      status: "error",
-      description: derived.description,
-      displayNSigFigs: derived.displayNSigFigs,
-    };
-  }
-  if (derived.status === "ready") {
-    return {
-      ...controls,
-      status: "ready",
-      orderbook: derived.orderbook,
-      displayNSigFigs: derived.displayNSigFigs,
-    };
-  }
-  if (derived.status === "empty") {
-    return { ...controls, status: "empty", displayNSigFigs: derived.displayNSigFigs };
-  }
-  return { ...controls, status: derived.status, displayNSigFigs: derived.displayNSigFigs };
+  ]);
 }

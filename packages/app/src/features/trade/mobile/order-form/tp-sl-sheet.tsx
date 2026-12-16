@@ -28,7 +28,7 @@ export function MobileTpSlSheet({ open, onOpenChange }: MobileTpSlSheetProps) {
     >
       <div className="flex w-full min-w-0 flex-col">
         <MobileTpSlEditor />
-        <div className="sticky bottom-0 mt-4 border-t border-border/40 pt-3">
+        <div className="sticky bottom-0 mt-4 pt-3">
           <Button
             variant="cta"
             size="cta"

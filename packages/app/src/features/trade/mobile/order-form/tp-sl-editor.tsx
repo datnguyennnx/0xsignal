@@ -1,4 +1,3 @@
-import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { useOrderFormController } from "@/features/trade/components/order-form-controller";
 
@@ -84,8 +83,6 @@ function TpSlRow({ kind, price, percent, onPriceChange, onPercentChange }: TpSlR
 
 export function MobileTpSlEditor() {
   const {
-    tpSlEnabled,
-    setTpSlEnabled,
     tpPrice,
     tpPercent,
     slPrice,
@@ -105,36 +102,23 @@ export function MobileTpSlEditor() {
 
   return (
     <div ref={rootRef} className="flex w-full min-w-0 flex-col gap-3">
-      <div className="flex w-full min-w-0 items-center justify-between gap-3">
-        <p className="min-w-0 text-[length:var(--text-label)] text-muted-foreground">
-          Optional exit levels for this order
-        </p>
-        <Checkbox
-          checked={tpSlEnabled}
-          onCheckedChange={setTpSlEnabled}
-          className="hit-area shrink-0"
-        >
-          <span className="text-[length:var(--text-label)] font-medium text-foreground">
-            Enable TP/SL
-          </span>
-        </Checkbox>
-      </div>
-      <fieldset disabled={!tpSlEnabled} className="flex w-full min-w-0 flex-col gap-3">
-        <TpSlRow
-          kind="tp"
-          price={tpPrice}
-          percent={tpPercent}
-          onPriceChange={handleTpPriceChange}
-          onPercentChange={handleTpPercentChange}
-        />
-        <TpSlRow
-          kind="sl"
-          price={slPrice}
-          percent={slPercent}
-          onPriceChange={handleSlPriceChange}
-          onPercentChange={handleSlPercentChange}
-        />
-      </fieldset>
+      <p className="min-w-0 text-[length:var(--text-label)] text-muted-foreground">
+        Optional exit levels for this order
+      </p>
+      <TpSlRow
+        kind="tp"
+        price={tpPrice}
+        percent={tpPercent}
+        onPriceChange={handleTpPriceChange}
+        onPercentChange={handleTpPercentChange}
+      />
+      <TpSlRow
+        kind="sl"
+        price={slPrice}
+        percent={slPercent}
+        onPriceChange={handleSlPriceChange}
+        onPercentChange={handleSlPercentChange}
+      />
     </div>
   );
 }

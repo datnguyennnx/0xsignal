@@ -15,7 +15,7 @@ function cellText(row: MarketRowData, col: ColumnDef, version: number, live: Liv
 
 function signClass(value: string): string {
   if (value === NULL_PLACEHOLDER) return "text-muted-foreground";
-  return value.startsWith("-") ? "text-loss" : "text-gain";
+  return value.startsWith("-") ? "text-trade-down" : "text-trade-up";
 }
 
 function MarketCell({ row }: { readonly row: MarketRowData }) {

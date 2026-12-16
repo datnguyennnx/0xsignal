@@ -37,8 +37,8 @@ export function MobileQuickOrderSummary() {
         className={cn(
           "motion-control press focus-ring hit-area inline-flex h-[40px] w-full min-w-0 items-center justify-center rounded-full px-3 text-[length:var(--text-title)] font-semibold disabled:pointer-events-none disabled:opacity-(--state-disabled-opacity)",
           buy
-            ? "bg-gain text-gain-foreground hover:bg-gain/90"
-            : "bg-loss text-loss-foreground hover:bg-loss/90",
+            ? "bg-trade-up text-trade-up-foreground hover:bg-trade-up/90"
+            : "bg-trade-down text-trade-down-foreground hover:bg-trade-down/90",
         )}
       >
         {label}

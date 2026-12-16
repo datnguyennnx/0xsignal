@@ -39,7 +39,7 @@ describe("tradeRowView", () => {
     expect(view.sizeText).toBe("0.5000");
     expect(view.timeText).toBe(TIME_FORMATTER.format(tick.time));
     expect(view.timeText).toMatch(/^\d{2}:\d{2}:\d{2}$/);
-    expect(view.sideClass).toBe("text-data-up");
+    expect(view.sideClass).toBe("text-trade-up");
     expect(view.link).toBe("https://app.hyperliquid.xyz/explorer/tx/0xabc");
   });
 
@@ -47,7 +47,7 @@ describe("tradeRowView", () => {
     const view = viewOf(baseTick({ side: "sell" }), "ETH", 5);
 
     expect(view.price).toBe(123.45);
-    expect(view.sideClass).toBe("text-data-down");
+    expect(view.sideClass).toBe("text-trade-down");
   });
 
   test("renders no link when the hash is missing", () => {

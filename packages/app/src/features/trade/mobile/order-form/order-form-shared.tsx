@@ -1,14 +1,5 @@
-import {
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type KeyboardEvent as ReactKeyboardEvent,
-  type RefObject,
-} from "react";
-import { Check, ChevronDown } from "lucide-react";
+import { useEffect, useId, useRef, type RefObject } from "react";
 
-import { surfaceAttrs } from "@/components/surface/surface-attrs";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { MobileSelect } from "@/components/ui/native-select";
@@ -102,7 +93,7 @@ export function MobileSideToggle({ side, onSideChange }: SideToggleProps) {
           onSideChange("buy");
         }}
         surfaceRole="none"
-        className="relative z-10 hit-area h-[36px] cursor-pointer rounded-full text-[length:var(--text-data)] font-semibold text-muted-foreground uppercase tracking-(--tracking-label) transition-[background-color,color,box-shadow] duration-(--dur-fast) ease-standard aria-pressed:bg-(--selected-fill) aria-pressed:text-gain aria-pressed:shadow-(--selected-shadow) [--focus-color:var(--gain)]"
+        className="relative z-10 hit-area h-[36px] cursor-pointer rounded-full text-[length:var(--text-data)] font-semibold text-muted-foreground uppercase tracking-(--tracking-label) transition-[background-color,color,box-shadow] duration-(--dur-fast) ease-standard aria-pressed:bg-(--selected-fill) aria-pressed:text-trade-up aria-pressed:shadow-(--selected-shadow) [--focus-color:var(--trade-up)]"
       >
         Buy
       </Toggle>
@@ -126,151 +117,30 @@ interface OrderTypeSelectProps {
   readonly disabled?: boolean;
 }
 
-const ORDER_TYPE_OPTIONS: readonly { value: OrderType; label: string }[] = [
+const ORDER_TYPE_OPTIONS: readonly { readonly value: OrderType; readonly label: string }[] = [
   { value: "market", label: "Market" },
   { value: "limit", label: "Limit" },
 ];
 
-const ORDER_TYPE_LABEL: Record<OrderType, string> = { market: "Market", limit: "Limit" };
-
 export const MOBILE_CHIP_CLASS =
   "hit-area focus-ring motion-control press select-none inline-flex h-(--ctl-lg) min-w-0 shrink-0 items-center justify-center gap-1 rounded-md bg-(--option-card-bg) px-2.5 text-[length:var(--text-data)] font-semibold tabular-nums text-foreground";
-
-/** Content paint: a popover inside the order card must not open a second glass surface. */
-const LISTBOX_SURFACE = surfaceAttrs({ role: "control" });
-
-const ORDER_TYPE_ROW_CLASS =
-  "hit-area focus-ring flex h-(--ctl-md) w-full items-center justify-between rounded-sm px-2 text-left text-[length:var(--text-data)] font-medium text-foreground aria-selected:bg-(--selected-fill)";
 
 export function MobileOrderTypeSelect({
   orderType,
   onOrderTypeChange,
   disabled = false,
 }: OrderTypeSelectProps) {
-  const [open, setOpen] = useState(false);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const listboxRef = useRef<HTMLDivElement>(null);
-  const expanded = open && !disabled;
-  if (disabled && open) setOpen(false);
-
-  const close = (restoreFocus: boolean): void => {
-    setOpen(false);
-    if (restoreFocus) triggerRef.current?.focus({ preventScroll: true });
-  };
-
-  const choose = (next: OrderType): void => {
-    onOrderTypeChange(next);
-    close(true);
-  };
-
-  useEffect(() => {
-    if (!expanded) return;
-    const list = listboxRef.current;
-    const current = list?.querySelector<HTMLElement>('[role="option"][aria-selected="true"]');
-    (current ?? list)?.focus({ preventScroll: true });
-  }, [expanded]);
-
-  const onTriggerKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>): void => {
-    if (event.key === "Escape") {
-      close(false);
-      return;
-    }
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      event.preventDefault();
-      setOpen(true);
-    }
-  };
-
-  const onListKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
-    const options = Array.from(
-      listboxRef.current?.querySelectorAll<HTMLElement>('[role="option"]') ?? [],
-    );
-    const index = options.findIndex((option) => option === document.activeElement);
-    const focusAt = (next: number): void => {
-      options[next]?.focus({ preventScroll: true });
-    };
-
-    switch (event.key) {
-      case "ArrowDown":
-        focusAt(index < 0 ? 0 : Math.min(index + 1, options.length - 1));
-        break;
-      case "ArrowUp":
-        focusAt(index < 0 ? 0 : Math.max(index - 1, 0));
-        break;
-      case "Home":
-        focusAt(0);
-        break;
-      case "End":
-        focusAt(options.length - 1);
-        break;
-      case "Escape":
-        event.stopPropagation();
-        close(true);
-        break;
-      case "Enter":
-      case " ":
-        options[index]?.click();
-        break;
-      case "Tab":
-        close(false);
-        return;
-      default:
-        return;
-    }
-    event.preventDefault();
-  };
-
   return (
-    <div className="relative flex min-w-0 shrink-0 flex-col items-start">
-      <button
-        ref={triggerRef}
-        type="button"
-        aria-label="Order type"
-        aria-haspopup="listbox"
-        aria-expanded={expanded}
-        disabled={disabled}
-        onClick={() => {
-          setOpen((current) => !current);
-        }}
-        onKeyDown={onTriggerKeyDown}
-        className={`${MOBILE_CHIP_CLASS} disabled:opacity-(--state-disabled-opacity)`}
-      >
-        {ORDER_TYPE_LABEL[orderType]}
-        <ChevronDown aria-hidden="true" className="size-icon-sm shrink-0 text-muted-foreground" />
-      </button>
-      {expanded && (
-        <div
-          {...LISTBOX_SURFACE}
-          // eslint-disable-next-line jsx-a11y/prefer-tag-over-role -- chip-triggered popover listbox; a native select cannot host this surface
-          role="listbox"
-          aria-label="Order type"
-          ref={listboxRef}
-          tabIndex={-1}
-          onKeyDown={onListKeyDown}
-          className="absolute left-0 top-full z-(--z-popover) mt-1 flex w-max min-w-full flex-col gap-0.5 rounded-control p-1"
-        >
-          {ORDER_TYPE_OPTIONS.map((option) => {
-            const selected = option.value === orderType;
-            return (
-              <button
-                key={option.value}
-                type="button"
-                // eslint-disable-next-line jsx-a11y/prefer-tag-over-role -- options are buttons here; <option> only exists inside <select>
-                role="option"
-                aria-selected={selected}
-                onClick={() => {
-                  choose(option.value);
-                }}
-                className={ORDER_TYPE_ROW_CLASS}
-              >
-                {option.label}
-                {selected && <Check aria-hidden="true" className="size-icon-sm text-gain" />}
-              </button>
-            );
-          })}
-        </div>
-      )}
-    </div>
+    <MobileSelect
+      label="Order type"
+      value={orderType}
+      options={ORDER_TYPE_OPTIONS}
+      onChange={(next) => {
+        onOrderTypeChange(next === "limit" ? "limit" : "market");
+      }}
+      disabled={disabled}
+      className="h-control max-w-full shrink-0 text-[length:var(--text-data)]"
+    />
   );
 }
 
@@ -289,7 +159,7 @@ export function MobilePriceField({
 }: PriceFieldProps) {
   const market = orderType === "market";
   return (
-    <div className="flex min-w-0 flex-1 items-center">
+    <div className="flex min-h-(--hit-min) min-w-0 flex-1 items-center">
       <Input
         bare
         aria-label="Price"
@@ -301,7 +171,7 @@ export function MobilePriceField({
           onPriceChange(event.target.value);
         }}
         placeholder={market ? "Market price" : "0.00"}
-        className={`h-[32px] w-full min-w-0 px-1.5 tabular-nums disabled:opacity-100 disabled:text-muted-foreground ${
+        className={`hit-area h-[32px] w-full min-w-0 rounded-control bg-(--well-fill) px-1.5 tabular-nums disabled:opacity-100 disabled:text-muted-foreground ${
           market
             ? "text-[length:var(--text-title-lg)] leading-(--line-height-title-lg)"
             : "text-[length:var(--text-title)] leading-(--line-height-title)"
@@ -363,7 +233,7 @@ export function MobileSizeField({
           Size ({safeSizeAsset})
         </Label>
         <div className="flex w-full min-w-0 items-center gap-1.5">
-          <div className="flex min-w-0 flex-1 items-center">
+          <div className="flex min-h-(--hit-min) min-w-0 flex-1 items-center">
             <Input
               bare
               id={sizeId}
@@ -374,7 +244,7 @@ export function MobileSizeField({
                 onSizeChange(event.target.value);
               }}
               placeholder="0.00"
-              className="h-[32px] min-w-0 px-1.5 text-[length:var(--text-title-lg)] leading-(--line-height-title-lg) tabular-nums"
+              className="hit-area h-[32px] min-w-0 rounded-control bg-(--well-fill) px-1.5 text-[length:var(--text-title-lg)] leading-(--line-height-title-lg) tabular-nums"
             />
           </div>
           <MobileSelect

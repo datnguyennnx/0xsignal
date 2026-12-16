@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, type ReactNode } from "react";
+import { createContext, memo, useContext, useState, type ReactNode } from "react";
 
 import { CONNECT_WALLET_KEYS, ConnectWalletMount } from "@/components/connect-wallet-loader";
 import { ResponsiveOverlay } from "@/components/overlays/responsive-overlay";
@@ -21,6 +21,27 @@ interface OrderFormControllerProviderProps {
   children?: ReactNode;
 }
 
+const sameStateFields = (a: OrderFormControllerValue, b: OrderFormControllerValue): boolean => {
+  const previous: Record<string, unknown> = { ...a };
+  const next: Record<string, unknown> = { ...b };
+  const keys = Object.keys(previous);
+  if (keys.length !== Object.keys(next).length) return false;
+  return keys.every(
+    (key) => typeof previous[key] === "function" || Object.is(previous[key], next[key]),
+  );
+};
+
+/**
+ * Keeps the controller identity while every value field is unchanged; reusing the previous
+ * actions is safe because their closures read the same values.
+ */
+function useStableOrderFormValue(form: OrderFormControllerValue): OrderFormControllerValue {
+  const [stable, setStable] = useState(form);
+  const changed = !sameStateFields(stable, form);
+  if (changed) setStable(form);
+  return changed ? form : stable;
+}
+
 export function OrderFormControllerProvider({
   symbol,
   assetIndex,
@@ -28,9 +49,10 @@ export function OrderFormControllerProvider({
   children,
 }: OrderFormControllerProviderProps) {
   const form = useOrderFormState({ symbol, markPrice });
+  const value = useStableOrderFormValue(form);
 
   return (
-    <OrderFormControllerContext.Provider value={form}>
+    <OrderFormControllerContext.Provider value={value}>
       <OrderFormRiskEditors symbol={symbol} assetIndex={assetIndex} />
       <ConnectWalletMount mountKey={CONNECT_WALLET_KEYS.tradeOrderForm} />
       {children}
@@ -56,7 +78,10 @@ interface OrderFormRiskEditorsProps {
   assetIndex: number;
 }
 
-function OrderFormRiskEditors({ symbol, assetIndex }: OrderFormRiskEditorsProps) {
+const OrderFormRiskEditors = memo(function OrderFormRiskEditors({
+  symbol,
+  assetIndex,
+}: OrderFormRiskEditorsProps) {
   const {
     adjustLeverageOpen,
     setAdjustLeverageOpen,
@@ -94,7 +119,7 @@ function OrderFormRiskEditors({ symbol, assetIndex }: OrderFormRiskEditorsProps)
       />
     </>
   );
-}
+});
 
 interface LeverageEditorProps {
   symbol: string;

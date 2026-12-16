@@ -315,8 +315,9 @@ function OrderbookPopupContent({
 }: OrderbookPopupContentProps) {
   return (
     <Surface
-      surfaceRole="overlay"
+      surfaceRole="control"
       radius="overlay"
+      shape="rect"
       className="flex w-full flex-col gap-stack p-3 text-popover-foreground"
     >
       <div className="flex items-center justify-between">

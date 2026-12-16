@@ -351,7 +351,7 @@ describe("risk editors", () => {
     expect(leverage.dataset.presentation).toBe("sheet");
     expect(leverage.textContent).toContain("Adjust Leverage");
     expect(within(leverage).queryByRole("button", { name: /^close$/i })).toBeNull();
-    expect(leverage.querySelector('[aria-label="Close"]')).toBeNull();
+    expect(leverage.querySelector('[data-slot="sheet-header-close"]')).toBeNull();
     fireEvent.keyDown(leverage, { key: "Escape" });
     expect(view.queryByRole("dialog") === null).toBe(true);
     expect(probe(view).side).toBe("sell");

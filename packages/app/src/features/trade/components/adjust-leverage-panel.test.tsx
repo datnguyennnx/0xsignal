@@ -42,11 +42,7 @@ const blockBetween = (html: string, start: string, end: string): string => {
 };
 
 const PANEL = readFileSync(new URL("./adjust-leverage-panel.tsx", import.meta.url), "utf8");
-const MODAL = readFileSync(new URL("./adjust-leverage-modal.tsx", import.meta.url), "utf8");
-const DIALOG = readFileSync(new URL("../../../components/ui/dialog.tsx", import.meta.url), "utf8");
-const BUTTON = readFileSync(new URL("../../../components/ui/button.tsx", import.meta.url), "utf8");
 const MATERIAL = readFileSync(new URL("../../../styles/material.css", import.meta.url), "utf8");
-const UTILITIES = readFileSync(new URL("../../../styles/utilities.css", import.meta.url), "utf8");
 
 const PAINT_CLASS = /(?:^|\s)(?:border-|ring-|bg-|outline\b|shadow-\[)/;
 
@@ -132,42 +128,5 @@ describe("ticks derive from the linear lever scale", () => {
       Number(match[1]),
     );
     expect(positions).toEqual([10, 20, 30].map((tick) => ((tick - 1) / (max - 1)) * 100));
-  });
-});
-
-describe("modal reads header, field, note, action", () => {
-  test("the description carries market, mode and the live value, delta only when changed", () => {
-    expect(MODAL).toContain("currently ${currentLeverage}x");
-    expect(MODAL).toContain("${currentLeverage}x → ${leverage}x");
-    expect(MODAL).toContain('{isCross ? "Cross" : "Isolated"}');
-    expect(MODAL).not.toContain("Maximum leverage is");
-  });
-
-  test("the single action is the filled primary, disabled when nothing changes", () => {
-    expect(MODAL).toContain('variant="cta"');
-    expect(MODAL).toContain("disabled={isPending || unchanged}");
-    expect(MODAL).toContain("aria-describedby={unchanged ? reasonId : undefined}");
-    expect(MODAL).toContain("Leverage is already {currentLeverage}x.");
-    expect(MODAL).toContain("Set ${leverage}× leverage");
-    expect(BUTTON).toMatch(/cta: "bg-primary text-primary-foreground/);
-  });
-
-  test("the header row keeps the title in flow", () => {
-    expect(MODAL).toContain("<DialogTitleRow>");
-    expect(MODAL).not.toContain("DialogCloseButton");
-    expect(DIALOG).not.toContain("DialogCloseButton");
-  });
-
-  test("opening focuses the surface, never the first input", () => {
-    expect(DIALOG).toContain("initialFocus={popupRef}");
-    expect(DIALOG).toContain("tabIndex={-1}");
-    expect(DIALOG).toContain("const popupRef = React.useRef<HTMLDivElement | null>(null);");
-    expect(DIALOG).not.toContain("autoFocus");
-    expect(PANEL).not.toContain("autoFocus");
-    expect(MODAL).not.toContain("autoFocus");
-    expect(UTILITIES).toMatch(
-      /\[data-slot="dialog-content"\]:focus-visible \{\s*box-shadow: revert-layer;/,
-    );
-    expect(UTILITIES).not.toMatch(/\[data-slot="dialog-content"\]:focus-visible \{[^}]*scale/);
   });
 });

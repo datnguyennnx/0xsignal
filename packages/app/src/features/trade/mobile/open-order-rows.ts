@@ -17,7 +17,7 @@ export function openOrderSideLabel(side: OpenOrder["side"]): "Buy" | "Sell" {
 }
 
 export function openOrderSideClass(side: OpenOrder["side"]): string {
-  return `type-label font-medium ${side === "B" ? "text-gain" : "text-loss"}`;
+  return `type-label font-medium ${side === "B" ? "text-trade-up" : "text-trade-down"}`;
 }
 
 export interface OpenOrderAmounts {

@@ -5,6 +5,7 @@ import { cn } from "cn";
 
 import { EmptyState } from "@/components/empty-state";
 import { ErrorState } from "@/components/error-state";
+import { MobileGlassIconButton } from "@/components/mobile/mobile-glass-icon-button";
 import { ScrollEdge } from "@/components/surface/scroll-edge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -56,7 +57,6 @@ interface MobileOrderbookDetailProps {
 }
 
 const DETAIL_LEVELS = 20;
-const DETAIL_SKELETON_ROWS = 12;
 const MOBILE_TRADE_LIMIT = 50;
 
 /**
@@ -100,14 +100,12 @@ function DetailPanel({
       {layout !== "symmetric" && (
         <header className="flex shrink-0 items-center gap-1 px-2 py-1">
           {onBack !== undefined && (
-            <button
-              type="button"
+            <MobileGlassIconButton
+              label="Back"
+              icon={ChevronLeft}
+              size="primary"
               onClick={onBack}
-              aria-label="Back"
-              className="hit-area -ml-1 flex size-8 shrink-0 items-center justify-center text-foreground focus-inset press"
-            >
-              <ChevronLeft className="size-icon" aria-hidden="true" />
-            </button>
+            />
           )}
           <h2 className="min-w-0 truncate type-control font-semibold">
             {symbol.toUpperCase()} order book
@@ -154,22 +152,80 @@ function DetailTabs({
   );
 }
 
+const DETAIL_SKELETON_CELL_CLASS: Record<BookCellRole, string> = {
+  "bid-size": "w-2/3",
+  "bid-price": "w-3/4 justify-self-end",
+  "ask-price": "w-3/4",
+  "ask-size": "w-2/3 justify-self-end",
+};
+
+function DetailSkeletonCell({ cellRole }: { readonly cellRole: BookCellRole }) {
+  return (
+    <Skeleton
+      surface="flat"
+      data-book-cell={cellRole}
+      className={`${cellClass(cellRole)} h-2 rounded-chip ${DETAIL_SKELETON_CELL_CLASS[cellRole]}`}
+    />
+  );
+}
+
+function DetailSkeletonSide({ side }: { readonly side: BookSide }) {
+  const roles: readonly [BookCellRole, BookCellRole] =
+    side === "bid" ? ["bid-size", "bid-price"] : ["ask-price", "ask-size"];
+  return (
+    <div className={`${BOOK_SIDE_CLASS} ${BOOK_ROW_HEIGHT_CLASS}`}>
+      <DetailSkeletonCell cellRole={roles[0]} />
+      <DetailSkeletonCell cellRole={roles[1]} />
+    </div>
+  );
+}
+
 function DetailLoading() {
   return (
     <output
       aria-live="polite"
       aria-busy="true"
       aria-label="Loading order book"
-      className="flex min-h-0 flex-1 flex-col gap-1 overflow-hidden p-2"
+      className="flex min-h-0 flex-1 flex-col overflow-hidden"
     >
-      {Array.from({ length: DETAIL_SKELETON_ROWS }, (_, index) => (
-        <div key={index} className={`flex items-center gap-3 ${BOOK_ROW_HEIGHT_CLASS}`}>
-          <Skeleton className="h-2 flex-1" />
-          <Skeleton className="h-2 flex-1" />
-          <Skeleton className="h-2 flex-1" />
-          <Skeleton className="h-2 flex-1" />
+      <div
+        aria-hidden="true"
+        data-orderbook-ratio
+        className="flex shrink-0 items-center gap-2 px-2 py-1"
+      >
+        <Skeleton surface="flat" className="h-[1lh] w-14 type-label" />
+        <Skeleton surface="flat" className="h-1 min-w-0 flex-1 rounded-full" />
+        <Skeleton surface="flat" className="h-[1lh] w-14 type-label" />
+      </div>
+
+      <span data-orderbook-header className="sr-only">
+        <span>Bids</span>
+        <span>Asks</span>
+      </span>
+
+      <div className="flex min-h-0 flex-1 flex-col">
+        <div
+          aria-hidden="true"
+          data-orderbook-columns
+          className={`${DETAIL_GRID_CLASS} ${BOOK_ROW_HEIGHT_CLASS} shrink-0 type-label text-muted-foreground/70`}
+        >
+          <DetailSkeletonCell cellRole="bid-size" />
+          <DetailSkeletonCell cellRole="bid-price" />
+          <span className={BOOK_DIVIDER_CLASS} />
+          <DetailSkeletonCell cellRole="ask-price" />
+          <DetailSkeletonCell cellRole="ask-size" />
         </div>
-      ))}
+
+        <div aria-hidden="true" className="flex min-h-0 flex-1 flex-col overflow-hidden">
+          {Array.from({ length: DETAIL_LEVELS }, (_, index) => (
+            <div key={index} data-orderbook-pair className={`${DETAIL_GRID_CLASS} shrink-0`}>
+              <DetailSkeletonSide side="bid" />
+              <span className={BOOK_DIVIDER_CLASS} />
+              <DetailSkeletonSide side="ask" />
+            </div>
+          ))}
+        </div>
+      </div>
     </output>
   );
 }
@@ -246,7 +302,7 @@ function SymmetricBookSide({
         <span
           aria-hidden="true"
           className={`absolute inset-y-0 -z-10 block opacity-(--depth-fill-opacity) ${
-            side === "bid" ? "end-0 bg-gain" : "start-0 bg-loss"
+            side === "bid" ? "end-0 bg-trade-up" : "start-0 bg-trade-down"
           }`}
           style={depthStyle}
         />
@@ -300,8 +356,8 @@ function SymmetricBook({
           aria-hidden="true"
           className="flex h-1 min-w-0 flex-1 overflow-hidden rounded-full bg-border"
         >
-          <span className="h-full bg-gain" style={{ width: `${buyPercent}%` }} />
-          <span className="h-full bg-loss" style={{ width: `${sellPercent}%` }} />
+          <span className="h-full bg-trade-up" style={{ width: `${buyPercent}%` }} />
+          <span className="h-full bg-trade-down" style={{ width: `${sellPercent}%` }} />
         </span>
         <span className="type-label tabular-nums text-(--book-down-ink)">{sellPercent}% Sell</span>
       </div>

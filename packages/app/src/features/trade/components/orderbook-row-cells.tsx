@@ -31,7 +31,7 @@ export function OrderRowCells({
       {price > 0 && (
         <div
           className={`absolute inset-y-0 right-0 -z-10 opacity-(--depth-fill-opacity) pointer-events-none ${
-            side === "bid" ? "bg-gain" : "bg-loss"
+            side === "bid" ? "bg-trade-up" : "bg-trade-down"
           }`}
           style={depthStyle}
         />

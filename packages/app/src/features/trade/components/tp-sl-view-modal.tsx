@@ -23,7 +23,7 @@ function getSideLabel(side: "A" | "B"): string {
 }
 
 function getSideColor(side: "A" | "B"): string {
-  return side === "B" ? "text-gain" : "text-loss";
+  return side === "B" ? "text-trade-up" : "text-trade-down";
 }
 
 function DetailRow({ label, value, color }: { label: string; value: string; color?: string }) {

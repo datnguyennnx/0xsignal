@@ -4,7 +4,7 @@ import { type TradeTick } from "../lib/trade-tick";
 import { ROW_HEIGHT_CLASS } from "./orderbook-utils";
 
 const tradeSideClass = (side: "buy" | "sell"): string =>
-  side === "buy" ? "text-data-up" : "text-data-down";
+  side === "buy" ? "text-trade-up" : "text-trade-down";
 
 export const TRADE_ROW_CLASS = `${ROW_HEIGHT_CLASS} flex items-center px-2 gap-1 type-data tabular-nums shrink-0`;
 

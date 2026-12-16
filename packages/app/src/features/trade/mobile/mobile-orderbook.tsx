@@ -1,24 +1,12 @@
-import {
-  useCallback,
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type KeyboardEvent as ReactKeyboardEvent,
-  type ReactNode,
-} from "react";
-import { createPortal } from "react-dom";
-import { BookOpen, ChevronDown, Info } from "lucide-react";
+import { memo, useMemo, type ReactNode } from "react";
+import { BookOpen, Info } from "lucide-react";
 
 import { EmptyState } from "@/components/empty-state";
 import { ErrorState } from "@/components/error-state";
-import { surfaceAttrs } from "@/components/surface/surface-attrs";
-import { overlayHost, overlayZ } from "@/components/ui/overlay-layer";
+import { Picker } from "@/components/ui/picker";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatPriceWithNSigFigs } from "@/core/utils/formatters";
-import type { DisplayOrderbookLevel } from "@/core/utils/hyperliquid";
+import { useBestBidAsk, useLastPriceTone } from "@/features/asset-detail/mobile/last-price-tone";
 import { useStoredMidPrice } from "@/stores/use-market-data-store";
 
 import type { OrderbookRowSelection } from "../components/orderbook-depth";
@@ -38,7 +26,9 @@ interface MobileOrderbookProps {
 }
 
 export interface MobileBookRowProps {
-  readonly level: DisplayOrderbookLevel;
+  readonly price: number;
+  readonly size: number;
+  readonly total: number;
   readonly side: BookSide;
   readonly index: number;
   readonly depthPercent: number;
@@ -68,14 +58,13 @@ const BOOK_BIDS_CLASS = "flex grow flex-col overflow-hidden";
 // Every row carries the detail slot, filled only on tappable rows, so rows and header share a grid.
 const BOOK_ROW_DETAIL_SLOT_CLASS = "size-icon-sm shrink-0";
 
-// The footer is its own bar, not a third column row: a hairline closes the book and both controls
-// sit in the same chip state layer as the rest of the rail.
-const BOOK_FOOTER_CLASS =
-  "relative z-10 flex h-8 shrink-0 items-center justify-between gap-1 border-t border-border/40 px-2";
+// The footer is its own bar, not a third column row: both controls sit in the same chip state
+// layer as the rest of the rail.
+const BOOK_FOOTER_CLASS = "relative z-10 flex h-8 shrink-0 items-center justify-between gap-1 px-2";
 
 // Auto height, never a fit: ten levels a side, the last-price line and the footer add up to the
 // card's height. One 0.5 spacing step separates the header, the blocks, the last line and the
-// footer, so no row touches the header band or the footer's hairline.
+// footer, so no row touches the header band or the footer.
 const BOOK_PANEL_CLASS =
   "relative flex w-full min-w-0 grow flex-col gap-0.5 overflow-hidden bg-transparent";
 
@@ -84,8 +73,10 @@ function priceInkClass(price: number, side: BookSide): string {
   return side === "bid" ? "text-(--book-up-ink)" : "text-(--book-down-ink)";
 }
 
-export function MobileBookRow({
-  level,
+export const MobileBookRow = memo(function MobileBookRow({
+  price,
+  size,
+  total,
   side,
   index,
   depthPercent: depth,
@@ -93,8 +84,10 @@ export function MobileBookRow({
   showTotal = false,
   onActivate,
 }: MobileBookRowProps) {
-  const { price, size, total } = level;
-  const formatted = formatLevel(price, size, total, nSigFigs);
+  const formatted = useMemo(
+    () => formatLevel(price, size, total, nSigFigs),
+    [price, size, total, nSigFigs],
+  );
   const depthStyle = useMemo(() => withDepthTransition(getDepthStyle(depth, side)), [depth, side]);
 
   const cells = (
@@ -103,7 +96,7 @@ export function MobileBookRow({
         <span
           aria-hidden="true"
           className={`absolute inset-y-0 right-0 -z-10 block opacity-(--depth-fill-opacity) ${
-            side === "bid" ? "bg-gain" : "bg-loss"
+            side === "bid" ? "bg-trade-up" : "bg-trade-down"
           }`}
           style={depthStyle}
         />
@@ -168,9 +161,13 @@ export function MobileBookRow({
       {detailSlot}
     </button>
   );
-}
+});
 
-export function MobileBookColumnHeader({ showTotal = false }: { readonly showTotal?: boolean }) {
+export const MobileBookColumnHeader = memo(function MobileBookColumnHeader({
+  showTotal = false,
+}: {
+  readonly showTotal?: boolean;
+}) {
   return (
     <span
       data-orderbook-header
@@ -182,7 +179,7 @@ export function MobileBookColumnHeader({ showTotal = false }: { readonly showTot
       <span aria-hidden="true" className={BOOK_ROW_DETAIL_SLOT_CLASS} />
     </span>
   );
-}
+});
 
 export type MobileLastPriceTone = "up" | "down" | "neutral";
 
@@ -191,24 +188,45 @@ export type MobileLastPriceTone = "up" | "down" | "neutral";
 const LAST_PRICE_GAP_CLASS = "py-0.5";
 
 const LAST_PRICE_TONE_CLASS: Readonly<Record<MobileLastPriceTone, string>> = {
-  up: "text-data-up",
-  down: "text-data-down",
+  up: "text-trade-up",
+  down: "text-trade-down",
   neutral: "text-primary",
 };
 
-/** Reads the store the page's existing streams already keep current, so the book opens none. */
-export function MobileBookPriceBlock({
+function MobileLastPriceValue({
   symbol,
   nSigFigs,
-  tone = "neutral",
+  tone,
+}: {
+  readonly symbol: string;
+  readonly nSigFigs: number;
+  readonly tone: MobileLastPriceTone | undefined;
+}) {
+  const lastPrice = useStoredMidPrice(symbol);
+  const liveTone = useLastPriceTone(symbol, useBestBidAsk(symbol));
+  const resolvedTone = tone ?? liveTone;
+  const lastText = formatPriceWithNSigFigs(lastPrice ?? Number.NaN, nSigFigs);
+
+  return (
+    <span
+      data-orderbook-last
+      className={`min-w-0 truncate text-[length:var(--text-title)] leading-none font-semibold tabular-nums ${LAST_PRICE_TONE_CLASS[resolvedTone]}`}
+    >
+      {lastText}
+    </span>
+  );
+}
+
+/** Reads the store the page's existing streams already keep current, so the book opens none. */
+export const MobileBookPriceBlock = memo(function MobileBookPriceBlock({
+  symbol,
+  nSigFigs,
+  tone,
 }: {
   readonly symbol: string;
   readonly nSigFigs: number;
   readonly tone?: MobileLastPriceTone | undefined;
 }) {
-  const lastPrice = useStoredMidPrice(symbol);
-  const lastText = formatPriceWithNSigFigs(lastPrice ?? Number.NaN, nSigFigs);
-
   return (
     <div
       data-orderbook-price
@@ -216,44 +234,18 @@ export function MobileBookPriceBlock({
     >
       <span className="flex w-full min-w-0 items-baseline justify-center">
         <span className="sr-only">Last price</span>
-        <span
-          data-orderbook-last
-          className={`min-w-0 truncate text-[length:var(--text-title)] leading-none font-semibold tabular-nums ${LAST_PRICE_TONE_CLASS[tone]}`}
-        >
-          {lastText}
-        </span>
+        <MobileLastPriceValue symbol={symbol} nSigFigs={nSigFigs} tone={tone} />
       </span>
     </div>
   );
-}
+});
 
 const PRECISION_TRIGGER_CLASS =
-  "hit-area focus-ring motion-control press inline-flex h-6 items-center gap-0.5 rounded-chip px-1.5 text-[length:var(--text-label)] leading-(--line-height-label) font-medium text-muted-foreground hover:bg-(--control-hover-bg) hover:text-foreground active:bg-(--control-active-bg) active:text-foreground";
+  "hit-area focus-ring motion-control press inline-flex h-6 flex-1 min-w-0 items-center gap-0.5 rounded-chip bg-transparent px-1.5 text-[length:var(--text-label)] leading-(--line-height-label) font-medium text-muted-foreground hover:bg-(--control-hover-bg) hover:text-foreground active:bg-(--control-active-bg) active:text-foreground max-w-none";
 
 const BOOK_VIEW_BUTTON_CLASS =
-  "hit-area focus-ring motion-control press inline-flex size-6 shrink-0 items-center justify-center rounded-chip text-muted-foreground hover:bg-(--control-hover-bg) hover:text-foreground active:bg-(--control-active-bg) active:text-foreground";
+  "hit-area focus-ring motion-control press inline-flex size-3.5 shrink-0 items-center justify-center rounded-chip text-muted-foreground hover:bg-(--control-hover-bg) hover:text-foreground active:bg-(--control-active-bg) active:text-foreground";
 
-const PRECISION_MENU_SURFACE = surfaceAttrs({ role: "overlay" });
-
-const PRECISION_MENU_GAP = 4;
-// Under this much room above the trigger the menu would run past the viewport, so it opens down.
-const PRECISION_MENU_MIN_ABOVE = 200;
-const PRECISION_MENU_MIN_WIDTH = 80;
-
-const PRECISION_ROW_CLASS =
-  "hit-area focus-inset motion-control press flex h-8 w-full items-center rounded-sm px-2 text-left text-[length:var(--text-label)] font-medium tabular-nums text-foreground aria-selected:bg-(--selected-fill) aria-selected:font-semibold aria-selected:text-(--selected-ink)";
-
-interface PrecisionMenuAnchor {
-  readonly left: number;
-  readonly minWidth: number;
-  readonly top?: number;
-  readonly bottom?: number;
-}
-
-/**
- * The footer sits inside a clipped panel, so the list cannot live in the book; it is portalled to
- * the overlay host and fixed to the trigger, the way the order-type chip's list behaves.
- */
 function BookPrecisionControl({
   value,
   options,
@@ -263,156 +255,17 @@ function BookPrecisionControl({
   readonly options: readonly TickSizeOption[];
   readonly onChange: (value: number) => void;
 }) {
-  const [open, setOpen] = useState(false);
-  const [anchor, setAnchor] = useState<PrecisionMenuAnchor | null>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const listRef = useRef<HTMLDivElement>(null);
-  const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
-  const listId = useId();
-  const selectedIndex = options.findIndex((option) => option.value === value);
-  const selectedLabel = options[selectedIndex]?.label ?? String(value);
-
-  const placeMenu = useCallback((): void => {
-    const trigger = triggerRef.current;
-    if (trigger === null) return;
-    const box = trigger.getBoundingClientRect();
-    setAnchor({
-      left: box.left,
-      minWidth: Math.max(box.width, PRECISION_MENU_MIN_WIDTH),
-      ...(box.top >= PRECISION_MENU_MIN_ABOVE
-        ? { bottom: window.innerHeight - box.top + PRECISION_MENU_GAP }
-        : { top: box.bottom + PRECISION_MENU_GAP }),
-    });
-  }, []);
-
-  const closeMenu = useCallback((): void => {
-    setOpen(false);
-    triggerRef.current?.focus();
-  }, []);
-
-  useEffect(() => {
-    if (!open) return () => {};
-    const closeOnOutsidePress = (event: Event): void => {
-      const target = event.target;
-      if (!(target instanceof Node)) return;
-      if (triggerRef.current?.contains(target) === true) return;
-      // A press that lands on the menu itself must reach the option, not dismiss it first.
-      if (listRef.current?.contains(target) === true) return;
-      setOpen(false);
-    };
-    const reposition = (): void => {
-      placeMenu();
-    };
-    document.addEventListener("pointerdown", closeOnOutsidePress);
-    window.addEventListener("scroll", reposition, true);
-    window.addEventListener("resize", reposition);
-    return () => {
-      document.removeEventListener("pointerdown", closeOnOutsidePress);
-      window.removeEventListener("scroll", reposition, true);
-      window.removeEventListener("resize", reposition);
-    };
-  }, [open, placeMenu]);
-
-  useLayoutEffect(() => {
-    if (!open || anchor === null) return;
-    optionRefs.current[Math.max(selectedIndex, 0)]?.focus();
-  }, [anchor, open, selectedIndex]);
-
-  const moveFocus = (delta: number): void => {
-    const count = options.length;
-    const activeIndex = optionRefs.current.findIndex((node) => node === document.activeElement);
-    const from = activeIndex === -1 ? Math.max(selectedIndex, 0) : activeIndex;
-    optionRefs.current[(from + delta + count) % count]?.focus();
-  };
-
-  const handleListKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
-    if (options.length === 0) return;
-    if (event.key === "Escape") {
-      event.preventDefault();
-      closeMenu();
-      return;
-    }
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      event.preventDefault();
-      moveFocus(event.key === "ArrowDown" ? 1 : -1);
-      return;
-    }
-    if (event.key === "Home" || event.key === "End") {
-      event.preventDefault();
-      optionRefs.current[event.key === "Home" ? 0 : options.length - 1]?.focus();
-    }
-  };
-
   return (
-    <>
-      <button
-        ref={triggerRef}
-        type="button"
-        data-orderbook-precision
-        aria-label="Price precision"
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        aria-controls={open ? listId : undefined}
-        onClick={() => {
-          if (open) {
-            closeMenu();
-            return;
-          }
-          placeMenu();
-          setOpen(true);
-        }}
-        onKeyDown={(event) => {
-          if (event.key === "Escape") setOpen(false);
-        }}
-        className={PRECISION_TRIGGER_CLASS}
-      >
-        <span className="min-w-0 truncate">{selectedLabel}</span>
-        <ChevronDown aria-hidden="true" className="size-icon-sm shrink-0 text-muted-foreground" />
-      </button>
-      {open && anchor !== null
-        ? createPortal(
-            <div
-              ref={listRef}
-              id={listId}
-              {...PRECISION_MENU_SURFACE}
-              // eslint-disable-next-line jsx-a11y/prefer-tag-over-role -- trigger-anchored popover listbox; a native select cannot host this surface
-              role="listbox"
-              tabIndex={-1}
-              aria-label="Price precision"
-              onKeyDown={handleListKeyDown}
-              style={{
-                left: anchor.left,
-                top: anchor.top,
-                bottom: anchor.bottom,
-                minWidth: anchor.minWidth,
-                zIndex: overlayZ("popover"),
-              }}
-              className="fixed flex max-h-48 flex-col gap-0.5 overflow-y-auto rounded-control p-2"
-            >
-              {options.map((option, index) => (
-                <button
-                  key={option.value}
-                  ref={(node) => {
-                    optionRefs.current[index] = node;
-                  }}
-                  type="button"
-                  // eslint-disable-next-line jsx-a11y/prefer-tag-over-role -- options are buttons here; <option> only exists inside <select>
-                  role="option"
-                  aria-selected={option.value === value}
-                  onClick={() => {
-                    onChange(option.value);
-                    closeMenu();
-                  }}
-                  className={PRECISION_ROW_CLASS}
-                >
-                  {option.label}
-                </button>
-              ))}
-            </div>,
-            overlayHost(),
-          )
-        : null}
-    </>
+    <Picker
+      label="Price precision"
+      value={String(value)}
+      options={options.map((option) => ({ value: String(option.value), label: option.label }))}
+      onChange={(next) => {
+        onChange(Number(next));
+      }}
+      presentation="choice"
+      className={PRECISION_TRIGGER_CLASS}
+    />
   );
 }
 
@@ -444,7 +297,7 @@ function BookFooter({
           onClick={onOpenBookView}
           className={BOOK_VIEW_BUTTON_CLASS}
         >
-          <BookOpen aria-hidden="true" className="size-4" />
+          <BookOpen aria-hidden="true" className="size-3.5" />
         </button>
       )}
     </div>
@@ -472,6 +325,21 @@ function OrderbookPanel({
   );
 }
 
+const SKELETON_ROW_SLOT_CLASS = "h-2 min-w-0 flex-1";
+
+function LoadingBookRow() {
+  return (
+    <div
+      data-orderbook-skeleton-row=""
+      className={`flex shrink-0 items-center gap-1 px-2 ${BOOK_ROW_HEIGHT_CLASS}`}
+    >
+      <Skeleton surface="flat" className={SKELETON_ROW_SLOT_CLASS} />
+      <Skeleton surface="flat" className={SKELETON_ROW_SLOT_CLASS} />
+      <Skeleton surface="flat" className={`${BOOK_ROW_DETAIL_SLOT_CLASS} rounded-full`} />
+    </div>
+  );
+}
+
 function LoadingState({ layout }: { readonly layout: string }) {
   return (
     <OrderbookPanel layout={layout}>
@@ -481,33 +349,44 @@ function LoadingState({ layout }: { readonly layout: string }) {
         aria-label="Loading order book"
         className="flex flex-col gap-0.5"
       >
-        {Array.from({ length: COMPACT_BOOK_LEVELS }, (_, index) => (
-          <div
-            key={`ask-${index}`}
-            className={`flex items-center gap-1 px-2 ${BOOK_ROW_HEIGHT_CLASS}`}
-          >
-            <Skeleton className="h-2 flex-1" />
-            <Skeleton className="h-2 flex-1" />
-          </div>
-        ))}
-        <div className={`flex items-center justify-center px-2 ${BOOK_ROW_HEIGHT_CLASS}`}>
-          <Skeleton className="h-2 w-20" />
+        <div
+          data-orderbook-header
+          className={`flex shrink-0 items-center gap-1 px-2 type-label uppercase text-muted-foreground ${BOOK_ROW_HEIGHT_CLASS}`}
+        >
+          <Skeleton surface="flat" className={SKELETON_ROW_SLOT_CLASS} />
+          <Skeleton surface="flat" className={SKELETON_ROW_SLOT_CLASS} />
+          <Skeleton surface="flat" className={`${BOOK_ROW_DETAIL_SLOT_CLASS} rounded-full`} />
         </div>
-        {Array.from({ length: COMPACT_BOOK_LEVELS }, (_, index) => (
-          <div
-            key={`bid-${index}`}
-            className={`flex items-center gap-1 px-2 ${BOOK_ROW_HEIGHT_CLASS}`}
-          >
-            <Skeleton className="h-2 flex-1" />
-            <Skeleton className="h-2 flex-1" />
-          </div>
-        ))}
+
+        <div data-book-side="ask" className={BOOK_ASKS_CLASS} aria-hidden="true">
+          {Array.from({ length: COMPACT_BOOK_LEVELS }, (_, index) => (
+            <LoadingBookRow key={`ask-${index}`} />
+          ))}
+        </div>
+
+        <div
+          data-orderbook-price
+          className={`relative z-10 flex shrink-0 items-center justify-center px-2 text-center ${LAST_PRICE_GAP_CLASS}`}
+        >
+          <Skeleton surface="flat" className="h-(--text-title) w-20 rounded-control" />
+        </div>
+
+        <div data-book-side="bid" className={BOOK_BIDS_CLASS} aria-hidden="true">
+          {Array.from({ length: COMPACT_BOOK_LEVELS }, (_, index) => (
+            <LoadingBookRow key={`bid-${index}`} />
+          ))}
+        </div>
+
+        <div data-orderbook-footer className={BOOK_FOOTER_CLASS} aria-hidden="true">
+          <Skeleton surface="flat" className="h-6 min-w-0 flex-1 rounded-chip" />
+          <Skeleton surface="flat" className="size-3.5 shrink-0 rounded-chip" />
+        </div>
       </output>
     </OrderbookPanel>
   );
 }
 
-export function MobileOrderbook({
+const MobileOrderbookInner = memo(function MobileOrderbookInner({
   symbol,
   layout = "full",
   lastPriceTone,
@@ -554,7 +433,9 @@ export function MobileOrderbook({
         {asks.map((level, index) => (
           <MobileBookRow
             key={`ask-${level.price}`}
-            level={level}
+            price={level.price}
+            size={level.size}
+            total={level.total}
             side="ask"
             index={index}
             depthPercent={depthPercent(level.total, maxTotal)}
@@ -569,7 +450,9 @@ export function MobileOrderbook({
         {bids.map((level, index) => (
           <MobileBookRow
             key={`bid-${level.price}`}
-            level={level}
+            price={level.price}
+            size={level.size}
+            total={level.total}
             side="bid"
             index={index}
             depthPercent={depthPercent(level.total, maxTotal)}
@@ -586,4 +469,8 @@ export function MobileOrderbook({
       />
     </OrderbookPanel>
   );
+});
+
+export function MobileOrderbook(props: MobileOrderbookProps) {
+  return <MobileOrderbookInner {...props} />;
 }
