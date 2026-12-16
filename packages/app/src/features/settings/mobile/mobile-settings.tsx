@@ -1,8 +1,9 @@
-import { Check, ChevronRight } from "lucide-react";
-import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { ChevronRight } from "lucide-react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { cn } from "cn";
 
 import { MobilePageFrame } from "@/components/mobile/mobile-page-frame";
+import { Picker, type PickerOption } from "@/components/ui/picker";
 import { Segmented } from "@/components/ui/segmented";
 import { Slider } from "@/components/ui/slider";
 
@@ -18,7 +19,6 @@ import {
   type SettingsScreenId,
   type SettingsSnapshot,
 } from "@/features/settings/settings-schema";
-import { useMobileChrome } from "@/layouts/mobile/mobile-shell";
 import { DEFAULT_APPEARANCE } from "@/lib/appearance";
 import { animateRoute } from "@/lib/motion/route-motion";
 
@@ -27,51 +27,31 @@ import { MobileSliderRow } from "./mobile-settings-slider";
 import { ThemeSelector } from "./theme-selector";
 import { useSettingsSnapshot } from "./use-settings-snapshot";
 
-const CARD_CLASS = "overflow-hidden rounded-[0.75rem] bg-(--surface-base) ring-1 ring-border/30";
+const CARD_CLASS = "flex flex-col gap-1 overflow-hidden rounded-[0.75rem] bg-(--surface-base)";
 const SECTION_CLASS = "flex flex-col gap-2";
 const ROW_CLASS =
-  "focus-ring motion-row select-none flex min-h-[3.25rem] w-full items-center justify-between gap-3 px-[1rem] text-left text-[0.9375rem] font-normal text-foreground hover:bg-(--control-hover-bg) active:bg-(--control-hover-bg)";
+  "focus-ring motion-row select-none flex min-h-[3.25rem] w-full items-center justify-between gap-3 px-[1rem] text-left text-(length:--sheet-title) font-normal text-foreground hover:bg-(--control-hover-bg) active:bg-(--control-hover-bg)";
 const INLINE_ROW_CLASS =
   "flex min-h-[3.25rem] flex-col justify-center gap-2 px-[1rem] py-[0.75rem]";
-const ROW_LABEL_CLASS = "text-[1.0625rem] leading-[1.375rem] font-normal text-foreground";
-const INLINE_VALUE_CLASS = "text-[1.0625rem] leading-[1.375rem] text-muted-foreground";
-const OPTION_ROW_CLASS =
-  "relative flex min-h-[3.25rem] w-full cursor-pointer items-center justify-between gap-3 px-1 py-[0.5rem] text-left text-[1.0625rem] leading-[1.375rem] text-foreground select-none transition-colors duration-150 ease-out hover:bg-(--state-hover-fill) active:bg-(--menu-pressed-fill) motion-reduce:transition-none focus-has";
-const OPTION_SELECTED_CLASS = "bg-(--selected-fill) font-semibold hover:bg-(--selected-fill)";
-const OPTION_SEPARATOR_CLASS = "ms-1 h-px bg-border/40";
-const TICK_CLASS = "text-[0.8125rem] leading-[1.125rem] text-muted-foreground";
-const VALUE_CLASS = "text-[0.8125rem] tabular-nums text-muted-foreground";
+const ROW_LABEL_CLASS =
+  "text-(length:--sheet-title) leading-(--line-height-title) font-normal text-foreground";
+const INLINE_VALUE_CLASS =
+  "text-(length:--sheet-title) leading-(--line-height-title) text-muted-foreground";
+const FIELD_TRIGGER_CLASS =
+  "h-(--control-h) w-full max-w-none justify-between gap-2 rounded-(--r-rect) bg-(--well-fill) px-(--control-px) text-left text-[length:var(--text-control)] font-normal";
+const TICK_CLASS = "text-(length:--text-body) leading-[1.125rem] text-muted-foreground";
+const VALUE_CLASS = "text-(length:--text-body) tabular-nums text-muted-foreground";
 const TITLE_CLASS =
-  "text-[1.375rem] leading-(--line-height-title-lg) font-semibold tracking-(--tracking-title) text-balance";
+  "text-(length:--text-title-lg) leading-(--line-height-title-lg) font-semibold tracking-(--tracking-title) text-balance";
 const RESET_CLASS =
-  "focus-ring motion-row select-none flex min-h-[3.25rem] w-full items-center rounded-[0.75rem] px-[1rem] text-left text-[1.0625rem] leading-[1.375rem] text-semantic-danger-text hover:bg-(--control-hover-bg) active:bg-(--control-hover-bg)";
-const FOOTER_CLASS = "px-[1rem] text-[0.8125rem] leading-[1.125rem] text-muted-foreground";
+  "focus-ring motion-row select-none flex min-h-[3.25rem] w-full items-center rounded-[0.75rem] px-[1rem] text-left text-(length:--sheet-title) leading-(--line-height-title) text-semantic-danger-text hover:bg-(--control-hover-bg) active:bg-(--control-hover-bg)";
+const FOOTER_CLASS = "px-[1rem] text-(length:--text-body) leading-[1.125rem] text-muted-foreground";
 
 const MARKET_SWATCH_CLASS: Record<string, readonly [string, string]> = {
   default: ["bg-(--market-up)", "bg-(--market-down)"],
   swapped: ["bg-(--market-down)", "bg-(--market-up)"],
   colorblind: ["bg-(--market-cb-up)", "bg-(--market-cb-down)"],
 };
-
-/* Fill depth steps with each preset's alpha: 0.12, 0.32, 0.4, 0.5, then the solid 0.62. */
-const MATERIAL_SAMPLE_FILL: Record<string, string> = {
-  clear: "bg-(--material-thin-fill)",
-  liquid: "bg-(--material-pill-fill)",
-  frosted: "bg-(--material-regular-fill)",
-  satin: "bg-(--material-thick-fill)",
-  smoked: "bg-(--material-opaque-fill)",
-};
-
-/* A separator starts at the label's leading edge and runs out to the card's trailing edge. */
-function Separator() {
-  return (
-    <span
-      aria-hidden="true"
-      data-slot="mobile-settings-separator"
-      className="ms-[1rem] block h-px bg-border/60"
-    />
-  );
-}
 
 function ResetRow({
   action,
@@ -216,97 +196,55 @@ function MarketSwatch({ value }: { readonly value: string }) {
   );
 }
 
-/* A static paint, never a live backdrop-filter: content cannot refract its own backdrop. The
-   inset plate is the backdrop the translucent fill needs to read in either theme. */
-function MaterialSwatch({ preset }: { readonly preset: string }) {
-  const fill = MATERIAL_SAMPLE_FILL[preset] ?? MATERIAL_SAMPLE_FILL.clear ?? "";
-  return (
-    <span
-      aria-hidden="true"
-      data-slot="mobile-settings-swatch"
-      data-material-sample={preset}
-      className="relative h-[1.25rem] w-[1.75rem] shrink-0 overflow-hidden rounded-[0.25rem] bg-(--surface-inset) ring-1 ring-border/40"
-    >
-      <span className={cn("absolute inset-0", fill)} />
-      <span className="absolute inset-x-0 top-0 h-px bg-(--material-rim-top)" />
-    </span>
-  );
+function pickerOptions(item: SettingsChoiceItem): readonly PickerOption[] {
+  if (item.field !== "marketColors") return item.options;
+  return item.options.map((option) => ({
+    value: option.value,
+    label: option.label,
+    leading: <MarketSwatch value={option.value} />,
+  }));
 }
 
-function OptionSwatch({ field, value }: { readonly field: string; readonly value: string }) {
-  if (field === "marketColors") return <MarketSwatch value={value} />;
-  if (field === "materialPreset") return <MaterialSwatch preset={value} />;
-  return null;
-}
-
-function RadioChoiceRows({ item, snapshot }: InlineChoiceProps) {
-  const name = useId();
-  const labelId = `${name}-label`;
-  const value = snapshot[item.field];
+function MenuChoiceRow({ item, snapshot }: InlineChoiceProps) {
+  const id = useId();
+  const hintId = `${id}-hint`;
 
   return (
     <div
       data-slot="mobile-settings-row"
       data-row={item.id}
-      data-inline="radio"
+      data-inline="menu"
       className={INLINE_ROW_CLASS}
     >
-      <span id={labelId} data-slot="mobile-settings-label" className={ROW_LABEL_CLASS}>
+      <span data-slot="mobile-settings-label" className={ROW_LABEL_CLASS}>
         {item.label}
       </span>
-      <div role="radiogroup" aria-labelledby={labelId} className="flex flex-col">
-        {item.options.map((option, index) => {
-          const checked = option.value === value;
-          return (
-            <Fragment key={option.value}>
-              {index > 0 ? (
-                <span
-                  aria-hidden="true"
-                  data-slot="mobile-settings-option-separator"
-                  className={OPTION_SEPARATOR_CLASS}
-                />
-              ) : null}
-              <label
-                data-slot="mobile-settings-option"
-                data-selected={checked ? "true" : undefined}
-                className={cn(OPTION_ROW_CLASS, checked && OPTION_SELECTED_CLASS)}
-              >
-                <input
-                  type="radio"
-                  name={name}
-                  value={option.value}
-                  checked={checked}
-                  onChange={() => {
-                    item.apply(option.value);
-                  }}
-                  className="sr-only"
-                />
-                <span className="flex min-w-0 items-center gap-2">
-                  <OptionSwatch field={item.field} value={option.value} />
-                  <span data-slot="mobile-settings-option-label" className="min-w-0">
-                    {option.label}
-                  </span>
-                </span>
-                {checked ? (
-                  <Check
-                    aria-hidden="true"
-                    data-slot="mobile-settings-check"
-                    className="size-4 shrink-0 text-(--accent-ink)"
-                  />
-                ) : null}
-              </label>
-            </Fragment>
-          );
-        })}
-      </div>
+      <Picker
+        label={item.label}
+        value={snapshot[item.field]}
+        options={pickerOptions(item)}
+        presentation="menu"
+        aria-describedby={hintId}
+        className={FIELD_TRIGGER_CLASS}
+        onChange={(next) => {
+          item.apply(next);
+        }}
+      />
+      <p
+        id={hintId}
+        data-slot="mobile-settings-hint"
+        className="text-(length:--text-body) leading-[1.125rem] text-muted-foreground"
+      >
+        {item.hint}
+      </p>
     </div>
   );
 }
 
 function InlineChoiceRow({ item, snapshot }: InlineChoiceProps) {
   if (item.field === "uiScale") return <ScaleStopRow item={item} snapshot={snapshot} />;
-  if (item.field === "marketColors" || item.field === "materialPreset") {
-    return <RadioChoiceRows item={item} snapshot={snapshot} />;
+  if (item.field === "materialPreset" || item.field === "marketColors") {
+    return <MenuChoiceRow item={item} snapshot={snapshot} />;
   }
   return <SegmentedChoiceRow item={item} snapshot={snapshot} />;
 }
@@ -346,9 +284,8 @@ function ScreenView({ screen, snapshot, onBack, onOpenScreen }: ScreenViewProps)
       >
         <section data-slot="mobile-settings-group" className={SECTION_CLASS}>
           <div className={CARD_CLASS}>
-            {screen.group.items.map((item, index) => (
+            {screen.group.items.map((item) => (
               <div key={item.id}>
-                {index > 0 ? <Separator /> : null}
                 {item.type === "slider" ? (
                   <MobileSliderRow item={item} />
                 ) : item.type === "link" ? (
@@ -412,9 +349,8 @@ function RootScreen({ snapshot, onOpenScreen }: RootScreenProps) {
       <h1 className={TITLE_CLASS}>Settings</h1>
       <ThemeSelector />
       <ul aria-label="Settings screens" className={CARD_CLASS}>
-        {SETTINGS_SCREENS.map((screen, index) => (
+        {SETTINGS_SCREENS.map((screen) => (
           <li key={screen.id}>
-            {index > 0 ? <Separator /> : null}
             <button
               type="button"
               data-slot="mobile-settings-row"
@@ -482,7 +418,6 @@ interface MobileSettingsProps {
 
 export function MobileSettings({ screen, onOpenScreen, onCloseScreen }: MobileSettingsProps) {
   const snapshot = useSettingsSnapshot();
-  const { setHidden } = useMobileChrome();
   const nodeRef = useRef<HTMLDivElement | null>(null);
   const activeScreen = SETTINGS_ALL_SCREENS.find((candidate) => candidate.id === screen) ?? null;
   const [initialDepth] = useState(() =>
@@ -490,13 +425,6 @@ export function MobileSettings({ screen, onOpenScreen, onCloseScreen }: MobileSe
   );
   const depthRef = useRef(initialDepth);
   const pushed = activeScreen !== null;
-
-  useEffect(() => {
-    setHidden(pushed);
-    return () => {
-      setHidden(false);
-    };
-  }, [pushed, setHidden]);
 
   useLayoutEffect(() => {
     const depth = screenDepth(activeScreen === null ? null : activeScreen.id);

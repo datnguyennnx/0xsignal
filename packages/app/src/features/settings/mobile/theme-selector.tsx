@@ -10,54 +10,45 @@ const MODE_OPTIONS: readonly { readonly value: ThemeMode; readonly label: string
   { value: "dark", label: "Dark" },
 ];
 
-const TONES = {
-  light: {
-    bezel: "bg-(--p-paper-field)",
-    screen: "bg-(--p-paper-canvas)",
-    surface: "bg-(--p-paper-raised)",
-    softInk: "bg-(--p-ink-muted)",
-    accent: "bg-(--p-accent)",
-  },
-  dark: {
-    bezel: "bg-(--p-graphite-1000)",
-    screen: "bg-(--p-night-field)",
-    surface: "bg-(--p-night-raised)",
-    softInk: "bg-(--p-graphite-300)",
-    accent: "bg-(--p-accent-ink-dark)",
-  },
+const TONE_CLASS = {
+  bezel: "bg-(--surface-inset)",
+  screen: "bg-(--surface-canvas)",
+  surface: "bg-(--surface-elevated)",
+  softInk: "bg-(--text-secondary)",
+  accent: "bg-(--accent-ink)",
 } as const;
 
 /** Palette-locked phone frame: one title line, one content panel, one accent
  * action and a tab-bar hint. Enough to read as an app, nothing more. */
 function MiniPhone({ tone }: { readonly tone: ThemeMode }) {
-  const palette = TONES[tone];
   return (
     <span
       aria-hidden="true"
       data-preview-tone={tone}
       data-slot="mobile-theme-preview"
       className={cn(
+        tone,
         "flex aspect-[4/3] w-full flex-col overflow-hidden rounded-[calc(var(--radius-panel)-0.25rem)] p-[0.1875rem]",
-        palette.bezel,
+        TONE_CLASS.bezel,
       )}
     >
       <span
         className={cn(
           "flex min-h-0 flex-1 flex-col gap-1.5 rounded-[calc(var(--radius-panel)-0.1875rem)] p-2",
-          palette.screen,
+          TONE_CLASS.screen,
         )}
       >
-        <span className={cn("h-[0.1875rem] w-1/3 rounded-full", palette.softInk)} />
-        <span className={cn("min-h-0 flex-1 rounded-[0.25rem]", palette.surface)} />
-        <span className={cn("h-[0.4375rem] w-2/3 rounded-full", palette.accent)} />
-        <span className={cn("h-1 w-full rounded-full", palette.surface)} />
+        <span className={cn("h-[0.1875rem] w-1/3 rounded-full", TONE_CLASS.softInk)} />
+        <span className={cn("min-h-0 flex-1 rounded-[0.25rem]", TONE_CLASS.surface)} />
+        <span className={cn("h-[0.4375rem] w-2/3 rounded-full", TONE_CLASS.accent)} />
+        <span className={cn("h-1 w-full rounded-full", TONE_CLASS.surface)} />
       </span>
     </span>
   );
 }
 
 const CARD_CLASS =
-  "focus-peer relative block w-full overflow-hidden rounded-panel p-1 ring-1 ring-border/40 transition-[background-color,box-shadow] duration-(--dur-fast) ease-standard";
+  "focus-peer relative block w-full overflow-hidden rounded-panel p-1 transition-[background-color,box-shadow] duration-(--dur-fast) ease-standard";
 const CARD_IDLE_CLASS = "group-hover:shadow-(--shadow-e2)";
 const CARD_SELECTED_CLASS = "outline-2 outline-offset-2 outline-(--selected-ink)";
 const CARD_SELECTED_FILL_CLASS = "bg-(--selected-fill)";

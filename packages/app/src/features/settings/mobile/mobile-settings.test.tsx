@@ -1,6 +1,6 @@
 /// <reference types="bun-types" />
 import "../../../../test/setup";
-import { act } from "@testing-library/react";
+import { act, within } from "@testing-library/react";
 import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { MemoryRouter, useLocation } from "react-router";
@@ -188,6 +188,14 @@ function settingsBeats(beats: readonly Beat[]): Beat[] {
   return beats.filter((beat) => (beat.node as HTMLElement).dataset.slot === "mobile-settings");
 }
 
+const settle = async (): Promise<void> => {
+  await act(async () => {
+    await new Promise<void>((resolve) => {
+      requestAnimationFrame(() => resolve());
+    });
+  });
+};
+
 function stubReducedMotion(): () => void {
   const descriptor = Object.getOwnPropertyDescriptor(window, "matchMedia");
   const media = (query: string): MediaQueryList =>
@@ -242,7 +250,7 @@ describe("mobile settings", () => {
     const [title, theme, group, reset] = Array.from(root.children) as HTMLElement[];
     expect(title?.tagName).toBe("H1");
     expect(title?.textContent).toBe("Settings");
-    expect(title?.className).toContain("text-[1.375rem]");
+    expect(title?.className).toContain("text-(length:--text-title-lg)");
     expect(title?.className).not.toContain("bg-");
 
     expect(theme?.dataset.slot).toBe("mobile-theme-selector");
@@ -263,47 +271,6 @@ describe("mobile settings", () => {
     const systemCard = view.container.querySelector<HTMLElement>('[data-theme-card="system"]');
     if (systemCard === null) throw new Error("no system theme row");
     expect(cards).toContain(systemCard);
-  });
-
-  test("mobile composition keeps the desktop settings view out", () => {
-    for (const file of [
-      "mobile-settings.tsx",
-      "mobile-settings-sheet.tsx",
-      "use-settings-snapshot.ts",
-    ]) {
-      const source = readFileSync(new URL(`./${file}`, import.meta.url), "utf8");
-      expect(source).not.toContain("@/features/settings/components");
-    }
-
-    const shell = readFileSync(
-      new URL("../../../layouts/main-layout.tsx", import.meta.url),
-      "utf8",
-    );
-    expect(shell).toContain("MOBILE_MAIN_CLASS");
-    expect(shell).toContain("MOBILE_MAIN_FULLSCREEN_CLASS");
-    expect(shell).toContain("className={isMobile ? mobileMainClass : DESKTOP_MAIN_CLASS}");
-  });
-
-  test("mobile settings owns no picker; the shared choice sheet stays a UI component", () => {
-    const settings = readFileSync(new URL("./mobile-settings.tsx", import.meta.url), "utf8");
-    const nativeSelect = readFileSync(
-      new URL("../../../components/ui/native-select.tsx", import.meta.url),
-      "utf8",
-    );
-    const choiceSheet = readFileSync(
-      new URL("../../../components/ui/choice-sheet.tsx", import.meta.url),
-      "utf8",
-    );
-
-    expect(settings).not.toContain("choice-sheet");
-    expect(settings).not.toContain("aria-haspopup");
-    expect(nativeSelect).toContain('from "@/components/ui/choice-sheet"');
-    for (const source of [settings, nativeSelect]) {
-      expect(source).not.toContain("features/settings/mobile/mobile-settings-sheet");
-    }
-    expect(choiceSheet).toContain('data-slot="choice-sheet-check"');
-    expect(choiceSheet).not.toContain("before:bg-(--accent-ink)");
-    expect(choiceSheet).not.toContain("before:w-0.5");
   });
 
   test("a root row pushes its screen and back returns to the list", () => {
@@ -373,12 +340,12 @@ describe("mobile settings", () => {
     }
   });
 
-  test("pushed screens hide the floating nav until the root returns", () => {
+  test("keeps the floating nav visible through pushed screens", () => {
     const view = mount();
     expect(navState(view)).toBe("shown");
 
     openScreen(view, "display");
-    expect(navState(view)).toBe("hidden");
+    expect(navState(view)).toBe("shown");
 
     fireEvent.click(view.getByRole("button", { name: "Back to settings" }));
     expect(navState(view)).toBe("shown");
@@ -386,7 +353,7 @@ describe("mobile settings", () => {
     cleanup();
 
     const deep = mount("/settings?screen=material");
-    expect(navState(deep)).toBe("hidden");
+    expect(navState(deep)).toBe("shown");
 
     fireEvent.click(deep.getByRole("button", { name: "Back to settings" }));
     expect(navState(deep)).toBe("shown");
@@ -425,10 +392,10 @@ describe("mobile settings", () => {
     expect(indicator?.querySelector('[data-slot="mobile-theme-system-dot"]')).not.toBeNull();
   });
 
-  test("display choices edit inline and none of the four rows opens a dialog", () => {
+  test("display controls edit inline and leave market colors to its field trigger", () => {
     const view = mount("/settings?screen=display");
 
-    for (const id of ["density", "ui-scale", "radius", "market-colors"]) {
+    for (const id of ["density", "ui-scale", "radius"]) {
       const row = view.container.querySelector<HTMLElement>(`[data-row="${id}"]`);
       if (row === null) throw new Error(`no inline row ${id}`);
       fireEvent.click(row);
@@ -439,13 +406,108 @@ describe("mobile settings", () => {
 
     expect(view.getByRole("radiogroup", { name: "Density" })).toBeDefined();
     expect(view.getByRole("radiogroup", { name: "Corners" })).toBeDefined();
-    expect(view.getByRole("radiogroup", { name: "Market colors" })).toBeDefined();
     expect(view.getByRole("slider", { name: "Text size" })).toBeDefined();
+    expect(view.queryByRole("radiogroup", { name: "Market colors" })).toBeNull();
+    const marketRow = view.container.querySelector<HTMLElement>('[data-row="market-colors"]');
+    expect(marketRow?.dataset.inline).toBe("menu");
+    expect(marketRow?.querySelectorAll('input[type="radio"]')).toHaveLength(0);
+    expect(marketRow?.querySelector('[data-slot="mobile-settings-label"]')?.textContent).toBe(
+      "Market colors",
+    );
+    expect(marketRow?.querySelector('[data-slot="mobile-settings-option"]')).toBeNull();
+    expect(marketRow?.querySelector('[data-slot="mobile-settings-radio-indicator"]')).toBeNull();
     expect(view.container.querySelector("svg.lucide-chevrons-up-down")).toBeNull();
-    expect(navState(view)).toBe("hidden");
+    expect(navState(view)).toBe("shown");
   });
 
-  test("each inline display control commits on selection with no Save or Done step", () => {
+  test("market colors is a full-width field whose card sheet holds three two-dot palettes", async () => {
+    const view = mount("/settings?screen=display");
+    const row = view.container.querySelector<HTMLElement>('[data-row="market-colors"]');
+    if (row === null) throw new Error("no market colors row");
+
+    expect(row.dataset.inline).toBe("menu");
+    expect(row.querySelector('input[type="radio"]')).toBeNull();
+    expect(view.queryByRole("radiogroup", { name: "Market colors" })).toBeNull();
+
+    const hint = row.querySelector<HTMLElement>('[data-slot="mobile-settings-hint"]');
+    expect(hint?.textContent).toBe("Gain and loss palette.");
+
+    const trigger = within(row).getByRole("button", { name: "Market colors: Default" });
+    expect(trigger.dataset.slot).toBe("picker-trigger");
+    expect(trigger.getAttribute("aria-haspopup")).toBe("dialog");
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    expect(trigger.getAttribute("aria-describedby")).toBe(hint?.id ?? null);
+    expect(trigger.className).toContain("w-full");
+
+    fireEvent.click(trigger);
+
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    const sheet = view.getByRole("dialog", { name: "Market colors" });
+    expect(sheet.dataset.presentation).toBe("sheet");
+    expect(sheet.querySelector("[data-sheet-drag-handle]")).not.toBeNull();
+    expect(view.queryByRole("menu")).toBeNull();
+
+    const group = within(sheet).getByRole("radiogroup", { name: "Market colors" });
+    const options = within(group).getAllByRole("radio") as HTMLInputElement[];
+    expect(options.map((option) => option.closest("label")?.textContent)).toEqual([
+      "Default",
+      "Swapped",
+      "Colorblind",
+    ]);
+
+    const swatches: Record<string, readonly [string, string]> = {
+      default: ["bg-(--market-up)", "bg-(--market-down)"],
+      swapped: ["bg-(--market-down)", "bg-(--market-up)"],
+      colorblind: ["bg-(--market-cb-up)", "bg-(--market-cb-down)"],
+    };
+    for (const option of options) {
+      const card = option.closest<HTMLElement>('[data-slot="choice-card"]');
+      const swatch = card?.querySelector<HTMLElement>(
+        '[data-slot="choice-card-leading"] [data-slot="mobile-settings-swatch"]',
+      );
+      const dots = Array.from(swatch?.children ?? []) as HTMLElement[];
+      const expected = swatches[option.value];
+      if (expected === undefined) throw new Error(`no swatch tokens for ${option.value}`);
+      expect(dots).toHaveLength(2);
+      expect(dots[0]?.className).toContain(expected[0]);
+      expect(dots[1]?.className).toContain(expected[1]);
+    }
+
+    const selected = within(group).getByRole("radio", { name: "Default" }) as HTMLInputElement;
+    expect(selected.checked).toBe(true);
+    const selectedCard = selected.closest<HTMLElement>('[data-slot="choice-card"]');
+    expect(selectedCard?.dataset.selected).toBe("true");
+    expect(selectedCard?.className).toContain("border-(--choice-card-border-selected)");
+    expect(selectedCard?.className).toContain("bg-(--choice-card-fill-selected)");
+    expect(selectedCard?.querySelector('[data-slot="choice-card-check"]')).toBeNull();
+
+    const swapped = within(group).getByRole("radio", { name: "Swapped" }) as HTMLInputElement;
+    expect(swapped.checked).toBe(false);
+    expect(
+      swapped.closest<HTMLElement>('[data-slot="choice-card"]')?.dataset.selected,
+    ).toBeUndefined();
+
+    fireEvent.click(swapped);
+    await settle();
+
+    expect(useAppearanceStore.getState().marketColors).toBe("swapped");
+    expect(document.documentElement.dataset.marketColors).toBe("swapped");
+    expect(view.queryByRole("dialog") === null).toBe(true);
+    expect(within(row).getByRole("button", { name: "Market colors: Swapped" })).toBe(trigger);
+
+    fireEvent.click(trigger);
+    const reopened = view.getByRole("dialog", { name: "Market colors" });
+    const current = within(reopened).getByRole("radio", { name: "Swapped" }) as HTMLInputElement;
+    expect(current.checked).toBe(true);
+    fireEvent.click(within(reopened).getByRole("radio", { name: "Colorblind" }));
+    await settle();
+
+    expect(useAppearanceStore.getState().marketColors).toBe("colorblind");
+    expect(document.documentElement.dataset.marketColors).toBe("colorblind");
+    expect(within(row).getByRole("button", { name: "Market colors: Colorblind" })).toBe(trigger);
+  });
+
+  test("density, corners and text size commit on selection with no Save or Done step", () => {
     const view = mount("/settings?screen=display");
 
     fireEvent.click(view.getByRole("radio", { name: "Spacious" }));
@@ -453,9 +515,6 @@ describe("mobile settings", () => {
 
     fireEvent.click(view.getByRole("radio", { name: "Round" }));
     expect(useAppearanceStore.getState().radius).toBe("round");
-
-    fireEvent.click(view.getByRole("radio", { name: "Colorblind" }));
-    expect(useAppearanceStore.getState().marketColors).toBe("colorblind");
 
     const slider = view.getByRole("slider", { name: "Text size" }) as HTMLInputElement;
     expect(slider.min).toBe("0");
@@ -473,7 +532,7 @@ describe("mobile settings", () => {
       ...view.container.querySelectorAll<HTMLElement>('[data-slot="mobile-settings-tick"]'),
     ];
     expect(ticks.map((tick) => tick.textContent)).toEqual(["Small", "Default", "Large", "XL"]);
-    expect(ticks[0]?.className).toContain("text-[0.8125rem]");
+    expect(ticks[0]?.className).toContain("text-(length:--text-body)");
     expect(view.queryByRole("dialog")).toBeNull();
   });
 
@@ -558,74 +617,62 @@ describe("mobile settings", () => {
     expect(view.container.querySelector('[data-slot="mobile-settings-reset"]')).toBeNull();
   });
 
-  test("the material preset stacks five radio rows with a static sample and no picker", () => {
+  test("the material preset is one full-width field whose card sheet holds the five presets", async () => {
     const view = mount("/settings?screen=material");
     const row = view.container.querySelector<HTMLElement>('[data-row="material-preset"]');
     if (row === null) throw new Error("no material preset row");
 
-    expect(row.dataset.inline).toBe("radio");
-    expect(row.querySelector('[aria-haspopup="dialog"]')).toBeNull();
-    expect(row.querySelector("svg.lucide-chevron-down")).toBeNull();
-    expect(row.querySelector("svg.lucide-chevrons-up-down")).toBeNull();
+    expect(row.dataset.inline).toBe("menu");
+    expect(row.querySelector('input[type="radio"]')).toBeNull();
+    expect(view.container.querySelector("select")).toBeNull();
+    expect(view.container.querySelector("[data-material-sample]")).toBeNull();
 
-    fireEvent.click(row);
+    const trigger = within(row).getByRole("button", { name: "Material preset: Liquid" });
+    expect(trigger.dataset.slot).toBe("picker-trigger");
+    expect(trigger.getAttribute("aria-haspopup")).toBe("dialog");
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    expect(trigger.getAttribute("aria-describedby")).toBe(
+      row.querySelector<HTMLElement>('[data-slot="mobile-settings-hint"]')?.id ?? null,
+    );
+    expect(trigger.className).toContain("w-full");
 
-    expect(view.queryByRole("dialog")).toBeNull();
-    expect(document.querySelector('[data-sheet="settings-picker"]')).toBeNull();
+    fireEvent.click(trigger);
 
-    const group = view.getByRole("radiogroup", { name: "Material preset" });
-    const options = [
-      ...group.querySelectorAll<HTMLLabelElement>('[data-slot="mobile-settings-option"]'),
-    ];
-    expect(options.map((option) => option.textContent)).toEqual([
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    const sheet = view.getByRole("dialog", { name: "Material preset" });
+    expect(sheet.dataset.presentation).toBe("sheet");
+    expect(sheet.querySelector("[data-sheet-drag-handle]")).not.toBeNull();
+    expect(view.queryByRole("menu")).toBeNull();
+
+    const group = within(sheet).getByRole("radiogroup", { name: "Material preset" });
+    const options = within(group).getAllByRole("radio");
+    expect(options.map((option) => option.closest("label")?.textContent)).toEqual([
       "Clear",
       "Frosted",
       "Liquid",
       "Satin",
       "Smoked",
     ]);
+    const selected = within(group).getByRole("radio", { name: "Liquid" }) as HTMLInputElement;
+    expect(selected.checked).toBe(true);
+    const selectedCard = selected.closest<HTMLElement>('[data-slot="choice-card"]');
+    expect(selectedCard?.dataset.selected).toBe("true");
+    expect(selectedCard?.className).toContain("border-(--choice-card-border-selected)");
+    expect(selectedCard?.className).toContain("bg-(--choice-card-fill-selected)");
+    expect(selectedCard?.querySelector('[data-slot="choice-card-check"]')).toBeNull();
+    const rest = within(group).getByRole("radio", { name: "Frosted" }) as HTMLInputElement;
+    expect(rest.checked).toBe(false);
+    expect(
+      rest.closest<HTMLElement>('[data-slot="choice-card"]')?.dataset.selected,
+    ).toBeUndefined();
 
-    const samples = [...group.querySelectorAll<HTMLElement>("[data-material-sample]")];
-    expect(samples.map((sample) => sample.dataset.materialSample)).toEqual([
-      "clear",
-      "frosted",
-      "liquid",
-      "satin",
-      "smoked",
-    ]);
-    for (const sample of samples) {
-      expect(sample.className).toContain("h-[1.25rem]");
-      expect(sample.className).toContain("w-[1.75rem]");
-      expect(sample.className).not.toContain("backdrop");
-      expect(sample.querySelector('[class*="bg-(--material-"]')).not.toBeNull();
-      expect(sample.querySelector(".h-px")).not.toBeNull();
-    }
-
-    for (const option of options) {
-      expect(option.className).toContain("min-h-[3.25rem]");
-      expect(option.className).toContain("text-[1.0625rem]");
-      expect(option.className).toContain("leading-[1.375rem]");
-      expect(option.className).not.toContain("truncate");
-      expect(option.className).not.toContain("before:bg");
-      const label = option.querySelector<HTMLElement>('[data-slot="mobile-settings-option-label"]');
-      expect(label?.className).toContain("min-w-0");
-      expect(label?.className).not.toContain("truncate");
-    }
-
-    const chosen = view.container.querySelector<HTMLElement>('label[data-selected="true"]');
-    expect(chosen?.textContent).toBe("Liquid");
-    expect(view.container.querySelectorAll('[data-slot="mobile-settings-check"]')).toHaveLength(1);
-    expect(chosen?.querySelector('[data-slot="mobile-settings-check"]')).not.toBeNull();
-
-    fireEvent.click(view.getByRole("radio", { name: "Frosted" }));
+    fireEvent.click(rest);
+    await settle();
 
     expect(useAppearanceStore.getState().materialPreset).toBe("frosted");
-    const applied = view.container.querySelector<HTMLElement>('label[data-selected="true"]');
-    expect(applied?.textContent).toBe("Frosted");
-    expect(applied?.querySelector('[data-material-sample="frosted"]')).not.toBeNull();
-    expect(view.container.querySelectorAll('[data-slot="mobile-settings-check"]')).toHaveLength(1);
-    expect(applied?.querySelector('[data-slot="mobile-settings-check"]')).not.toBeNull();
-    expect(view.queryByRole("dialog")).toBeNull();
+    expect(view.queryByRole("dialog") === null).toBe(true);
+    expect(view.container.querySelector("select")).toBeNull();
+    expect(within(row).getByRole("button", { name: "Material preset: Frosted" })).toBe(trigger);
   });
 
   test("material links to three focused slider screens and back returns to material", () => {

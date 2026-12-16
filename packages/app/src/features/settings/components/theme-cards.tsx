@@ -15,7 +15,10 @@ const PreviewSkeleton = ({ tone }: PreviewSkeletonProps) => {
     <div
       aria-hidden="true"
       data-preview-tone={tone}
-      className={cn("flex h-full w-full flex-col gap-1 p-2", dark ? "bg-neutral-900" : "bg-white")}
+      className={cn(
+        "flex h-full w-full flex-col gap-1 p-2",
+        dark ? "dark bg-neutral-900" : "light bg-white",
+      )}
     >
       <span
         data-preview-block="header"
@@ -25,6 +28,7 @@ const PreviewSkeleton = ({ tone }: PreviewSkeletonProps) => {
         data-preview-block="panel"
         className={cn("min-h-0 flex-1 rounded-sm", dark ? "bg-neutral-800" : "bg-neutral-100")}
       />
+      <span data-preview-block="accent" className="h-1 w-1/2 rounded-full bg-(--accent-ink)" />
       <span
         data-preview-block="row"
         className={cn("h-1 w-full rounded-full", dark ? "bg-neutral-700" : "bg-neutral-200")}

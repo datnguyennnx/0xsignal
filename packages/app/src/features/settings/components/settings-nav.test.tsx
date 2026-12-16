@@ -85,13 +85,18 @@ describe("settings nav", () => {
     }
   });
 
-  test("active row is filled, not edged", () => {
+  test("active row is filled and moss-inked, with no side bar", () => {
     const tags = tabTags(renderNavMarkup());
     expect(tags.length).toBeGreaterThan(0);
 
     expect(tags[0]).toContain('aria-selected="true"');
     for (const tag of tags) {
-      expect(classesOf(tag)).toContain("data-active:text-info");
+      const classes = classesOf(tag);
+      expect(classes).toContain("data-active:text-(--selected-ink)");
+      expect(classes).toContain("data-active:bg-(--option-card-active-bg)");
+      expect(classes).not.toContain("data-active:border-l-(--selected-ink)");
+      expect(classes.some((name) => name.startsWith("border-l"))).toBe(false);
+      expect(classes).not.toContain("data-active:text-info");
     }
   });
 

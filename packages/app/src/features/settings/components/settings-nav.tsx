@@ -3,7 +3,7 @@ import { TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { SETTINGS_NAV_ITEMS } from "./settings-nav-model";
 
 const TAB_BOX_CLASS =
-  "group w-full max-w-full flex-none justify-start border-0 rounded-control px-(--control-px) text-left hover:bg-(--control-hover-bg) data-active:bg-(--option-card-active-bg) data-active:text-info";
+  "group w-full max-w-full flex-none justify-start rounded-control border-b-0 px-(--control-px) text-left hover:bg-(--control-hover-bg) data-active:bg-(--option-card-active-bg) data-active:text-(--selected-ink)";
 
 export function SettingsNav() {
   return (

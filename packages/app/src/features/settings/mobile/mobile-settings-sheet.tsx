@@ -38,7 +38,7 @@ export function ConfirmSheet({
           type="button"
           data-slot="mobile-settings-confirm-action"
           variant="destructive"
-          className="hit-area min-h-11 w-full"
+          className="hit-area h-auto w-full py-(--space-2)"
           onClick={onConfirm}
         >
           {confirmLabel}
@@ -46,7 +46,7 @@ export function ConfirmSheet({
         <Button
           type="button"
           variant="outline"
-          className="hit-area min-h-11 w-full"
+          className="hit-area h-auto w-full py-(--space-2)"
           onClick={onClose}
         >
           Cancel
