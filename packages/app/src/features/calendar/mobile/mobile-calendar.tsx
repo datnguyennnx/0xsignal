@@ -9,7 +9,7 @@ import { MobileCalendarView } from "./mobile-calendar-view";
  * Compact frame over the shared board hook: the hook keeps the data and month anchor,
  * while MobileCalendarView owns the Month/Week mode and the flat mobile chrome.
  */
-const MOBILE_CALENDAR_CLASS = "flex min-h-0 w-full flex-1 flex-col overflow-hidden";
+const MOBILE_CALENDAR_CLASS = "flex w-full flex-col pb-(--mobile-nav-h)";
 
 export function MobileCalendar(): JSX.Element {
   const board = useCalendarBoard();
@@ -27,6 +27,8 @@ export function MobileCalendar(): JSX.Element {
         empty={board.emptyCopy}
         category={board.category}
         onCategoryChange={board.changeCategory}
+        impact={board.impact}
+        onImpactChange={board.setImpact}
         onSelectDate={board.pickDay}
         onPrev={board.previousMonth}
         onNext={board.nextMonth}

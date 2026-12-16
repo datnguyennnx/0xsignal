@@ -21,6 +21,8 @@ export function CalendarBoard(): JSX.Element {
         <CalendarHeader
           category={board.category}
           onCategoryChange={board.changeCategory}
+          impact={board.impact}
+          onImpactChange={board.setImpact}
           onPrev={board.previousMonth}
           onNext={board.nextMonth}
           onToday={board.goToToday}

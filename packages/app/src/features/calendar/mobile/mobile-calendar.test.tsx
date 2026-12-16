@@ -3,7 +3,7 @@ import "../../../../test/setup";
 
 import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { EconomicEvent } from "@0xsignal/shared";
-import { within } from "@testing-library/react";
+import { act, within } from "@testing-library/react";
 import { addMonths } from "date-fns";
 import type { ReactElement } from "react";
 import { MemoryRouter } from "react-router";
@@ -13,7 +13,7 @@ import { SidePanelRegion } from "@/components/side-panel";
 
 import { stubModule, type ModuleStubScope } from "../../../../test/isolate";
 import { cleanup, fireEvent, renderDom } from "../../../../test/render";
-import { formatMonthTitle, formatRangeLabel } from "../lib/date-utils";
+import { dayKey, formatDayHeading, formatMonthTitle, formatRangeLabel } from "../lib/date-utils";
 
 type View = ReturnType<typeof renderDom>;
 type FormFactor = "compact" | "medium" | "expanded";
@@ -46,12 +46,15 @@ const events = [event];
 const modules = {
   calendarData: await import("@/features/calendar/hooks/use-calendar-data"),
   calendarDay: await import("@/features/calendar/hooks/use-calendar-day"),
+  dateUtils: await import("@/features/calendar/lib/date-utils"),
   formFactor: await import("@/lib/form-factor"),
   formFactorHook: await import("@/lib/form-factor/use-form-factor"),
 };
 
 let formFactor: FormFactor = "compact";
 let scopes: ModuleStubScope[] = [];
+let eventsByDayCalls = 0;
+const originalToEventsByDay = modules.dateUtils.toEventsByDay;
 
 const installStubs = (): void => {
   scopes = [
@@ -64,6 +67,12 @@ const installStubs = (): void => {
     })),
     stubModule(modules.calendarDay, () => ({
       useCalendarDay: () => ({ state: { status: "ready", data: events }, onRetry: noop }),
+    })),
+    stubModule(modules.dateUtils, () => ({
+      toEventsByDay: (calendarEvents: EconomicEvent[]) => {
+        eventsByDayCalls += 1;
+        return originalToEventsByDay(calendarEvents);
+      },
     })),
     stubModule(modules.formFactor, () => ({ useFormFactor: () => formFactor })),
     stubModule(modules.formFactorHook, () => ({ useFormFactor: () => formFactor })),
@@ -105,8 +114,17 @@ function eventDayButton(view: View): HTMLElement {
   return button;
 }
 
+const settle = async (): Promise<void> => {
+  await act(async () => {
+    await new Promise<void>((resolve) => {
+      requestAnimationFrame(() => resolve());
+    });
+  });
+};
+
 beforeEach(() => {
   formFactor = "compact";
+  eventsByDayCalls = 0;
   setCompactViewport();
 });
 
@@ -125,26 +143,51 @@ describe("mobile calendar", () => {
 
     const container = view.container.querySelector<HTMLElement>("[data-mobile-calendar]");
     expect(container).not.toBeNull();
-    expect(view.container.querySelector("[data-mobile-calendar-header]")).not.toBeNull();
+    const header = view.container.querySelector<HTMLElement>("[data-mobile-calendar-header]");
+    expect(header).not.toBeNull();
+    expect(header?.className).not.toContain("bg-(--surface-canvas)");
+    expect(header?.className).not.toContain("backdrop-blur");
+    expect(header?.querySelectorAll("[data-material]")).toHaveLength(0);
     expect(view.container.querySelectorAll("section[aria-label='Calendar events']")).toHaveLength(
       1,
     );
     expect(dayButtons(view).length).toBeGreaterThanOrEqual(28);
     const previous = view.getByRole("button", { name: "Previous period" });
-    expect(previous.className).toContain("size-10");
-    expect(Object.hasOwn(previous.dataset, "role")).toBe(false);
-    expect(view.getByRole("button", { name: "Next period" }).className).toContain("size-10");
-    expect(view.getByRole("button", { name: "Refresh" }).className).toContain("size-10");
+    expect(previous.dataset.role).toBe("control");
+    expect(previous.dataset.shape).toBe("circle");
+    expect("material" in previous.dataset).toBe(false);
+    expect(previous.className).toContain("hit-area");
+    for (const name of ["Next period", "Refresh"]) {
+      const button = view.getByRole("button", { name });
+      expect(button.dataset.role).toBe("control");
+      expect("material" in button.dataset).toBe(false);
+      expect(button.className).toContain("hit-area");
+    }
+    const today = view.getByRole("button", { name: "Today" });
+    expect(today.dataset.role).toBe("control");
+    expect("material" in today.dataset).toBe(false);
+    const filterTrigger = view.getByRole("button", { name: "All" });
+    expect(filterTrigger.dataset.role).toBe("control");
+    expect("material" in filterTrigger.dataset).toBe(false);
+    expect(filterTrigger.closest("[data-mobile-glass-pill]")).toBeNull();
     expect(view.getByRole("radio", { name: "Month" })).toBeDefined();
     expect(view.getByRole("radio", { name: "Week" })).toBeDefined();
     const track = view.container.querySelector<HTMLElement>('[data-slot="segmented"]');
     expect(track?.dataset.shape).toBe("capsule");
-    expect(track?.className).toContain("h-10!");
+    expect(track?.dataset.role).toBe("well");
+    expect("material" in (track?.dataset ?? {})).toBe(false);
+    expect(track?.className).toContain("bg-(--segmented-track-fill)");
+    expect(track?.className).toContain("h-control");
+    const indicator = view.container.querySelector<HTMLElement>(
+      '[data-slot="segmented-indicator"]',
+    );
+    expect(indicator?.dataset.role).toBe("control");
+    expect(Object.hasOwn(indicator?.dataset ?? {}, "material")).toBe(false);
     expect(view.getByText(formatMonthTitle(new Date()))).toBeDefined();
     expect(view.container.textContent).not.toContain(formatRangeLabel(new Date()));
 
     const grid = view.container.querySelector<HTMLElement>("[data-compact-month-rows]");
-    expect(grid?.className).toContain("auto-rows-[2.625rem]");
+    expect(grid?.className).toContain("auto-rows-8");
     expect(grid?.className).not.toContain("flex-1");
     const swipe = view.container.querySelector<HTMLElement>("[data-mobile-month-swipe]");
     expect(swipe?.className ?? "").not.toContain("dvh");
@@ -154,24 +197,87 @@ describe("mobile calendar", () => {
     expect(seat?.className).toContain("rounded-(--radius-panel)");
     expect(seat?.className).toContain("bg-(--content-fill)");
     expect(seat?.className).toContain("shadow-(--content-shadow)");
+    expect(seat?.className).toContain("overflow-hidden");
   });
 
-  test("opens the category filter as a compact sheet and applies the selection", async () => {
+  test("opens the category filter as one card sheet with both labelled groups", async () => {
     const view = renderDom(pageTree());
     const trigger = view.getByRole("button", { name: "All" });
     expect(trigger.getAttribute("aria-haspopup")).toBe("dialog");
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
 
     fireEvent.click(trigger);
 
-    const sheet = await view.findByRole("dialog");
-    expect(sheet.dataset.presentation).toBe("sheet");
-    expect(sheet.dataset.detent).toBe("compact");
-    expect(within(sheet).getByRole("radiogroup", { name: "Event category" })).toBeDefined();
+    const dialog = await view.findByRole("dialog");
+    expect(dialog.dataset.presentation).toBe("sheet");
+    expect(dialog.dataset.sheet).toBe("calendar-filter");
+    expect(dialog.dataset.detent).toBe("medium");
+    expect(dialog.querySelector("[data-sheet-drag-handle]")).not.toBeNull();
+    expect(document.querySelectorAll("[data-overlay-backdrop]")).toHaveLength(1);
+    expect(within(dialog).queryByRole("button", { name: "Close" })).toBeNull();
+    expect(dialog.querySelector('[data-slot="sheet-header-close"]')).toBeNull();
+    expect(view.queryByRole("menu")).toBeNull();
 
-    fireEvent.click(within(sheet).getByRole("radio", { name: "Crypto" }));
+    const category = within(dialog).getByRole("radiogroup", { name: "Category" });
+    expect(category.querySelectorAll("[data-category-dot]")).toHaveLength(4);
+    for (const option of ["All", "Macro", "FX", "Crypto"]) {
+      expect(within(category).getByRole("radio", { name: option })).toBeDefined();
+    }
+    const allRadio = within(category).getByRole("radio", { name: "All" }) as HTMLInputElement;
+    expect(allRadio.checked).toBe(true);
+    const allCard = allRadio.closest<HTMLElement>('[data-slot="choice-card"]');
+    expect(allCard?.dataset.slot).toBe("choice-card");
+    expect(allCard?.dataset.selected).toBe("true");
+    expect(allCard?.className).toContain("border-(--choice-card-border-selected)");
+    expect(allCard?.className).toContain("bg-(--choice-card-fill-selected)");
+    expect(allCard?.className).not.toContain("backdrop-blur");
+    expect(allCard?.querySelector('[data-slot="choice-card-check"]')).toBeNull();
+    expect(
+      within(category)
+        .getByRole("radio", { name: "Crypto" })
+        .closest<HTMLElement>('[data-slot="choice-card"]')
+        ?.querySelector("[data-category-dot='crypto']")?.className,
+    ).toContain("--data-series-3");
 
-    expect(await view.findByRole("button", { name: "Crypto" })).toBeDefined();
+    const impact = within(dialog).getByRole("radiogroup", { name: "Impact" });
+    for (const option of ["All impacts", "High", "Medium", "Low"]) {
+      expect(within(impact).getByRole("radio", { name: option })).toBeDefined();
+    }
+    expect(
+      (within(impact).getByRole("radio", { name: "All impacts" }) as HTMLInputElement).checked,
+    ).toBe(true);
+
+    fireEvent.click(within(category).getByRole("radio", { name: "Crypto" }));
+    await settle();
+
+    const cryptoTrigger = view.getByRole("button", { name: "Crypto" });
+    expect(cryptoTrigger.getAttribute("aria-expanded")).toBe("true");
+    const appliedDialog = view.getByRole("dialog");
+    const cryptoRadio = within(appliedDialog).getByRole("radio", {
+      name: "Crypto",
+    }) as HTMLInputElement;
+    expect(cryptoRadio.checked).toBe(true);
+    expect(cryptoRadio.closest<HTMLElement>('[data-slot="choice-card"]')?.dataset.selected).toBe(
+      "true",
+    );
+    expect(
+      (within(appliedDialog).getByRole("radio", { name: "All" }) as HTMLInputElement).checked,
+    ).toBe(false);
+
+    fireEvent.click(within(appliedDialog).getByRole("radio", { name: "High" }));
+    await settle();
+
+    const combinedTrigger = view.getByRole("button", { name: "Crypto · High" });
+    expect(combinedTrigger.getAttribute("aria-expanded")).toBe("true");
+    expect(view.getByRole("dialog")).toBeDefined();
+
+    fireEvent.click(view.getByRole("button", { name: "Done" }));
+    await settle();
+
+    expect(view.queryByRole("dialog")).toBeNull();
+    expect(view.queryByRole("menu")).toBeNull();
     expect(document.querySelector('[data-presentation="sheet"]')).toBeNull();
+    expect(document.activeElement).toBe(combinedTrigger);
   });
 
   test("selects a day in the grid, then opens its event sheet from the agenda", async () => {
@@ -186,6 +292,7 @@ describe("mobile calendar", () => {
     const agenda = view.container.querySelector<HTMLElement>("[data-mobile-day-agenda]");
     if (agenda === null) throw new Error("no mobile day agenda");
     expect(within(agenda).getByText("CPI release")).toBeDefined();
+    expect(within(agenda).getByText("1 event · 1 high")).toBeDefined();
 
     fireEvent.click(within(agenda).getByRole("button", { name: /CPI release/ }));
 
@@ -213,12 +320,52 @@ describe("mobile calendar", () => {
     expect(feed?.textContent).toContain("CPI release");
     expect(feed?.querySelector(".sticky")).not.toBeNull();
 
-    const before = strip?.dataset.weekStart;
+    if (strip === null) throw new Error("no week strip");
+    const pressed = within(strip)
+      .getAllByRole("button")
+      .filter((button) => button.getAttribute("aria-pressed") === "true");
+    expect(pressed).toHaveLength(1);
+    expect(pressed[0]?.getAttribute("aria-label")).toBe(day.getAttribute("aria-label"));
+
+    const before = strip.dataset.weekStart;
     if (swiper === null) throw new Error("no week swipe surface");
     fireEvent.pointerDown(swiper, { pointerId: 1, button: 0, clientX: 320, clientY: 200 });
     fireEvent.pointerUp(swiper, { pointerId: 1, button: 0, clientX: 80, clientY: 204 });
 
-    expect(strip?.dataset.weekStart).not.toBe(before);
+    expect(strip.dataset.weekStart).not.toBe(before);
+
+    fireEvent.click(view.getByRole("radio", { name: "Month" }));
+    expect(eventDayButton(view).getAttribute("aria-pressed")).toBe("true");
+  });
+
+  test("reuses the derived day map across selection and mode changes", () => {
+    const view = renderDom(pageTree());
+    const mountedCalls = eventsByDayCalls;
+    expect(mountedCalls).toBeGreaterThan(0);
+
+    fireEvent.click(eventDayButton(view));
+    fireEvent.click(view.getByRole("radio", { name: "Week" }));
+    fireEvent.click(view.getByRole("radio", { name: "Month" }));
+
+    expect(eventsByDayCalls).toBe(mountedCalls);
+  });
+
+  test("Today returns the selection to today after picking another day", () => {
+    const view = renderDom(pageTree());
+    fireEvent.click(eventDayButton(view));
+
+    fireEvent.click(view.getByRole("button", { name: "Today" }));
+
+    const agenda = view.container.querySelector<HTMLElement>("[data-mobile-day-agenda]");
+    if (agenda === null) throw new Error("no mobile day agenda");
+    expect(within(agenda).getByRole("heading", { level: 2 }).textContent).toBe(
+      formatDayHeading(new Date()),
+    );
+    expect(
+      view.container
+        .querySelector(`[data-day="${dayKey(new Date())}"]`)
+        ?.getAttribute("aria-pressed"),
+    ).toBe("true");
   });
 
   test("swipes the month grid to the next month", async () => {
@@ -245,11 +392,35 @@ describe("mobile calendar", () => {
     expect(dayButtons(view).length).toBeGreaterThanOrEqual(28);
   });
 
-  test("keeps the desktop dropdown filter on expanded", () => {
+  test("keeps the desktop dropdown filter on expanded with both filter groups", async () => {
     formFactor = "expanded";
     const view = renderDom(pageTree());
 
-    expect(view.getByRole("button", { name: "All" }).getAttribute("aria-haspopup")).toBe("menu");
+    const trigger = view.getByRole("button", { name: "All" });
+    expect(trigger.getAttribute("aria-haspopup")).toBe("menu");
     expect(document.querySelector('[data-presentation="sheet"]')).toBeNull();
+
+    fireEvent.pointerDown(trigger, { button: 0, pointerId: 1 });
+    fireEvent.mouseDown(trigger, { button: 0 });
+    fireEvent.click(trigger);
+
+    const menu = await view.findByRole("menu");
+    expect(within(menu).getByText("Impact")).toBeDefined();
+    for (const option of ["Macro", "FX", "Crypto"]) {
+      expect(within(menu).getByRole("menuitemradio", { name: option })).toBeDefined();
+    }
+    for (const option of ["All impacts", "High", "Medium", "Low"]) {
+      expect(within(menu).getByRole("menuitemradio", { name: option })).toBeDefined();
+    }
+    const desktopMacro = within(menu).getByRole("menuitemradio", { name: "Macro" });
+    expect(desktopMacro.className).not.toContain("min-h-8");
+    expect(desktopMacro.className).not.toContain("data-checked:bg-(--state-pressed-tint)");
+    expect(desktopMacro.querySelector('[data-slot="calendar-filter-check"]')).toBeNull();
+
+    const highOption = within(menu).getByRole("menuitemradio", { name: "High" });
+    fireEvent.pointerDown(highOption, { button: 0, pointerId: 1 });
+    fireEvent.click(highOption);
+
+    expect(await view.findByRole("button", { name: "All · High" })).toBeDefined();
   });
 });

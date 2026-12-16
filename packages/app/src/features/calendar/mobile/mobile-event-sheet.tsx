@@ -16,7 +16,7 @@ const IMPACT_LABEL: Record<CalendarImpact, string> = {
   high: "High",
 };
 
-const IMPACT_CLASS: Record<CalendarImpact, string> = {
+const IMPACT_DOT_CLASS: Record<CalendarImpact, string> = {
   low: "text-muted-foreground",
   medium: "text-info",
   high: "text-destructive",
@@ -29,7 +29,7 @@ interface DetailRowProps {
 
 function DetailRow({ label, children }: DetailRowProps): JSX.Element {
   return (
-    <div className="flex items-baseline justify-between gap-4 border-b border-(--border-subtle) py-2.5 last:border-b-0">
+    <div className="flex items-baseline justify-between gap-4 py-2.5">
       <dt className="shrink-0 type-label text-muted-foreground">{label}</dt>
       <dd className="min-w-0 text-right type-data font-medium text-foreground">{children}</dd>
     </div>
@@ -63,7 +63,14 @@ export function MobileEventSheet({ event, onClose }: MobileEventSheetProps): JSX
             <DetailRow label="Time">{formatEventTime(event.scheduledAt, event.allDay)}</DetailRow>
             <DetailRow label="Category">{categoryLabel(event.category)}</DetailRow>
             <DetailRow label="Impact">
-              <span className={cn(IMPACT_CLASS[event.impact])}>
+              <span className="inline-flex items-center gap-1">
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "size-1 shrink-0 rounded-full bg-current",
+                    IMPACT_DOT_CLASS[event.impact],
+                  )}
+                />
                 {IMPACT_LABEL[event.impact]} impact
               </span>
             </DetailRow>

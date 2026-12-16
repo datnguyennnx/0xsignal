@@ -32,11 +32,14 @@ function blockClick(event: MouseEvent): void {
   event.stopPropagation();
 }
 
-function suppressNextClick(): void {
-  if (typeof document === "undefined") return;
-  document.addEventListener("click", blockClick, { capture: true, once: true });
+/**
+ * Listen on the swiped surface, not the document: the synthetic click still travels
+ * through it, while an unrelated click (a header Month button) is never swallowed.
+ */
+function suppressNextClick(surface: HTMLElement): void {
+  surface.addEventListener("click", blockClick, { capture: true, once: true });
   window.setTimeout(() => {
-    document.removeEventListener("click", blockClick, true);
+    surface.removeEventListener("click", blockClick, true);
   }, 0);
 }
 
@@ -63,7 +66,8 @@ export function useMonthSwipe({
       const dx = event.clientX - start.x;
       const dy = event.clientY - start.y;
       if (!isHorizontalSwipe(dx, dy)) return;
-      suppressNextClick();
+      const surface: HTMLElement = event.currentTarget;
+      suppressNextClick(surface);
       if (dx < 0) onSwipeLeft?.();
       else onSwipeRight?.();
     },

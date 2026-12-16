@@ -7,11 +7,18 @@ import { format } from "date-fns";
 import { cn } from "cn";
 import { surfaceAttrs } from "@/components/surface/surface-attrs";
 
-import { formatDateLabel } from "../lib/date-utils";
+import { dayKey, formatDateLabel } from "../lib/date-utils";
+import { eventDotTone, eventIndicators } from "../lib/event-indicators";
 import { EventChip } from "./event-chip";
 import { areMonthDayCellPropsEqual, type MonthDayCellProps } from "./month-day-cell-logic";
 
 const VISIBLE_CHIP_SLOTS = 3;
+
+type MonthDayCellRenderProps = MonthDayCellProps & { readonly tabIndex?: number | undefined };
+
+type MonthDayCellComponentProps = MonthDayCellRenderProps & {
+  readonly compact?: boolean | undefined;
+};
 
 const CELL_CLASS =
   "relative flex h-full min-h-0 min-w-0 flex-col gap-0.5 [--r-inner:var(--radius-control)] [--surface-fill:var(--surface-panel)] rounded-(--r-inner) p-1 text-left motion-control hover:bg-(--control-hover-bg) data-[state=selected]:bg-(--selected-fill) data-[state=selected]:hover:bg-(--selected-fill) data-[state=out-of-month]:text-muted-foreground md:gap-1 md:p-3";
@@ -69,6 +76,7 @@ function DayEventList({ events, date, onSelect }: DayEventListProps): JSX.Elemen
       {overflow > 0 && (
         <button
           type="button"
+          tabIndex={-1}
           aria-label={`Show ${overflow} more events on ${formatDateLabel(date)}`}
           onClick={() => {
             onSelect(date);
@@ -89,14 +97,19 @@ function DesktopMonthDayCell({
   isToday,
   isSelected,
   onSelect,
-}: MonthDayCellProps): JSX.Element {
+  tabIndex,
+}: MonthDayCellRenderProps): JSX.Element {
   const eventLabel = events.length === 1 ? "1 event" : `${events.length} events`;
+  const { dots, overflow } = eventIndicators(events.length);
   const dataState = getDayState(isSelected, isToday, isCurrentMonth);
+  const day = dayKey(date);
 
   return (
     <div data-state={dataState} {...CELL_SURFACE} className={CELL_CLASS}>
       <button
         type="button"
+        data-day={day}
+        tabIndex={tabIndex}
         aria-pressed={isSelected}
         aria-current={isToday ? "date" : undefined}
         aria-label={`Select ${formatDateLabel(date)}, ${eventLabel}`}
@@ -112,14 +125,12 @@ function DesktopMonthDayCell({
         <span className={COUNT_CLASS}>{eventLabel}</span>
       </div>
 
-      {events.length > 0 && (
+      {dots > 0 && (
         <div className={DOT_ROW_CLASS} aria-hidden="true">
-          {events.slice(0, VISIBLE_CHIP_SLOTS).map((event) => (
-            <span key={event.id} className={DOT_CLASS} />
+          {Array.from({ length: dots }, (_, index) => (
+            <span key={index} className={DOT_CLASS} />
           ))}
-          {events.length > VISIBLE_CHIP_SLOTS && (
-            <span className={DOT_OVERFLOW_CLASS}>+{events.length - VISIBLE_CHIP_SLOTS}</span>
-          )}
+          {overflow > 0 && <span className={DOT_OVERFLOW_CLASS}>+{overflow}</span>}
         </div>
       )}
 
@@ -129,12 +140,10 @@ function DesktopMonthDayCell({
 }
 
 const COMPACT_CELL_CLASS =
-  "relative flex h-full min-w-0 flex-col items-center justify-center gap-0.5 p-0.5 text-left";
+  "relative flex h-full min-w-0 flex-col items-center justify-center gap-0.5 p-0 text-left";
 
 const COMPACT_NUMBER_CLASS =
-  "pointer-events-none relative z-10 flex size-8 items-center justify-center rounded-full text-[0.9375rem] leading-none font-semibold tabular-nums";
-
-const COMPACT_DOT_OPACITY = ["opacity-100", "opacity-60", "opacity-30"] as const;
+  "pointer-events-none relative z-10 flex size-6 items-center justify-center rounded-full text-(length:--sheet-title) leading-none font-semibold tabular-nums";
 
 function CompactMonthDayCell({
   date,
@@ -143,15 +152,17 @@ function CompactMonthDayCell({
   isToday,
   isSelected,
   onSelect,
-}: MonthDayCellProps): JSX.Element {
+  tabIndex,
+}: MonthDayCellRenderProps): JSX.Element {
   const eventLabel = events.length === 1 ? "1 event" : `${events.length} events`;
+  const { dots } = eventIndicators(events.length);
   const dataState = getDayState(isSelected, isToday, isCurrentMonth);
   const numberClass = cn(
     COMPACT_NUMBER_CLASS,
     isSelected
       ? "bg-(--selected-fill) text-foreground"
       : isToday
-        ? "text-info"
+        ? "text-(--selected-ink)"
         : isCurrentMonth
           ? "text-foreground"
           : "text-muted-foreground",
@@ -161,6 +172,8 @@ function CompactMonthDayCell({
     <div data-state={dataState} data-compact-month-day className={COMPACT_CELL_CLASS}>
       <button
         type="button"
+        data-day={dayKey(date)}
+        tabIndex={tabIndex}
         aria-pressed={isSelected}
         aria-current={isToday ? "date" : undefined}
         aria-label={`Select ${formatDateLabel(date)}, ${eventLabel}`}
@@ -174,17 +187,16 @@ function CompactMonthDayCell({
         {date.getDate()}
       </span>
 
-      {events.length > 0 && (
+      {isCurrentMonth && dots > 0 && (
         <span
           aria-hidden="true"
-          className="pointer-events-none relative z-10 flex h-[3px] gap-[3px]"
+          className={cn(
+            "pointer-events-none relative z-10 flex items-center gap-0.5",
+            eventDotTone(events),
+          )}
         >
-          {events.slice(0, VISIBLE_CHIP_SLOTS).map((event, index) => (
-            <span
-              key={event.id}
-              data-density-dot
-              className={cn("size-[3px] rounded-full bg-current", COMPACT_DOT_OPACITY[index])}
-            />
+          {Array.from({ length: dots }, (_, index) => (
+            <span key={index} data-density-dot className="size-0.75 rounded-full bg-current" />
           ))}
         </span>
       )}
@@ -192,18 +204,25 @@ function CompactMonthDayCell({
   );
 }
 
-type MonthDayCellComponentProps = MonthDayCellProps & { readonly compact?: boolean | undefined };
-
 function areMonthDayCellComponentPropsEqual(
   previous: MonthDayCellComponentProps,
   next: MonthDayCellComponentProps,
 ): boolean {
-  return previous.compact === next.compact && areMonthDayCellPropsEqual(previous, next);
+  return (
+    previous.compact === next.compact &&
+    previous.tabIndex === next.tabIndex &&
+    areMonthDayCellPropsEqual(previous, next)
+  );
 }
 
 export const MonthDayCell = memo(function MonthDayCell({
   compact = false,
+  tabIndex,
   ...props
 }: MonthDayCellComponentProps): JSX.Element {
-  return compact ? <CompactMonthDayCell {...props} /> : <DesktopMonthDayCell {...props} />;
+  return compact ? (
+    <CompactMonthDayCell {...props} tabIndex={tabIndex} />
+  ) : (
+    <DesktopMonthDayCell {...props} tabIndex={tabIndex} />
+  );
 }, areMonthDayCellComponentPropsEqual);

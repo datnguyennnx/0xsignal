@@ -5,7 +5,11 @@ import { Button } from "@/components/ui/button";
 import { Segmented, type SegmentedOption } from "@/components/ui/segmented";
 import { cn } from "cn";
 
-import { CalendarCategoryFilter, type CalendarCategoryFilterValue } from "./calendar-filters";
+import {
+  CalendarCategoryFilter,
+  type CalendarCategoryFilterValue,
+  type ImpactFilterValue,
+} from "./calendar-filters";
 
 export type { CalendarCategoryFilterValue };
 
@@ -19,6 +23,8 @@ const VIEW_OPTIONS: readonly SegmentedOption<CalendarViewMode>[] = [
 export interface CalendarHeaderProps {
   category: CalendarCategoryFilterValue;
   onCategoryChange: (v: CalendarCategoryFilterValue) => void;
+  impact: ImpactFilterValue;
+  onImpactChange: (v: ImpactFilterValue) => void;
   onPrev: () => void;
   onNext: () => void;
   onToday: () => void;
@@ -29,6 +35,8 @@ export interface CalendarHeaderProps {
 export function CalendarHeader({
   category,
   onCategoryChange,
+  impact,
+  onImpactChange,
   onPrev,
   onNext,
   onToday,
@@ -48,7 +56,12 @@ export function CalendarHeader({
         Today
       </Button>
 
-      <CalendarCategoryFilter value={category} onChange={onCategoryChange} />
+      <CalendarCategoryFilter
+        value={category}
+        impact={impact}
+        onChange={onCategoryChange}
+        onImpactChange={onImpactChange}
+      />
 
       <Button
         variant="outline"
@@ -69,19 +82,14 @@ export interface MobileCalendarHeaderProps {
   onModeChange: (mode: CalendarViewMode) => void;
   category: CalendarCategoryFilterValue;
   onCategoryChange: (value: CalendarCategoryFilterValue) => void;
+  impact: ImpactFilterValue;
+  onImpactChange: (value: ImpactFilterValue) => void;
   onPrev: () => void;
   onNext: () => void;
   onToday: () => void;
   onRefresh: () => void;
   isRefreshing: boolean;
 }
-
-/** Plain text/icon controls: the header stays on the page canvas instead of drawing boxes. */
-const MOBILE_ICON_BUTTON_CLASS =
-  "flex size-10 shrink-0 items-center justify-center rounded-control text-foreground motion-control press hover:bg-(--control-hover-bg) focus-ring disabled:opacity-40";
-
-const MOBILE_TEXT_BUTTON_CLASS =
-  "flex h-10 shrink-0 items-center rounded-control px-3 type-control font-medium text-foreground motion-control press hover:bg-(--control-hover-bg) focus-ring";
 
 /**
  * Two fixed rows so the five controls never wrap at 320px: month paging above the
@@ -93,6 +101,8 @@ export function MobileCalendarHeader({
   onModeChange,
   category,
   onCategoryChange,
+  impact,
+  onImpactChange,
   onPrev,
   onNext,
   onToday,
@@ -102,55 +112,47 @@ export function MobileCalendarHeader({
   return (
     <header
       data-mobile-calendar-header
-      className="flex w-full min-w-0 shrink-0 flex-col gap-2 pb-2"
+      className="flex w-full min-w-0 shrink-0 flex-col gap-(--space-2) pb-(--space-2)"
     >
-      <div className="flex min-w-0 items-center gap-1">
-        <button
-          type="button"
-          onClick={onPrev}
-          aria-label="Previous period"
-          className={MOBILE_ICON_BUTTON_CLASS}
-        >
-          <ChevronLeft className="size-5" />
-        </button>
-        <h2 className="whitespace-nowrap px-1 text-[0.9375rem] leading-none font-semibold tracking-(--tracking-title) text-foreground">
+      <div className="flex min-w-0 items-center gap-(--space-1)">
+        <Button variant="outline" size="icon" onClick={onPrev} aria-label="Previous period">
+          <ChevronLeft />
+        </Button>
+        <h2 className="min-w-0 truncate px-(--space-1) text-(length:--text-title-lg) leading-(--line-height-title-lg) font-semibold tracking-(--tracking-title) text-foreground">
           {monthTitle}
         </h2>
-        <button
-          type="button"
-          onClick={onNext}
-          aria-label="Next period"
-          className={MOBILE_ICON_BUTTON_CLASS}
-        >
-          <ChevronRight className="size-5" />
-        </button>
-
-        <button
-          type="button"
+        <Button variant="outline" size="icon" onClick={onNext} aria-label="Next period">
+          <ChevronRight />
+        </Button>
+        <Button
+          variant="outline"
+          size="icon"
           onClick={onRefresh}
           disabled={isRefreshing}
           aria-label="Refresh"
-          className={cn(MOBILE_ICON_BUTTON_CLASS, "ml-auto")}
+          className="ml-auto"
         >
-          <RotateCw className={cn("size-4", isRefreshing && "animate-spin")} />
-        </button>
+          <RotateCw className={cn(isRefreshing && "animate-spin")} />
+        </Button>
       </div>
 
-      <div className="flex min-w-0 items-center justify-between gap-2">
-        <button type="button" onClick={onToday} className={MOBILE_TEXT_BUTTON_CLASS}>
+      <div className="flex min-w-0 items-center justify-between gap-(--space-1)">
+        <Button variant="outline" onClick={onToday}>
           Today
-        </button>
+        </Button>
 
-        <div className="flex min-w-0 items-center gap-2">
-          <div className="flex min-w-0 [&_button]:h-10 [&_button]:gap-1 [&_button]:rounded-control [&_button]:bg-none [&_button]:bg-transparent [&_button]:px-2 [&_button]:text-foreground [&_button]:shadow-none [&_button]:ring-0">
-            <CalendarCategoryFilter value={category} onChange={onCategoryChange} />
-          </div>
+        <div className="flex min-w-0 items-center gap-(--space-1)">
+          <CalendarCategoryFilter
+            value={category}
+            impact={impact}
+            onChange={onCategoryChange}
+            onImpactChange={onImpactChange}
+          />
           <Segmented
             options={VIEW_OPTIONS}
             value={mode}
             onValueChange={onModeChange}
             aria-label="Calendar view"
-            className="h-10! [&_[data-segmented-value]]:px-2.5"
           />
         </div>
       </div>

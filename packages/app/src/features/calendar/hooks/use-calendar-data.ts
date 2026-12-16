@@ -1,11 +1,27 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import type { CalendarQuery } from "@0xsignal/shared";
+import type {
+  CalendarApiResponse,
+  CalendarCategory,
+  CalendarImpact,
+  CalendarQuery,
+} from "@0xsignal/shared";
 
 import { toAsyncState } from "@/lib/async-state";
 import { queryKeys } from "@/lib/query-keys";
 import { getCalendar } from "@/services/api/calendar";
 
 const CALENDAR_STALE_TIME = 5 * 60 * 1000;
+
+interface CalendarQueryMeta {
+  /** The anchor the request was built from; placeholder data names its own month. */
+  readonly anchor: Date;
+  readonly category?: CalendarCategory[];
+  readonly impact?: CalendarImpact[];
+}
+
+interface CalendarQueryResult extends CalendarApiResponse {
+  readonly meta?: CalendarQueryMeta;
+}
 
 interface CalendarEventsQueryOptions {
   /** Keep the previous month rendered while the next month request is in flight. */
@@ -14,15 +30,21 @@ interface CalendarEventsQueryOptions {
   readonly enabled?: boolean;
   /** An unfiltered month is first-use empty; a filtered one is no-results. */
   readonly emptyReason?: "first-use" | "no-results";
+  /** The filters behind this request, so labels can follow the data on screen. */
+  readonly meta?: CalendarQueryMeta;
 }
 
 export function calendarEventsQueryOptions(
   query: CalendarQuery,
   options: CalendarEventsQueryOptions = {},
 ) {
+  const { meta } = options;
   return {
     queryKey: queryKeys.calendar.list(query),
-    queryFn: () => getCalendar(query),
+    queryFn: async (): Promise<CalendarQueryResult> => {
+      const data = await getCalendar(query);
+      return meta === undefined ? data : { ...data, meta };
+    },
     staleTime: CALENDAR_STALE_TIME,
     ...(options.keepPreviousData === true ? { placeholderData: keepPreviousData } : {}),
     ...(options.enabled === undefined ? {} : { enabled: options.enabled }),

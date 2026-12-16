@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { createElement } from "react";
 
-import type { EconomicEvent } from "@0xsignal/shared";
+import type { CalendarImpact, EconomicEvent } from "@0xsignal/shared";
 
 import { cleanup, renderDom } from "../../../../test/render";
 
@@ -10,7 +10,7 @@ import { MonthDayCell } from "./month-day-cell";
 
 const noop = (): void => {};
 
-const event = (id: string): EconomicEvent => ({
+const event = (id: string, impact: CalendarImpact = "medium"): EconomicEvent => ({
   id,
   source: "bls",
   sourceEventId: id,
@@ -18,7 +18,7 @@ const event = (id: string): EconomicEvent => ({
   country: "US",
   currency: "USD",
   category: "macro",
-  impact: "medium",
+  impact,
   scheduledAt: new Date(2026, 10, 9, 12).toISOString(),
   allDay: false,
   period: null,
@@ -75,9 +75,12 @@ describe("a month day cell", () => {
 
   test("keeps three chip slots and labels the rest as overflow", () => {
     let selected = 0;
-    const view = renderCell(["a", "b", "c", "d", "e"].map(event), () => {
-      selected += 1;
-    });
+    const view = renderCell(
+      ["a", "b", "c", "d", "e"].map((id) => event(id)),
+      () => {
+        selected += 1;
+      },
+    );
 
     const chips = [...view.container.querySelectorAll("[title]")].map((chip) =>
       chip.getAttribute("title"),
@@ -98,19 +101,67 @@ describe("a month day cell", () => {
     expect(view.container.textContent).not.toContain("more");
   });
 
-  test("caps compact density at three dots and never writes a +N label", () => {
-    const view = renderCompactCell(["a", "b", "c", "d", "e"].map(event));
+  test("caps the compact density at three impact-tinted dots with no overflow text", () => {
+    const view = renderCompactCell([
+      event("a", "low"),
+      event("b", "high"),
+      event("c", "medium"),
+      event("d", "low"),
+      event("e", "low"),
+    ]);
 
-    expect(view.container.querySelectorAll("[data-density-dot]")).toHaveLength(3);
-    const dots = view.container.querySelectorAll("[data-density-dot]");
-    expect(dots[0]?.className).toContain("size-[3px]");
+    const dots = [...view.container.querySelectorAll<HTMLElement>("[data-density-dot]")];
+    expect(dots).toHaveLength(3);
+    expect(dots[0]?.className).toContain("size-0.75");
+    expect(dots[0]?.className).toContain("bg-current");
+    expect(new Set(dots.map((dot) => dot.className)).size).toBe(1);
+    expect(dots[0]?.parentElement?.className).toContain("text-destructive");
+    expect(dots[0]?.parentElement?.className).toContain("gap-0.5");
     expect(view.container.textContent).not.toContain("+");
     expect(view.container.textContent).not.toContain("more");
+    expect(view.getByRole("button", { name: /^Select / }).getAttribute("aria-label")).toContain(
+      ", 5 events",
+    );
     expect(view.container.querySelector("[data-role='card']")).toBeNull();
     expect(view.container.querySelector("[data-role='control']")).toBeNull();
   });
 
-  test("paints one selected pill and keeps today as accent numerals", () => {
+  test("tones compact dots by the day's highest impact", () => {
+    const medium = renderCompactCell([event("a", "low"), event("b", "medium")]);
+    expect(
+      medium.container.querySelector("[data-density-dot]")?.parentElement?.className,
+    ).toContain("text-info");
+
+    const low = renderCompactCell([event("a", "low")]);
+    expect(low.container.querySelector("[data-density-dot]")?.parentElement?.className).toContain(
+      "text-muted-foreground",
+    );
+  });
+
+  test("renders one dot per event up to three with no overflow text", () => {
+    const view = renderCompactCell(["a", "b", "c"].map((id) => event(id)));
+
+    expect(view.container.querySelectorAll("[data-density-dot]")).toHaveLength(3);
+    expect(view.getByRole("button", { name: /^Select / }).getAttribute("aria-label")).toContain(
+      ", 3 events",
+    );
+    expect(view.container.textContent).not.toContain("+");
+    expect(view.container.textContent).not.toContain("more");
+  });
+
+  test("omits dots on adjacent-month days", () => {
+    const view = renderCompactCell(
+      ["a", "b"].map((id) => event(id)),
+      { isCurrentMonth: false },
+    );
+
+    expect(view.container.querySelectorAll("[data-density-dot]")).toHaveLength(0);
+    expect(view.container.querySelector("[data-day-number]")?.className).toContain(
+      "text-muted-foreground",
+    );
+  });
+
+  test("paints one selected pill and keeps today on the accent ink", () => {
     const selected = renderCompactCell([], { isSelected: true });
     expect(selected.getByRole("button", { name: /^Select / }).getAttribute("aria-pressed")).toBe(
       "true",
@@ -121,14 +172,22 @@ describe("a month day cell", () => {
     expect(selected.container.querySelector("[data-day-number]")?.className).toContain(
       "rounded-full",
     );
-    expect(selected.container.querySelector("[data-day-number]")?.className).toContain("size-8");
+    expect(selected.container.querySelector("[data-day-number]")?.className).toContain("size-6");
+    expect(selected.container.querySelector("[data-day-number]")?.className).not.toContain(
+      "size-8",
+    );
     expect(selected.container.querySelector("[data-day-number]")?.className).toContain(
-      "text-[0.9375rem]",
+      "text-(length:--sheet-title)",
     );
 
     const today = renderCompactCell([], { isToday: true });
     expect(today.container.querySelector<HTMLElement>("[data-state]")?.dataset.state).toBe("today");
-    expect(today.container.querySelector("[data-day-number]")?.className).toContain("text-info");
+    expect(today.container.querySelector("[data-day-number]")?.className).toContain(
+      "text-(--selected-ink)",
+    );
+    expect(today.container.querySelector("[data-day-number]")?.className).not.toContain(
+      "text-info",
+    );
 
     const outside = renderCompactCell([], { isCurrentMonth: false });
     expect(outside.container.querySelector<HTMLElement>("[data-state]")?.dataset.state).toBe(

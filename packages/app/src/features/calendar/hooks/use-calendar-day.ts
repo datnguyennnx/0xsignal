@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import type {
   CalendarApiResponse,
   CalendarCategory,
+  CalendarImpact,
   CalendarQuery,
   EconomicEvent,
 } from "@0xsignal/shared";
@@ -16,36 +17,53 @@ import { getCalendar } from "@/services/api/calendar";
 import { getMonthCalendarQuery, selectDayEventsFromMonth } from "../lib/date-utils";
 import { useCalendarEvents } from "./use-calendar-data";
 
-let dayCategory: CalendarCategory | undefined;
-const categoryListeners = new Set<() => void>();
+interface CalendarDayFilters {
+  readonly category?: CalendarCategory | undefined;
+  readonly impact?: CalendarImpact | undefined;
+}
 
-function subscribeCategory(listener: () => void): () => void {
-  categoryListeners.add(listener);
+let dayFilters: CalendarDayFilters = {};
+const filterListeners = new Set<() => void>();
+
+function subscribeFilters(listener: () => void): () => void {
+  filterListeners.add(listener);
   return () => {
-    categoryListeners.delete(listener);
+    filterListeners.delete(listener);
   };
 }
 
-function readCategory(): CalendarCategory | undefined {
-  return dayCategory;
+function readFilters(): CalendarDayFilters {
+  return dayFilters;
+}
+
+function replaceFilters(next: CalendarDayFilters): void {
+  if (next.category === dayFilters.category && next.impact === dayFilters.impact) return;
+  dayFilters = next;
+  for (const listener of filterListeners) listener();
 }
 
 /**
- * The board owns the filter; the day panel reads it so its month key is the
+ * The board owns the filters; the day panel reads them so its month key is the
  * board's filtered key and it cannot list events the grid hides.
  */
 export function setCalendarDayCategory(category: CalendarCategory | undefined): void {
-  if (dayCategory === category) return;
-  dayCategory = category;
-  for (const listener of categoryListeners) listener();
+  replaceFilters({ ...dayFilters, category });
 }
 
-function useCalendarDayCategory(): CalendarCategory | undefined {
-  return useSyncExternalStore(subscribeCategory, readCategory, readCategory);
+export function setCalendarDayImpact(impact: CalendarImpact | undefined): void {
+  replaceFilters({ ...dayFilters, impact });
 }
 
-function withCategory(query: CalendarQuery, category: CalendarCategory | undefined): CalendarQuery {
-  return category === undefined ? query : { ...query, category: [category] };
+export function useCalendarDayFilters(): CalendarDayFilters {
+  return useSyncExternalStore(subscribeFilters, readFilters, readFilters);
+}
+
+function withFilters(query: CalendarQuery, filters: CalendarDayFilters): CalendarQuery {
+  return {
+    ...query,
+    ...(filters.category === undefined ? {} : { category: [filters.category] }),
+    ...(filters.impact === undefined ? {} : { impact: [filters.impact] }),
+  };
 }
 
 function toEventsState(state: AsyncState<CalendarApiResponse>): AsyncState<EconomicEvent[]> {
@@ -89,8 +107,8 @@ interface CalendarDayEvents {
  * that cache misses. One owner decides the panel's state.
  */
 export function useCalendarDay(id: string, day: Date): CalendarDayEvents {
-  const category = useCalendarDayCategory();
-  const monthQuery = withCategory(getMonthCalendarQuery(day), category);
+  const filters = useCalendarDayFilters();
+  const monthQuery = withFilters(getMonthCalendarQuery(day), filters);
   const month = useQuery({
     queryKey: queryKeys.calendar.list(monthQuery),
     queryFn: () => getCalendar(monthQuery),
@@ -100,12 +118,12 @@ export function useCalendarDay(id: string, day: Date): CalendarDayEvents {
   const monthEvents = selectDayEventsFromMonth(month.data, id);
   const needsOwnFetch = monthEvents === null;
 
-  const query = withCategory(
+  const query = withFilters(
     {
       from: startOfDay(day).toISOString(),
       to: endOfDay(day).toISOString(),
     },
-    category,
+    filters,
   );
 
   const { state: ownState, refetch } = useCalendarEvents(query, {

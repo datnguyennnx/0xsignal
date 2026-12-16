@@ -1,7 +1,7 @@
-import type { CalendarApiResponse } from "@0xsignal/shared";
-import { useEffect, useMemo, useState, useTransition, type ReactNode } from "react";
+import type { CalendarApiResponse, CalendarImpact, CalendarQuery } from "@0xsignal/shared";
+import { useCallback, useEffect, useMemo, useState, useTransition, type ReactNode } from "react";
 
-import { isSameMonth, startOfMonth } from "date-fns";
+import { getDaysInMonth, isSameMonth, startOfMonth } from "date-fns";
 
 import { useCalendarDayPanel } from "@/components/app-side-panel";
 import { Button } from "@/components/ui/button";
@@ -18,13 +18,15 @@ import {
   shiftAnchor,
 } from "../lib/date-utils";
 import { useCalendarEvents } from "./use-calendar-data";
-import { setCalendarDayCategory } from "./use-calendar-day";
+import { setCalendarDayCategory, setCalendarDayImpact } from "./use-calendar-day";
 
 export interface CalendarEmptyCopy {
   title: string;
   description: string;
   action?: ReactNode;
 }
+
+type ImpactFilterValue = CalendarImpact | "all";
 
 function emptyCopyFor(
   category: CalendarCategoryFilterValue,
@@ -50,12 +52,20 @@ function emptyCopyFor(
   };
 }
 
+/** Keep a picked day inside the month on screen, preserving its day-of-month. */
+function clampDayToMonth(day: Date, month: Date): Date {
+  const dayOfMonth = Math.min(day.getDate(), getDaysInMonth(month));
+  return new Date(month.getFullYear(), month.getMonth(), dayOfMonth);
+}
+
 export interface CalendarBoardModel {
   readonly anchor: Date;
   readonly today: Date;
   readonly monthTitle: string;
   readonly gridDays: Date[];
   readonly category: CalendarCategoryFilterValue;
+  readonly impact: ImpactFilterValue;
+  readonly setImpact: (value: ImpactFilterValue) => void;
   readonly state: AsyncState<CalendarApiResponse>;
   readonly isRefreshing: boolean;
   readonly emptyCopy: CalendarEmptyCopy;
@@ -81,6 +91,7 @@ export function useCalendarBoard(): CalendarBoardModel {
   const [today] = useState(() => new Date());
   const [pickedDay, setPickedDay] = useState<Date | null>(null);
   const [category, setCategory] = useState<CalendarCategoryFilterValue>("all");
+  const [impact, setImpact] = useState<ImpactFilterValue>("all");
   const [isPending, startTransition] = useTransition();
   const { selectedDate, selectDay } = useCalendarDayPanel();
 
@@ -88,45 +99,92 @@ export function useCalendarBoard(): CalendarBoardModel {
     setCalendarDayCategory(category === "all" ? undefined : category);
   }, [category]);
 
+  useEffect(() => {
+    setCalendarDayImpact(impact === "all" ? undefined : impact);
+  }, [impact]);
+
   useEffect(
     () => () => {
       setCalendarDayCategory(undefined);
+      setCalendarDayImpact(undefined);
     },
     [],
   );
 
+  const categoryFilter = category === "all" ? undefined : [category];
+  const impactFilter = impact === "all" ? undefined : [impact];
+
   // The query object is cheap and its derived key is stable; memoizing the
   // wrapper bought nothing but a dependency check.
-  const query = {
+  const query: CalendarQuery = {
     ...getMonthCalendarQuery(anchor),
-    category: category === "all" ? undefined : [category],
+    category: categoryFilter,
+    ...(impactFilter === undefined ? {} : { impact: impactFilter }),
   };
 
-  const { state, isFetching, refetch } = useCalendarEvents(query, {
+  const { data, state, isFetching, refetch } = useCalendarEvents(query, {
     keepPreviousData: true,
+    meta: {
+      anchor,
+      ...(categoryFilter === undefined ? {} : { category: categoryFilter }),
+      ...(impactFilter === undefined ? {} : { impact: impactFilter }),
+    },
   });
 
   const gridDays = useMemo(() => getMonthGridDays(anchor), [anchor]);
 
-  const monthTitle = formatMonthTitle(anchor);
+  // Placeholder data paints the previous month; its labels must name that month,
+  // not the anchor the in-flight request is heading for.
+  const paintedCategory = data?.meta?.category?.[0] ?? category;
+  const monthTitle = formatMonthTitle(data?.meta?.anchor ?? anchor);
 
   const monthFallbackDay = useMemo(
     () => (isSameMonth(anchor, today) ? today : startOfMonth(anchor)),
     [anchor, today],
   );
 
-  const changeMonth = (next: (current: Date) => Date) => {
-    setPickedDay(null);
-    startTransition(() => {
-      setAnchor(next);
-    });
-  };
+  const changeMonth = useCallback(
+    (next: (current: Date) => Date) => {
+      const target = next(anchor);
+      startTransition(() => {
+        setPickedDay((picked) => (picked === null ? null : clampDayToMonth(picked, target)));
+        setAnchor(target);
+      });
+    },
+    [anchor],
+  );
 
-  const changeCategory = (next: CalendarCategoryFilterValue) => {
+  const changeCategory = useCallback((next: CalendarCategoryFilterValue) => {
     startTransition(() => {
       setCategory(next);
     });
-  };
+  }, []);
+
+  const previousMonth = useCallback(() => {
+    changeMonth((current) => shiftAnchor(current, -1));
+  }, [changeMonth]);
+
+  const nextMonth = useCallback(() => {
+    changeMonth((current) => shiftAnchor(current, 1));
+  }, [changeMonth]);
+
+  const goToToday = useCallback(() => {
+    changeMonth(() => today);
+    setPickedDay(today);
+  }, [changeMonth, today]);
+
+  const refresh = useCallback(() => {
+    void refetch();
+  }, [refetch]);
+
+  const showAllCategories = useCallback(() => {
+    changeCategory("all");
+  }, [changeCategory]);
+
+  const emptyCopy = useMemo(
+    () => emptyCopyFor(paintedCategory, monthTitle, showAllCategories),
+    [monthTitle, paintedCategory, showAllCategories],
+  );
 
   return {
     anchor,
@@ -134,28 +192,19 @@ export function useCalendarBoard(): CalendarBoardModel {
     monthTitle,
     gridDays,
     category,
+    impact,
+    setImpact,
     state,
     isRefreshing: isFetching || isPending,
-    emptyCopy: emptyCopyFor(category, monthTitle, () => {
-      changeCategory("all");
-    }),
+    emptyCopy,
     selectedDate,
     selectDay,
     compactSelectedDate: pickedDay ?? monthFallbackDay,
     pickDay: setPickedDay,
-    previousMonth: () => {
-      changeMonth((current) => shiftAnchor(current, -1));
-    },
-    nextMonth: () => {
-      changeMonth((current) => shiftAnchor(current, 1));
-    },
+    previousMonth,
+    nextMonth,
     changeCategory,
-    goToToday: () => {
-      changeMonth(() => today);
-      setPickedDay(today);
-    },
-    refresh: () => {
-      void refetch();
-    },
+    goToToday,
+    refresh,
   };
 }

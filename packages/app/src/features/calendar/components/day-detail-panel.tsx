@@ -95,7 +95,12 @@ export function DayDetailPanel({ date, state, onRetry }: DayDetailPanelProps): J
         skeleton={
           <div className="flex flex-col gap-inline">
             {SKELETON_KEYS.map((key) => (
-              <Skeleton key={key} className="h-16 w-full" />
+              <div
+                key={key}
+                className="flex h-10 items-center rounded-(--r-inner) p-2 [--r-inner:var(--radius-control)] bg-(--content-fill)"
+              >
+                <Skeleton className="h-[1.35em] w-2/3 type-data" />
+              </div>
             ))}
           </div>
         }

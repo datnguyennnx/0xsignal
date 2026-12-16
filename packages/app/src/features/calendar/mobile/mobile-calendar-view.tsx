@@ -11,6 +11,7 @@ import {
   type CalendarCategoryFilterValue,
   type CalendarViewMode,
 } from "../components/calendar-header";
+import type { ImpactFilterValue } from "../components/calendar-filters-model";
 import { MonthGrid } from "../components/month-grid";
 import type { CalendarEmptyCopy } from "../hooks/use-calendar-board";
 import { dayKey, toEventsByDay, WEEK_STARTS_ON, type EventsByDay } from "../lib/date-utils";
@@ -21,7 +22,15 @@ import { MobileWeekStrip } from "./mobile-week-strip";
 import { useMonthSwipe } from "./use-month-swipe";
 
 const NO_EVENTS: EconomicEvent[] = [];
+const NO_DAYS: Date[] = [];
+const NO_EVENTS_BY_DAY: EventsByDay = new Map();
 const WEEK_OPTIONS = { weekStartsOn: WEEK_STARTS_ON } as const;
+
+function stateEvents(state: AsyncState<CalendarApiResponse>): EconomicEvent[] | undefined {
+  if (state.status === "ready") return state.data.events;
+  if (state.status === "loading") return state.stale?.events;
+  return undefined;
+}
 
 interface MobileCalendarViewProps {
   monthTitle: string;
@@ -34,6 +43,8 @@ interface MobileCalendarViewProps {
   empty: CalendarEmptyCopy;
   category: CalendarCategoryFilterValue;
   onCategoryChange: (value: CalendarCategoryFilterValue) => void;
+  impact: ImpactFilterValue;
+  onImpactChange: (value: ImpactFilterValue) => void;
   onSelectDate: (date: Date) => void;
   onPrev: () => void;
   onNext: () => void;
@@ -67,6 +78,8 @@ export function MobileCalendarView({
   empty,
   category,
   onCategoryChange,
+  impact,
+  onImpactChange,
   onSelectDate,
   onPrev,
   onNext,
@@ -101,7 +114,22 @@ export function MobileCalendarView({
     return selected === -1 ? 0 : selected;
   }, [weeks, weekStart, selectedDate]);
 
-  const activeWeek = weeks[activeWeekIndex] ?? [];
+  const activeWeek = weeks[activeWeekIndex] ?? NO_DAYS;
+
+  const events = stateEvents(state);
+  const eventsByDay = useMemo(
+    () => (events === undefined ? NO_EVENTS_BY_DAY : toEventsByDay(events)),
+    [events],
+  );
+  const selectedKey = dayKey(selectedDate);
+  const dayEvents = useMemo(
+    () => eventsByDay.get(selectedKey) ?? NO_EVENTS,
+    [eventsByDay, selectedKey],
+  );
+  const nextEventDate = useMemo(
+    () => findNextEventDate(days, selectedDate, eventsByDay),
+    [days, selectedDate, eventsByDay],
+  );
 
   const monthSwipe = useMonthSwipe({ onSwipeLeft: onNext, onSwipeRight: onPrev });
   const weekSwipe = useMonthSwipe({
@@ -123,10 +151,14 @@ export function MobileCalendarView({
     [onSelectDate],
   );
 
-  const handleToday = () => {
+  const handleToday = useCallback(() => {
     setWeekStart(startOfWeek(today, WEEK_OPTIONS));
     onToday();
-  };
+  }, [onToday, today]);
+
+  const handleCloseEvent = useCallback(() => {
+    setOpenEvent(null);
+  }, []);
 
   return (
     <div data-mobile-calendar-view className="flex h-full min-h-0 w-full flex-col">
@@ -136,6 +168,8 @@ export function MobileCalendarView({
         onModeChange={setMode}
         category={category}
         onCategoryChange={onCategoryChange}
+        impact={impact}
+        onImpactChange={onImpactChange}
         onPrev={onPrev}
         onNext={onNext}
         onToday={handleToday}
@@ -151,9 +185,7 @@ export function MobileCalendarView({
         empty={empty}
         error={{ title: "Unable to load events", retry: onRefresh }}
       >
-        {(data) => {
-          const eventsByDay = toEventsByDay(data.events);
-
+        {() => {
           if (mode === "week") {
             return (
               <div className="flex min-h-0 flex-1 flex-col">
@@ -175,9 +207,6 @@ export function MobileCalendarView({
               </div>
             );
           }
-
-          const dayEvents = eventsByDay.get(dayKey(selectedDate)) ?? NO_EVENTS;
-          const nextEventDate = findNextEventDate(days, selectedDate, eventsByDay);
 
           return (
             <div className="flex min-h-0 flex-1 flex-col">
@@ -203,12 +232,7 @@ export function MobileCalendarView({
         }}
       </Region>
 
-      <MobileEventSheet
-        event={openEvent}
-        onClose={() => {
-          setOpenEvent(null);
-        }}
-      />
+      <MobileEventSheet event={openEvent} onClose={handleCloseEvent} />
     </div>
   );
 }
