@@ -1,4 +1,5 @@
 import * as React from "react";
+import { X } from "lucide-react";
 import { cn } from "cn";
 
 import { Badge } from "@/components/ui/badge";
@@ -8,14 +9,18 @@ import { Surface } from "@/components/surface/surface";
 
 import type { PanelComponentProps, PanelHeader } from "@/components/side-panel-types";
 
+const CLOSE_CONTROL_CLASS =
+  "hit-area focus-ring press flex size-(--icon-btn) shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-(--control-hover-bg) hover:text-foreground";
+
 interface PanelBodyProps {
   Comp: React.ComponentType<PanelComponentProps>;
   id: string;
   title: React.ReactNode;
   header: PanelHeader | null;
+  onClose: (() => void) | null;
 }
 
-function PanelBody({ Comp, id, title, header }: PanelBodyProps) {
+function PanelBody({ Comp, id, title, header, onClose }: PanelBodyProps) {
   return (
     <>
       <div className="flex shrink-0 items-center gap-inline px-(--panel-pad) pt-(--panel-pad)">
@@ -27,6 +32,17 @@ function PanelBody({ Comp, id, title, header }: PanelBodyProps) {
             </Badge>
           )}
         </h2>
+        {onClose !== null && (
+          <button
+            type="button"
+            aria-label="Close panel"
+            data-side-panel-close=""
+            onClick={onClose}
+            className={CLOSE_CONTROL_CLASS}
+          >
+            <X aria-hidden="true" className="size-icon" />
+          </button>
+        )}
       </div>
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-(--panel-pad)">
         <ScrollEdge />
@@ -101,7 +117,7 @@ interface SidePanelSurfaceProps {
   id: string;
   title: React.ReactNode;
   header: PanelHeader | null;
-  /** Dismissal is the scrim's and focus containment's job; the surface draws no control. */
+  /** Desktop X close; mobile surfaces dismiss through scrim, handle and Escape instead. */
   onClose: () => void;
 }
 
@@ -114,6 +130,7 @@ export function SidePanelSurface({
   id,
   title,
   header,
+  onClose,
 }: SidePanelSurfaceProps) {
   const surfaceClassName = cn(
     "flex min-h-0 flex-col overflow-hidden",
@@ -129,8 +146,14 @@ export function SidePanelSurface({
   } as const;
 
   return (
-    <Surface surfaceRole={isSheet ? "overlay" : "pane"} {...commonProps}>
-      <PanelBody Comp={Comp} id={id} title={title} header={header} />
+    <Surface surfaceRole={isSheet ? "overlay" : "pane"} solid={isSheet} {...commonProps}>
+      <PanelBody
+        Comp={Comp}
+        id={id}
+        title={title}
+        header={header}
+        onClose={isSheet ? null : onClose}
+      />
     </Surface>
   );
 }

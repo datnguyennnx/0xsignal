@@ -21,24 +21,9 @@ export interface WhalePositionRowProps {
   onOpenCoin: (coin: string) => void;
 }
 
-/**
- * A refetch hands every row a fresh `position` object. Compare the scalars the
- * row prints (plus its rank and callbacks) so unchanged rows skip the re-render.
- */
-export function areWhaleRowPropsEqual(
-  prev: WhalePositionRowProps,
-  next: WhalePositionRowProps,
-): boolean {
-  if (
-    prev.index !== next.index ||
-    prev.onSelectWallet !== next.onSelectWallet ||
-    prev.onOpenCoin !== next.onOpenCoin
-  ) {
-    return false;
-  }
-
-  const a = prev.position;
-  const b = next.position;
+/** Compare the scalars the row prints; a refetch hands every row a fresh object. */
+export function areWhalePositionValuesEqual(a: WhalePosition, b: WhalePosition): boolean {
+  if (a === b) return true;
   return (
     a.userAddress === b.userAddress &&
     a.coin === b.coin &&
@@ -55,4 +40,15 @@ export function areWhaleRowPropsEqual(
     a.unrealizedPnlPct === b.unrealizedPnlPct &&
     a.entryTime === b.entryTime
   );
+}
+
+/**
+ * Callbacks are stable action ports, so re-created handlers must not re-render rows.
+ * The row compares its rank and printed values instead.
+ */
+export function areWhaleRowPropsEqual(
+  prev: WhalePositionRowProps,
+  next: WhalePositionRowProps,
+): boolean {
+  return prev.index === next.index && areWhalePositionValuesEqual(prev.position, next.position);
 }

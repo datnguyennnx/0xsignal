@@ -3,7 +3,7 @@ import type { ClearinghouseState, WhaleLiquidationSide } from "@0xsignal/shared"
 
 import { MobileSheet } from "@/components/ui/sheet";
 import { Surface } from "@/components/surface/surface";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useFormFactor } from "@/lib/form-factor";
 
@@ -96,7 +96,21 @@ function CoinPriceDialogBody({
   );
 
   const chart = (
-    <Suspense fallback={<Skeleton className="h-full min-h-0 w-full" />}>
+    <Suspense
+      fallback={
+        <output
+          aria-busy="true"
+          aria-label="Loading chart"
+          className="flex h-full min-h-0 flex-col gap-2"
+        >
+          <div className="flex shrink-0 items-center justify-between gap-inline">
+            <Skeleton className="h-control w-40" />
+            <Skeleton className="h-control w-20" />
+          </div>
+          <Skeleton className="min-h-0 flex-1 rounded-(--r-inner)" />
+        </output>
+      }
+    >
       {/* The dialog outlives a coin switch, so the chart is keyed to the symbol. */}
       <TradingChart
         key={coin}
@@ -153,7 +167,7 @@ function CoinPriceSheet({
       open={open}
       onOpenChange={onOpenChange}
       detent="full"
-      title={`${coin} chart and order history`}
+      ariaLabel={`${coin} chart and order history`}
     >
       <CoinPriceDialogBody
         coin={coin}
@@ -199,11 +213,6 @@ export function CoinPriceDialog({
           surfaceRole="well"
           className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-(--r-inner) [--r-outer:var(--radius-overlay)] [--inset:0px] [--r-inner:max(calc(var(--r-outer)_-_var(--inset)),0px)] [--well-fill:var(--surface-base)]"
         >
-          <div className="flex shrink-0 items-center gap-inline border-b border-(--border-subtle) px-panel py-2">
-            <DialogTitle className="type-label font-medium text-muted-foreground">
-              {coin} chart and order history
-            </DialogTitle>
-          </div>
           <CoinPriceDialogBody
             coin={coin}
             address={address}

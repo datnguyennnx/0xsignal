@@ -31,7 +31,7 @@ type PanelRegistryEntry = SidePanelRegistry[string];
 type PanelLoader = LazyExoticComponent<ComponentType<PanelComponentProps>>;
 
 function PanelFallback() {
-  return <Skeleton className="h-32 rounded-panel" />;
+  return <Skeleton className="min-h-(--panel-state-min-h) w-full flex-1" />;
 }
 
 function LazyPanel({ load: Panel, ...props }: { load: PanelLoader } & PanelComponentProps) {

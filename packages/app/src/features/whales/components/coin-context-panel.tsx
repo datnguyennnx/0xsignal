@@ -69,6 +69,56 @@ function MarketStats({ fundingRate, openInterestUsd, dayNtlVlm }: MarketStatsPro
   );
 }
 
+function CoinContextSkeleton(): JSX.Element {
+  return (
+    <div aria-busy="true" className="flex h-full flex-col gap-panel">
+      <header className="flex flex-col gap-inline">
+        <div className="flex flex-col gap-1">
+          <div className="flex items-baseline justify-between gap-inline">
+            <Skeleton className="h-[1.35em] w-20 type-title" />
+            <Skeleton className="h-[1.35em] w-16 type-data" />
+          </div>
+          <div className="flex items-baseline justify-between gap-inline">
+            <Skeleton className="h-[1.15em] w-28 type-heading" />
+            <Skeleton className="h-[1.35em] w-12 type-data" />
+          </div>
+        </div>
+        <Skeleton className="h-(--sparkline-h) w-full" />
+        <div className="flex items-baseline justify-between gap-inline">
+          <Skeleton className="h-[1.2em] w-1/2 type-label" />
+          <Skeleton className="h-[1.2em] w-14 type-label" />
+        </div>
+      </header>
+
+      <section className={GROUP_CLASS}>
+        <Skeleton className="h-[1.2em] w-14 type-label" />
+        <div className="flex flex-col gap-inline">
+          {SKELETON_ROWS.map((key) => (
+            <div key={key} className="flex items-baseline justify-between gap-inline">
+              <Skeleton className="h-[1.2em] w-20 type-label" />
+              <Skeleton className="h-[1.35em] w-16 type-data" />
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className={GROUP_CLASS}>
+        <Skeleton className="h-[1.2em] w-24 type-label" />
+        <div className="flex flex-col items-center gap-inline">
+          <Skeleton className="aspect-square w-(--donut-size) max-w-full rounded-full" />
+          <Skeleton className="h-[1.2em] w-1/2 type-label" />
+        </div>
+        <Skeleton className="h-[1.35em] w-2/3 type-data" />
+      </section>
+
+      <section className={GROUP_CLASS}>
+        <Skeleton className="h-[1.2em] w-16 type-label" />
+        <Skeleton className="h-10 w-full rounded-(--r-inner) [--r-inner:var(--radius-control)]" />
+      </section>
+    </div>
+  );
+}
+
 export function CoinContextPanel({ id }: PanelComponentProps): JSX.Element {
   // Verbatim: the route id is the query key and the lookup key, so `kPEPE` and
   // `xyz:GOLD` must not be case-folded or stripped on the way to the API.
@@ -129,13 +179,7 @@ export function CoinContextPanel({ id }: PanelComponentProps): JSX.Element {
       state={state}
       label={`${coin} tracked positions`}
       className="flex flex-col gap-panel"
-      skeleton={
-        <div className="flex h-full flex-col gap-inline">
-          {SKELETON_ROWS.map((key) => (
-            <Skeleton key={key} className="h-(--row-table) w-full" />
-          ))}
-        </div>
-      }
+      skeleton={<CoinContextSkeleton />}
       empty={{
         title: `No ${coin} positions`,
         description: "No tracked whale positions on this coin. Pick another coin from the table.",

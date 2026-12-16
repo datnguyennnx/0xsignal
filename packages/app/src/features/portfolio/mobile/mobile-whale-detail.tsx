@@ -9,7 +9,7 @@ import { MobilePositionsPanel } from "@/features/trade/mobile/mobile-positions-p
 const SECTION_LABEL =
   "type-label font-medium uppercase tracking-(--tracking-label) text-muted-foreground";
 const READ_ONLY_BADGE =
-  "inline-flex h-control-chip shrink-0 items-center rounded-[calc(var(--radius-panel)-0.5rem)] border border-border/60 px-(--control-gap) type-label font-medium text-muted-foreground";
+  "inline-flex h-control-chip shrink-0 items-center rounded-[calc(var(--radius-panel)-0.5rem)] bg-(--well-fill) px-(--control-gap) type-label font-medium text-muted-foreground";
 
 /**
  * The chart controls stay intrinsic and quiet inside the card: the segmented keeps its capsule
@@ -58,7 +58,7 @@ export function MobileWhaleDetail({ address, onBack }: MobileWhaleDetailProps) {
       <div className={BODY_CLASS}>
         <section
           aria-label="Whale account"
-          className="flex items-center justify-between gap-inline rounded-panel border border-border/60 px-panel py-2"
+          className="flex items-center justify-between gap-inline py-2"
         >
           <div className="flex min-w-0 flex-col gap-0.5">
             <span className={SECTION_LABEL}>Account</span>

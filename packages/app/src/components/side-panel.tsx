@@ -52,6 +52,8 @@ const DEFAULT_PANEL_LABEL = "Side panel";
 const FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+const CLOSE_CONTROL_SELECTOR = "[data-side-panel-close]";
+
 interface FocusContainmentOptions {
   active: boolean;
   trapFocus: boolean;
@@ -81,8 +83,24 @@ function useFocusContainment<T extends HTMLElement>(
     const focusable = () =>
       region === null ? [] : Array.from(region.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR));
 
-    const focusTarget = focusable()[0] ?? region;
-    focusTarget?.focus();
+    const nonCloseFocusable = () =>
+      focusable().find((item) => !item.matches(CLOSE_CONTROL_SELECTOR));
+
+    const initialTarget = nonCloseFocusable() ?? region;
+    initialTarget?.focus();
+
+    let observer: MutationObserver | null = null;
+    if (region !== null && document.activeElement === region) {
+      const regionNode = region;
+      observer = new MutationObserver(() => {
+        if (document.activeElement !== regionNode) return;
+        const next = nonCloseFocusable();
+        if (next === undefined) return;
+        next.focus();
+        observer?.disconnect();
+      });
+      observer.observe(regionNode, { childList: true, subtree: true });
+    }
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape" && !event.defaultPrevented) {
@@ -110,6 +128,7 @@ function useFocusContainment<T extends HTMLElement>(
 
     document.addEventListener("keydown", handleKeyDown, true);
     return () => {
+      observer?.disconnect();
       document.removeEventListener("keydown", handleKeyDown, true);
       shell?.removeAttribute("inert");
       if (opener?.isConnected === true) opener.focus();

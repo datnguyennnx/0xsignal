@@ -4,8 +4,8 @@ import { buildCascadeRows, type SubjectPin } from "../lib/chart-lines";
 import type { AtRiskLine } from "../lib/liquidation-ladder";
 
 const SIDE_TONE = {
-  long: "text-gain",
-  short: "text-loss",
+  long: "text-trade-up",
+  short: "text-trade-down",
 } as const;
 
 const ROW_CLASS =

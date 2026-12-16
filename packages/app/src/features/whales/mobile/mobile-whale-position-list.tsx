@@ -1,4 +1,4 @@
-import { memo, type JSX } from "react";
+import { createContext, memo, useContext, type JSX } from "react";
 import type { WhalePosition } from "@0xsignal/shared";
 import { cn } from "cn";
 
@@ -17,9 +17,8 @@ import { preloadRoute } from "@/lib/preload-routes";
 import { toneClass } from "@/lib/state-classes";
 
 import {
-  areWhaleRowPropsEqual,
+  areWhalePositionValuesEqual,
   formatEntryTime,
-  type WhalePositionRowProps,
 } from "../components/whale-positions-table-format";
 import { whalePositionRowKey } from "../lib/coin-models";
 
@@ -50,12 +49,35 @@ function MetaField({
   );
 }
 
+interface MobileWhalePositionCardProps {
+  position: WhalePosition;
+  onSelectWallet: (address: string) => void;
+  onOpenCoin: (coin: string) => void;
+}
+
+const WhaleRankContext = createContext(0);
+
+function WhaleRankLabel(): JSX.Element {
+  const rank = useContext(WhaleRankContext);
+  return (
+    <span className="ml-auto shrink-0 type-label tabular-nums text-muted-foreground">
+      #{rank + 1}
+    </span>
+  );
+}
+
+function areMobileCardPropsEqual(
+  prev: MobileWhalePositionCardProps,
+  next: MobileWhalePositionCardProps,
+): boolean {
+  return areWhalePositionValuesEqual(prev.position, next.position);
+}
+
 const MobileWhalePositionCard = memo(function MobileWhalePositionCard({
   position,
-  index,
   onSelectWallet,
   onOpenCoin,
-}: WhalePositionRowProps) {
+}: MobileWhalePositionCardProps) {
   const isLong = position.side === "buy";
   const walletPath = `/whales/${position.userAddress}`;
   const markPrice =
@@ -87,14 +109,12 @@ const MobileWhalePositionCard = memo(function MobileWhalePositionCard({
             <span
               className={cn(
                 "shrink-0 rounded-chip px-1.5 py-0.5 type-label font-semibold uppercase tracking-(--tracking-label)",
-                isLong ? "bg-gain/10 text-gain" : "bg-loss/10 text-loss",
+                isLong ? "bg-trade-up/10 text-trade-up" : "bg-trade-down/10 text-trade-down",
               )}
             >
               {isLong ? "Long" : "Short"}
             </span>
-            <span className="ml-auto shrink-0 type-label tabular-nums text-muted-foreground">
-              #{index + 1}
-            </span>
+            <WhaleRankLabel />
           </div>
 
           <p
@@ -124,7 +144,7 @@ const MobileWhalePositionCard = memo(function MobileWhalePositionCard({
           </div>
         </div>
 
-        <dl className="grid grid-cols-2 gap-x-3 gap-y-1 border-t border-border/40 pt-2">
+        <dl className="grid grid-cols-2 gap-x-3 gap-y-1 pt-2">
           <MetaField label="Entry" value={formatPrice(Number(position.entryPx))} />
           <MetaField label="Mark" value={markPrice} />
           <MetaField label="Liq." value={liquidationPrice} />
@@ -175,31 +195,54 @@ const MobileWhalePositionCard = memo(function MobileWhalePositionCard({
       />
     </li>
   );
-}, areWhaleRowPropsEqual);
+}, areMobileCardPropsEqual);
+
+function MetaFieldSkeleton({ className }: { className?: string | undefined }) {
+  return (
+    <div className={cn("flex min-w-0 items-baseline justify-between gap-2", className)}>
+      <Skeleton className="h-[1lh] w-10 type-label" />
+      <Skeleton className="h-[1lh] w-14 type-data" />
+    </div>
+  );
+}
 
 export function MobileWhalePositionsSkeleton(): JSX.Element {
   return (
-    <div aria-hidden="true" className="flex flex-col gap-1.5">
-      {SKELETON_KEYS.map((key) => (
-        <Surface key={key} surfaceRole="card" className="flex flex-col gap-2 p-2">
-          <div className="flex items-center justify-between gap-2">
-            <Skeleton className="h-4 w-24" />
-            <Skeleton className="h-3 w-8" />
-          </div>
-          <Skeleton className="h-3 w-32" />
-          <div className="flex items-end justify-between gap-3">
-            <Skeleton className="h-6 w-24" />
-            <Skeleton className="h-6 w-20" />
-          </div>
-          <div className="grid grid-cols-2 gap-x-3 gap-y-1 border-t border-border/40 pt-2">
-            {SKELETON_STAT_KEYS.map((field) => (
-              <Skeleton key={field} className="h-4 w-full" />
-            ))}
-            <Skeleton className="col-span-2 h-4 w-full" />
-          </div>
-        </Surface>
-      ))}
-    </div>
+    <>
+      <output aria-live="polite" aria-busy="true" className="sr-only">
+        Loading whale positions
+      </output>
+      <div aria-hidden="true" className="flex flex-col gap-1.5">
+        {SKELETON_KEYS.map((key) => (
+          <Surface key={key} surfaceRole="card" as="article" className="flex flex-col gap-2 p-2">
+            <header className="flex min-w-0 flex-col gap-0.5">
+              <div className="flex min-w-0 items-center gap-1.5">
+                <Skeleton className="h-[1lh] w-16 type-control" />
+                <Skeleton className="h-control-chip w-12 shrink-0 rounded-chip" />
+                <Skeleton className="ml-auto h-[1lh] w-6 shrink-0 type-label" />
+              </div>
+              <Skeleton className="h-[1lh] w-28 font-mono type-label" />
+            </header>
+            <div className="flex items-end justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <Skeleton className="h-[1lh] w-24 type-title" />
+                <Skeleton className="h-[1lh] w-20 type-label" />
+              </div>
+              <div className="flex shrink-0 flex-col items-end">
+                <Skeleton className="h-[1lh] w-20 type-data" />
+                <Skeleton className="h-[1lh] w-12 type-label" />
+              </div>
+            </div>
+            <dl className="grid grid-cols-2 gap-x-3 gap-y-1 pt-2">
+              {SKELETON_STAT_KEYS.map((field) => (
+                <MetaFieldSkeleton key={field} />
+              ))}
+              <MetaFieldSkeleton className="col-span-2" />
+            </dl>
+          </Surface>
+        ))}
+      </div>
+    </>
   );
 }
 
@@ -217,13 +260,13 @@ export function MobileWhalePositionList({
   return (
     <ul aria-label="Whale positions" className="flex flex-col gap-1.5">
       {rows.map((position, index) => (
-        <MobileWhalePositionCard
-          key={whalePositionRowKey(position)}
-          position={position}
-          index={index}
-          onSelectWallet={onSelectWallet}
-          onOpenCoin={onOpenCoin}
-        />
+        <WhaleRankContext.Provider key={whalePositionRowKey(position)} value={index}>
+          <MobileWhalePositionCard
+            position={position}
+            onSelectWallet={onSelectWallet}
+            onOpenCoin={onOpenCoin}
+          />
+        </WhaleRankContext.Provider>
       ))}
     </ul>
   );

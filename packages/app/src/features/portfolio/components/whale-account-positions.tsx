@@ -49,6 +49,7 @@ interface PositionColumn {
   label: string;
   /** Right-aligned tabular cells; the header and the skeleton read the same flag. */
   numeric: boolean;
+  bar: string;
   cell: (input: PositionCellInput) => ReactNode;
 }
 
@@ -57,6 +58,7 @@ const POSITION_COLUMNS: readonly PositionColumn[] = [
   {
     label: "Asset",
     numeric: false,
+    bar: "w-12",
     cell: ({ position, onOpenCoin }) => (
       <button
         type="button"
@@ -72,8 +74,9 @@ const POSITION_COLUMNS: readonly PositionColumn[] = [
   {
     label: "Side",
     numeric: false,
+    bar: "w-10",
     cell: ({ display }) => (
-      <span className={display.side === "long" ? "text-gain" : "text-loss"}>
+      <span className={display.side === "long" ? "text-trade-up" : "text-trade-down"}>
         {display.side === "long" ? "Long" : "Short"}
       </span>
     ),
@@ -81,16 +84,19 @@ const POSITION_COLUMNS: readonly PositionColumn[] = [
   {
     label: "Size",
     numeric: true,
+    bar: "w-20",
     cell: ({ position, display }) => `${formatSize(display.absoluteSize)} ${position.coin}`,
   },
   {
     label: "Notional",
     numeric: true,
+    bar: "w-14",
     cell: ({ display }) => formatCompactUsd(display.notional),
   },
   {
     label: "PnL",
     numeric: true,
+    bar: "w-16",
     cell: ({ display }) => (
       <span className={toneClass(display.unrealizedPnl)}>
         {formatSignedUsd(display.unrealizedPnl)} {formatSignedPercent(display.roePercent)}
@@ -100,17 +106,20 @@ const POSITION_COLUMNS: readonly PositionColumn[] = [
   {
     label: "Entry",
     numeric: true,
+    bar: "w-16",
     cell: ({ display }) => formatPrice(display.entryPrice),
   },
   {
     label: "Liq.",
     numeric: true,
+    bar: "w-16",
     cell: ({ display }) =>
       display.liquidationPrice === null ? "—" : formatPrice(display.liquidationPrice),
   },
   {
     label: "Leverage",
     numeric: false,
+    bar: "w-20",
     cell: ({ position }) => (
       <span className="text-muted-foreground">
         {position.leverage.type === "isolated"
@@ -147,14 +156,27 @@ function PositionRow({
 function PositionsSkeleton() {
   return (
     <>
-      <Skeleton className="h-5 w-32" />
+      <h2 aria-hidden="true" className="px-4 pt-4 pb-2 type-title font-semibold">
+        <Skeleton className="h-[1lh] w-32 type-title" />
+      </h2>
       <Table aria-hidden="true">
+        <TableHeader>
+          <TableRow>
+            {POSITION_COLUMNS.map((column) => (
+              <TableHead key={column.label} className={columnClass(column)}>
+                {column.label}
+              </TableHead>
+            ))}
+          </TableRow>
+        </TableHeader>
         <TableBody>
           {SKELETON_ROW_KEYS.map((rowKey) => (
-            <TableRow key={rowKey} className="hover:bg-transparent">
+            <TableRow key={rowKey} className="h-12 hover:bg-transparent">
               {POSITION_COLUMNS.map((column) => (
                 <TableCell key={column.label} className={columnClass(column)}>
-                  <Skeleton className="h-[1.2em] w-full" />
+                  <Skeleton
+                    className={`h-[1lh] type-data ${column.bar} ${column.numeric ? "ml-auto" : ""}`}
+                  />
                 </TableCell>
               ))}
             </TableRow>

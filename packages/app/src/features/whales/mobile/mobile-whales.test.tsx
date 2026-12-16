@@ -3,7 +3,7 @@ import "../../../../test/setup";
 
 import { afterAll, afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act } from "@testing-library/react";
+import { act, renderHook } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import type { WhalePosition } from "@0xsignal/shared";
@@ -17,6 +17,8 @@ import type { AsyncState } from "@/lib/async-state";
 import * as whalePositionsModule from "@/features/whales/hooks/use-whale-positions";
 import * as metaModule from "@/features/trade/hooks/use-hyperliquid-meta";
 import * as formFactorModule from "@/lib/form-factor";
+
+import { MobileWhalePositionList } from "./mobile-whale-position-list";
 
 type View = ReturnType<typeof renderDom>;
 type FormFactor = "compact" | "medium" | "expanded";
@@ -135,6 +137,8 @@ const scopes: ModuleStubScope[] = [
 ];
 
 const { WhalesPage } = await import("@/pages/whales");
+const { useWhalePositionsTable } =
+  await import("@/features/whales/hooks/use-whale-positions-table");
 
 function LocationProbe(): ReactElement {
   const location = useLocation();
@@ -161,6 +165,22 @@ function renderPage(entries: string[] = ["/whales"]): View {
       </PanelActionsContext.Provider>
     </QueryClientProvider>,
   );
+}
+
+function trackedPosition(
+  overrides: Partial<WhalePosition>,
+  reads: { count: number },
+): WhalePosition {
+  const row = position(overrides);
+  const markPrice = row.markPrice;
+  Object.defineProperty(row, "markPrice", {
+    enumerable: false,
+    get() {
+      reads.count += 1;
+      return markPrice;
+    },
+  });
+  return row;
 }
 
 function cards(view: View): HTMLElement[] {
@@ -217,16 +237,16 @@ describe("compact whales screen", () => {
     expect(text).toContain("-5.00%");
   });
 
-  test("keeps the whale header and filters in the scrolling flow", () => {
+  test("keeps the filters in the scrolling flow without a duplicate inner heading", () => {
     const view = renderPage();
     const list = view.container.querySelector("[data-mobile-whale-list]");
     const filters = view.container.querySelector("[data-mobile-whale-filters]");
-    const heading = view.getByRole("heading", { name: "Whale positions" });
 
+    expect(view.getByRole("heading", { level: 1, name: "Whales" })).not.toBeNull();
     expect(list).not.toBeNull();
     expect(filters).not.toBeNull();
     expect(list?.contains(filters)).toBe(true);
-    expect(list?.contains(heading)).toBe(true);
+    expect(view.queryByRole("heading", { name: "Whale positions" })).toBeNull();
   });
 
   test("filters cards through the shared filter state", () => {
@@ -243,6 +263,86 @@ describe("compact whales screen", () => {
 
     expect(coins(view)).toEqual(["ETH", "BTC"]);
     expect(stateCalls.at(-1)?.query.sort).toBe("funding");
+  });
+
+  test("reuses derived rows while sort and filter inputs are unchanged", () => {
+    const { result, rerender } = renderHook(() => useWhalePositionsTable());
+    const firstRows = result.current.rows;
+    expect(firstRows.map((row) => row.coin)).toEqual(["BTC", "ETH"]);
+
+    rerender();
+    expect(result.current.rows).toBe(firstRows);
+
+    act(() => result.current.onFiltersChange({ side: "all" }));
+    expect(result.current.rows).toBe(firstRows);
+
+    act(() => result.current.onFiltersChange({ side: "sell" }));
+    expect(result.current.rows).not.toBe(firstRows);
+    expect(result.current.rows.map((row) => row.coin)).toEqual(["ETH"]);
+  });
+
+  test("reuses unchanged cards and re-ranks reordered rows without redrawing them", () => {
+    const btcReads = { count: 0 };
+    const ethReads = { count: 0 };
+    const btc = trackedPosition(
+      {
+        userAddress: LONG_WHALE,
+        coin: "BTC",
+        notionalUsd: 120_000,
+        entryTime: "2026-01-01T00:00:00.000Z",
+      },
+      btcReads,
+    );
+    const eth = trackedPosition(
+      {
+        userAddress: SHORT_WHALE,
+        coin: "ETH",
+        notionalUsd: 80_000,
+        entryTime: "2026-01-02T00:00:00.000Z",
+      },
+      ethReads,
+    );
+    const view = renderDom(
+      <MobileWhalePositionList rows={[btc, eth]} onSelectWallet={() => {}} onOpenCoin={() => {}} />,
+    );
+    btcReads.count = 0;
+    ethReads.count = 0;
+
+    view.rerender(
+      <MobileWhalePositionList rows={[btc, eth]} onSelectWallet={() => {}} onOpenCoin={() => {}} />,
+    );
+    expect(btcReads.count).toBe(0);
+    expect(ethReads.count).toBe(0);
+
+    view.rerender(
+      <MobileWhalePositionList rows={[eth, btc]} onSelectWallet={() => {}} onOpenCoin={() => {}} />,
+    );
+    expect(coins(view)).toEqual(["ETH", "BTC"]);
+    expect(cards(view)[0]?.textContent).toContain("#1");
+    expect(cards(view)[1]?.textContent).toContain("#2");
+    expect(btcReads.count).toBe(0);
+    expect(ethReads.count).toBe(0);
+
+    const updatedBtcReads = { count: 0 };
+    const updatedBtc = trackedPosition(
+      {
+        userAddress: LONG_WHALE,
+        coin: "BTC",
+        notionalUsd: 130_000,
+        entryTime: "2026-01-01T00:00:00.000Z",
+      },
+      updatedBtcReads,
+    );
+    view.rerender(
+      <MobileWhalePositionList
+        rows={[updatedBtc, eth]}
+        onSelectWallet={() => {}}
+        onOpenCoin={() => {}}
+      />,
+    );
+    expect(updatedBtcReads.count).toBeGreaterThan(0);
+    expect(ethReads.count).toBe(0);
+    expect(view.container.textContent).toContain("$130K");
   });
 
   test("opens the whale detail route from a card tap", () => {
@@ -290,6 +390,22 @@ describe("compact whales screen", () => {
 
     expect(fetchNextPage).not.toHaveBeenCalled();
     expect(view.container.textContent).toContain("All positions loaded");
+  });
+
+  test("loading renders card skeletons with label/value meta rows", () => {
+    whaleState = { status: "loading" };
+    const view = renderPage();
+
+    expect(view.getByText("Loading whale positions").tagName).toBe("OUTPUT");
+    const region = view.container.querySelector('[aria-label="Whale positions"]');
+    const cards = [...(region?.querySelectorAll<HTMLElement>('[data-role="card"]') ?? [])];
+    expect(cards).toHaveLength(4);
+    for (const card of cards) {
+      expect(card.className).toContain("p-2");
+      const rows = [...card.querySelectorAll<HTMLElement>("dl > div")];
+      expect(rows).toHaveLength(7);
+      expect(rows[0]?.children).toHaveLength(2);
+    }
   });
 
   test("renders the shared empty and error states", () => {

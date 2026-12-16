@@ -38,10 +38,12 @@ const POSITION = {
   leverage: { type: "cross", value: 10 },
 };
 
+let loading = false;
+
 const portfolioData = stubModule(portfolioDataModule, () => ({
   useWhaleClearinghouseState: () => ({
-    data: { assetPositions: [{ position: POSITION }] },
-    isLoading: false,
+    data: loading ? undefined : { assetPositions: [{ position: POSITION }] },
+    isLoading: loading,
     isError: false,
     refetch: () => {},
   }),
@@ -64,6 +66,7 @@ function renderPositions() {
 
 afterEach(() => {
   openedCoins.length = 0;
+  loading = false;
   cleanup();
 });
 afterAll(() => {
@@ -90,5 +93,34 @@ describe("WhaleAccountPositions asset cell", () => {
     fireEvent.click(button as HTMLButtonElement);
 
     expect(openedCoins).toEqual(["xyz:TSLA"]);
+  });
+
+  test("loading mirrors the title line, real column header, and row height", () => {
+    loading = true;
+    const view = renderPositions();
+    const region = view.container.querySelector('[aria-label="Whale open positions"]');
+    expect(region).not.toBeNull();
+
+    const title = region?.querySelector("h2");
+    expect(title?.className).toContain("px-4 pt-4 pb-2 type-title");
+    expect(title?.querySelector('[data-slot="skeleton"]')).not.toBeNull();
+
+    const headers = [...(region?.querySelectorAll("th") ?? [])];
+    expect(headers.map((cell) => cell.textContent)).toEqual([
+      "Asset",
+      "Side",
+      "Size",
+      "Notional",
+      "PnL",
+      "Entry",
+      "Liq.",
+      "Leverage",
+    ]);
+    const rows = [...(region?.querySelectorAll("tbody tr") ?? [])];
+    expect(rows).toHaveLength(3);
+    for (const row of rows) {
+      expect(row.className).toContain("h-12");
+      expect(row.querySelectorAll('[data-slot="skeleton"]')).toHaveLength(8);
+    }
   });
 });

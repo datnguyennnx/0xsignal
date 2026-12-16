@@ -3,7 +3,7 @@ import "../../../../test/setup";
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 import type { HistoricalOrderEntry, UserFill } from "@0xsignal/shared";
 
-import { waitFor } from "@testing-library/react";
+import { waitFor, within } from "@testing-library/react";
 
 import { cleanup, renderDom } from "../../../../test/render";
 import { stubModule } from "../../../../test/isolate";
@@ -165,6 +165,13 @@ describe("CoinPriceDialog", () => {
     const content = document.querySelector<HTMLElement>('[data-slot="dialog-content"]');
     expect(content?.dataset.layout).toBe("workspace");
     expect(document.querySelector('[data-presentation="sheet"]')).toBeNull();
+    const dialog = within(document.body).getByRole("dialog", {
+      name: "BTC chart and order history",
+    });
+    expect(content).toBe(dialog);
+    expect(content?.querySelector('[data-slot="dialog-title"]')).toBeNull();
+    expect(content?.querySelector('[class*="border-(--border-subtle)"]')).toBeNull();
+    expect(content?.textContent ?? "").not.toContain("BTC chart and order history");
   });
 
   test("compact renders the chart and history in one full-height sheet", async () => {
@@ -175,11 +182,19 @@ describe("CoinPriceDialog", () => {
     expect(sheet).not.toBeNull();
     expect(sheet?.dataset.detent).toBe("full");
     expect(document.querySelector('[data-slot="dialog-content"]')).toBeNull();
+    const dialog = within(document.body).getByRole("dialog", {
+      name: "BTC chart and order history",
+    });
+    expect(sheet).toBe(dialog);
+    expect(sheet?.querySelector("[data-sheet-drag-handle]")).not.toBeNull();
+    expect(sheet?.querySelector("[data-sheet-header]")).toBeNull();
+    expect(sheet?.querySelector('[data-slot="dialog-title"]')).toBeNull();
+    expect(sheet?.querySelector('[class*="border-(--border-subtle)"]')).toBeNull();
     expect(sheet?.querySelector('[aria-label="Liquidation cascade"]')).not.toBeNull();
     expect(sheet?.querySelector('[aria-label="BTC orders and fills"]')).not.toBeNull();
 
     const text = sheet?.textContent ?? "";
-    expect(text).toContain("BTC chart and order history");
+    expect(text).not.toContain("BTC chart and order history");
     expect(text).toContain("Open from a whale profile to inspect orders and fills");
   });
 

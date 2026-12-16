@@ -124,11 +124,17 @@ export function useWhalePositionsTable(): WhalePositionsTableModel {
     hasActiveFilters,
   );
 
-  const rows = deriveWhalePositionRows(loadedRows(state), {
-    symbol: query.symbol ?? "",
-    side: filters.side,
-    sort: filters.sort,
-  });
+  const sourceRows = loadedRows(state);
+  const symbol = query.symbol ?? "";
+  const rows = useMemo(
+    () =>
+      deriveWhalePositionRows(sourceRows, {
+        symbol,
+        side: filters.side,
+        sort: filters.sort,
+      }),
+    [sourceRows, symbol, filters.side, filters.sort],
+  );
 
   const onFiltersChange = useCallback((patch: Partial<WhalePositionFilters>) => {
     setFilters((prev) => ({ ...prev, ...patch }));

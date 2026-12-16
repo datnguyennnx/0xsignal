@@ -6,7 +6,7 @@ import { Region } from "@/components/region";
 import { preloadRoute } from "@/lib/preload-routes";
 import { toneClass } from "@/lib/state-classes";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
+import { TableEmptyRow, type TableLoadingColumn } from "@/components/table-empty-row";
 import {
   Table,
   TableBody,
@@ -71,7 +71,14 @@ const COLUMNS: readonly Column[] = [
   { id: "time", label: "Entry Time", role: "text", bar: "w-3/4", lines: 1 },
 ];
 
-const SKELETON_ROW_KEYS = Array.from({ length: 8 }, (_, index) => `whale-row-${index}`);
+const SKELETON_ROW_COUNT = 8;
+
+const SKELETON_COLUMNS: readonly TableLoadingColumn[] = COLUMNS.map((column) => ({
+  key: column.id,
+  className: cn(CELL_CLASS, ROLE_CLASS[column.role]),
+  width: column.bar,
+  lines: column.lines,
+}));
 
 interface WhalePositionsTableProps {
   onSelectWallet: (address: string) => void;
@@ -103,16 +110,14 @@ function WhalePositionsSkeleton() {
     <Table aria-hidden="true" className="table-cull">
       <TableColumnHeaders />
       <TableBody>
-        {SKELETON_ROW_KEYS.map((rowKey) => (
-          <TableRow key={rowKey} className="h-12 hover:bg-transparent">
-            {COLUMNS.map((column) => (
-              <TableCell key={column.id} className={cn(CELL_CLASS, ROLE_CLASS[column.role])}>
-                <Skeleton className={cn("h-[1.35em] type-data", column.bar)} />
-                {column.lines === 2 && <Skeleton className="mt-1 h-[1.2em] w-1/2 type-label" />}
-              </TableCell>
-            ))}
-          </TableRow>
-        ))}
+        <TableEmptyRow
+          colSpan={COLUMNS.length}
+          status="loading"
+          rows={SKELETON_ROW_COUNT}
+          loadingColumns={SKELETON_COLUMNS}
+          loadingRowClassName="h-12"
+          emptyTitle="No whale positions"
+        />
       </TableBody>
     </Table>
   );
@@ -175,7 +180,7 @@ const WhalePositionRow = memo(function WhalePositionRow({
         </Button>
       </TableCell>
       <TableCell className={cn(CELL_CLASS, "col-text")}>
-        <span className={position.side === "buy" ? "text-gain" : "text-loss"}>
+        <span className={position.side === "buy" ? "text-trade-up" : "text-trade-down"}>
           {position.side === "buy" ? "Long" : "Short"}
         </span>
       </TableCell>
