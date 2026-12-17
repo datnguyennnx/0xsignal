@@ -1,4 +1,4 @@
-import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, mock } from "bun:test";
 import { ConfigProvider, Effect, Layer, Logger, ManagedRuntime } from "effect";
 import { AuthService } from "../application/auth.service";
 import {
@@ -10,14 +10,14 @@ import {
 type AuthServiceShape = (typeof AuthService)["Service"];
 
 const mockAuthService = {
-  getAuthorizationUrl: vi.fn<AuthServiceShape["getAuthorizationUrl"]>(),
-  handleCallback: vi.fn<AuthServiceShape["handleCallback"]>(),
-  exchangeCode: vi.fn<AuthServiceShape["exchangeCode"]>(),
-  verifyToken: vi.fn<AuthServiceShape["verifyToken"]>(),
-  refreshTokens: vi.fn<AuthServiceShape["refreshTokens"]>(),
-  logout: vi.fn<AuthServiceShape["logout"]>(),
-  getProfile: vi.fn<AuthServiceShape["getProfile"]>(),
-  updateProfile: vi.fn<AuthServiceShape["updateProfile"]>(),
+  getAuthorizationUrl: mock<AuthServiceShape["getAuthorizationUrl"]>(),
+  handleCallback: mock<AuthServiceShape["handleCallback"]>(),
+  exchangeCode: mock<AuthServiceShape["exchangeCode"]>(),
+  verifyToken: mock<AuthServiceShape["verifyToken"]>(),
+  refreshTokens: mock<AuthServiceShape["refreshTokens"]>(),
+  logout: mock<AuthServiceShape["logout"]>(),
+  getProfile: mock<AuthServiceShape["getProfile"]>(),
+  updateProfile: mock<AuthServiceShape["updateProfile"]>(),
 };
 
 const TestLayer = Layer.succeed(AuthService, mockAuthService);
@@ -57,7 +57,7 @@ function postTokenRequest(): Request {
 
 describe("auth routes", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    mock.clearAllMocks();
     delete process.env.INSECURE_COOKIES;
     process.env.FRONTEND_URL = "https://app.example.com";
   });

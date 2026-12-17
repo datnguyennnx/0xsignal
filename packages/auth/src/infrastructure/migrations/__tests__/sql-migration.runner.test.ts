@@ -4,7 +4,7 @@ import * as Reactivity from "effect/reactivity/Reactivity";
 import { SqlClient } from "effect/sql/SqlClient";
 import * as PgClientModule from "@effect/sql-pg/PgClient";
 import { Pool } from "pg";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 import { PostgresConnectionPool } from "../../db/postgres";
 import { runSqlMigrationsFrom } from "../sql-migration.runner";
 

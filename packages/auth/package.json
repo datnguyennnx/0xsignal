@@ -9,14 +9,13 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "build": "tsc -b tsconfig.build.json",
-    "typecheck": "tsc -b tsconfig.json",
+    "typecheck": "bun check -p tsconfig.json && bun check -p tsconfig.test.json",
     "lint": "oxlint .",
-    "format": "oxfmt .",
-    "format:check": "oxfmt --check .",
+    "format": "bun fmt .",
+    "format:check": "bun fmt --check .",
     "clean": "rm -rf dist tsconfig.tsbuildinfo",
-    "test": "vitest run",
-    "test:watch": "vitest"
+    "test": "bun test --timeout 10000 --path-ignore-patterns='dist/**'",
+    "test:watch": "bun test --watch --timeout 10000 --path-ignore-patterns='dist/**'"
   },
   "dependencies": {
     "@0xsignal/shared": "workspace:*",
@@ -27,8 +26,7 @@
   },
   "devDependencies": {
     "@types/node": "^26.2.0",
-    "pg": "^8.23.0",
-    "typescript": "^7.0.2",
-    "vitest": "5.0.0"
+    "bun-types": "^1.3.3",
+    "pg": "^8.23.0"
   }
 }

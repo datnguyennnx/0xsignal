@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 import { Effect } from "effect";
 import { AccountNotFound, WalletAddressClaimed } from "../../domain/errors";
 import type { CreateExchangeAccountParams } from "./repo-ports.types";

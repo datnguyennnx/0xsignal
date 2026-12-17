@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, mock } from "bun:test";
 import { Effect, Layer, ManagedRuntime } from "effect";
 import { AuthService } from "../application/auth.service";
 import { withAuth } from "../presentation/require-auth";
@@ -16,22 +16,20 @@ const mockSession: Session = {
 };
 
 const makeAuthServiceMock = () => ({
-  getAuthorizationUrl: vi.fn<AuthServiceShape["getAuthorizationUrl"]>(),
-  handleCallback: vi.fn<AuthServiceShape["handleCallback"]>(),
-  exchangeCode: vi.fn<AuthServiceShape["exchangeCode"]>(),
-  verifyToken: vi.fn<AuthServiceShape["verifyToken"]>(),
-  refreshTokens: vi.fn<AuthServiceShape["refreshTokens"]>(),
-  logout: vi.fn<AuthServiceShape["logout"]>(),
-  getProfile: vi.fn<AuthServiceShape["getProfile"]>(),
-  updateProfile: vi.fn<AuthServiceShape["updateProfile"]>(),
+  getAuthorizationUrl: mock<AuthServiceShape["getAuthorizationUrl"]>(),
+  handleCallback: mock<AuthServiceShape["handleCallback"]>(),
+  exchangeCode: mock<AuthServiceShape["exchangeCode"]>(),
+  verifyToken: mock<AuthServiceShape["verifyToken"]>(),
+  refreshTokens: mock<AuthServiceShape["refreshTokens"]>(),
+  logout: mock<AuthServiceShape["logout"]>(),
+  getProfile: mock<AuthServiceShape["getProfile"]>(),
+  updateProfile: mock<AuthServiceShape["updateProfile"]>(),
 });
 
 const makeHandlerMock = () =>
-  vi
-    .fn<(session: Session) => Effect.Effect<Response>>()
-    .mockImplementation((session: Session) =>
-      Effect.succeed(new Response(JSON.stringify({ userId: session.userId }), { status: 200 })),
-    );
+  mock<(session: Session) => Effect.Effect<Response>>().mockImplementation((session: Session) =>
+    Effect.succeed(new Response(JSON.stringify({ userId: session.userId }), { status: 200 })),
+  );
 
 describe("withAuth guard", () => {
   it("extracts Bearer token and returns session on success", async () => {
@@ -108,9 +106,9 @@ describe("withAuth guard", () => {
       code: "NOT_FOUND",
       retryable: false,
     };
-    const handler = vi
-      .fn<(session: Session) => Effect.Effect<Response, typeof httpError>>()
-      .mockReturnValue(Effect.fail(httpError));
+    const handler = mock<
+      (session: Session) => Effect.Effect<Response, typeof httpError>
+    >().mockReturnValue(Effect.fail(httpError));
 
     const request = new Request("http://localhost/api/keys/cred-1", {
       headers: { Authorization: "Bearer valid-token" },
@@ -131,9 +129,9 @@ describe("withAuth guard", () => {
     const TestLayer = Layer.succeed(AuthService, mockAuthService);
     const runtime = ManagedRuntime.make(TestLayer);
 
-    const handler = vi
-      .fn<(session: Session) => Effect.Effect<Response>>()
-      .mockReturnValue(Effect.die(new Error("boom")));
+    const handler = mock<(session: Session) => Effect.Effect<Response>>().mockReturnValue(
+      Effect.die(new Error("boom")),
+    );
 
     const request = new Request("http://localhost/api/auth/me", {
       headers: { Authorization: "Bearer valid-token" },

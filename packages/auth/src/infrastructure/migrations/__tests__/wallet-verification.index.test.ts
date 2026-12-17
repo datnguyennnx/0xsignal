@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { Pool } from "pg";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 
 const databaseUrl = process.env.MIGRATION_TEST_DATABASE_URL ?? "";
 const databaseName = databaseUrl === "" ? "" : new URL(databaseUrl).pathname.slice(1);
