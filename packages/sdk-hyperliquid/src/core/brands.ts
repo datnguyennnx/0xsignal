@@ -46,5 +46,5 @@ export const asDecimal = (u: string): DecimalString => {
 
 export const asCloid = (u: string): Cloid => {
   if (!isCloid(u)) throw new ValidationError("cloid", "0x-prefixed 32 hex characters");
-  return u;
+  return u.toLowerCase() as Cloid;
 };
