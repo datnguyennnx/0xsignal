@@ -30,11 +30,18 @@ dependency direction, not a directory fashion.
 
 ## 2. Stack and baseline
 
-Bun 1.3.10 workspaces (`packages/*`); React 19.3.1, Vite 8.3.4, React Router 8.5.1;
-`bun test` with happy-dom 21.0.4; `oxlint --max-warnings 0` (root `package.json:5,10-12,18`;
-`packages/app/package.json:21,37-39,54,59`). The Stage-0 baseline was **1497 pass / 0 fail**
-in 4.03s with clean typecheck/build; it predates Phases 1–2 and is not the Phase 2 gate.
-Section 10 records only the lane counts observed in this revision.
+Bun 1.4.5 workspaces (`packages/*`) as package manager, runtime, script runner, tests
+(`bun test` with happy-dom 21.0.4), typecheck (`bun check`), and formatter (`bun fmt`); React
+19.3.1, React Router 8.5.1; the app builds, runs dev, and previews with Vite 8 (`vite 8.3.4`,
+`@vitejs/plugin-react 6.1.2`, `@tailwindcss/vite 4.3.3`, `tailwindcss 4.3.3`,
+`rollup-plugin-visualizer 7.1.1`, `packages/app/vite.config.ts`); `oxlint --max-warnings 0`
+with knip, react-doctor, jscpd, and husky kept (the custom Bun app build scripts are
+removed, and Vitest, Turbo, oxfmt, and the TypeScript package remain outside the baseline;
+Docker images use Bun 1.4.5 with `bun pm fetch` and offline installs) (root
+`package.json:5,10-12,18`; `packages/app/package.json`; `packages/app/vite.config.ts`). The
+Stage-0 baseline was **1497 pass / 0 fail** in 4.03s with clean typecheck/build; it predates
+Phases 1–2 and is not the Phase 2 gate. Section 10 records only the lane counts observed in
+this revision.
 
 ## 3. Route and screen inventory
 
