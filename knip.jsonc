@@ -44,9 +44,11 @@
     },
     "packages/api": {
       "project": ["**/*.ts"],
+      "typescript": true,
     },
     "packages/auth": {
       "project": ["src/**/*.ts"],
+      "typescript": true,
       "ignoreExportsUsedInFile": {
         "type": true,
         "interface": true,
@@ -63,6 +65,7 @@
     // anything still reported is unreferenced outside its own file.
     "packages/sdk-hyperliquid": {
       "project": ["src/**/*.ts", "!src/**/*.test.ts"],
+      "typescript": true,
       "includeEntryExports": false,
       "ignoreExportsUsedInFile": true,
     },
