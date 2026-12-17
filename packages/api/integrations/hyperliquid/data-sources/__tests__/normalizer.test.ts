@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect } from "bun:test";
 import type { DecimalString } from "@0xsignal/sdk-hyperliquid";
 import { normalizeCandle, normalizeCandles } from "../normalizer";
 
@@ -22,11 +22,11 @@ describe("Hyperliquid Normalizer", () => {
     const normalized = normalizeCandle(hlCandle);
 
     expect(normalized.t).toBe(1712928000000);
-    expect(normalized.open).toBe("60000.5");
-    expect(normalized.high).toBe("61000.0");
-    expect(normalized.low).toBe("59000.0");
-    expect(normalized.close).toBe("60500.2");
-    expect(normalized.volume).toBe("10.5");
+    expect(normalized.open).toBe(decimal("60000.5"));
+    expect(normalized.high).toBe(decimal("61000.0"));
+    expect(normalized.low).toBe(decimal("59000.0"));
+    expect(normalized.close).toBe(decimal("60500.2"));
+    expect(normalized.volume).toBe(decimal("10.5"));
     expect(normalized.T).toBe(1712928600000);
     expect(normalized.n).toBe(42);
     expect(normalized.i).toBe("1m");
@@ -48,8 +48,8 @@ describe("Hyperliquid Normalizer", () => {
     };
 
     const normalized = normalizeCandle(hlCandle);
-    expect(normalized.open).toBe("0.00005");
-    expect(normalized.volume).toBe("123456.789");
+    expect(normalized.open).toBe(decimal("0.00005"));
+    expect(normalized.volume).toBe(decimal("123456.789"));
   });
 
   it("should correctly normalize an array of candles", () => {

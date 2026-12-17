@@ -1,4 +1,4 @@
-import { describe, expect, it, vi, type Mock } from "vitest";
+import { describe, expect, it, mock, type Mock } from "bun:test";
 import { Cache, Effect } from "effect";
 import { TestClock } from "effect/testing";
 import type { HyperliquidInfoClient } from "../../../../integrations/hyperliquid/data-sources/types";
@@ -13,17 +13,13 @@ import {
 import { asDecimal } from "@0xsignal/sdk-hyperliquid";
 import { layerUnlimited as rateLimiterUnlimited } from "../../rate-limit";
 
-/**
- * Bun's `vi` shim omits `vi.mocked`, so the mock surface is carried in the
- * return type instead of being recovered by a cast at the assertion site.
- */
 type MockedInfoClient = {
   readonly [K in keyof HyperliquidInfoClient]: Mock<NonNullable<HyperliquidInfoClient[K]>>;
 };
 
 const makeInfo = (): MockedInfoClient => ({
-  allMids: vi.fn<HyperliquidInfoClient["allMids"]>().mockResolvedValue({ BTC: asDecimal("100") }),
-  metaAndAssetCtxs: vi.fn<HyperliquidInfoClient["metaAndAssetCtxs"]>().mockResolvedValue([
+  allMids: mock<HyperliquidInfoClient["allMids"]>().mockResolvedValue({ BTC: asDecimal("100") }),
+  metaAndAssetCtxs: mock<HyperliquidInfoClient["metaAndAssetCtxs"]>().mockResolvedValue([
     { universe: [{ name: "BTC", szDecimals: 0, maxLeverage: 1 }], marginTables: [] },
     [
       {
@@ -39,22 +35,21 @@ const makeInfo = (): MockedInfoClient => ({
       },
     ],
   ]),
-  perpDexs: vi.fn<NonNullable<HyperliquidInfoClient["perpDexs"]>>().mockResolvedValue([]),
-  spotMeta: vi
-    .fn<NonNullable<HyperliquidInfoClient["spotMeta"]>>()
-    .mockResolvedValue({ universe: [], tokens: [] }),
-  spotMetaAndAssetCtxs: vi
-    .fn<NonNullable<HyperliquidInfoClient["spotMetaAndAssetCtxs"]>>()
-    .mockResolvedValue([{ universe: [], tokens: [] }, []]),
-  perpCategories: vi
-    .fn<NonNullable<HyperliquidInfoClient["perpCategories"]>>()
-    .mockResolvedValue([]),
-  perpConciseAnnotations: vi
-    .fn<NonNullable<HyperliquidInfoClient["perpConciseAnnotations"]>>()
-    .mockResolvedValue([]),
-  meta: vi
-    .fn<HyperliquidInfoClient["meta"]>()
-    .mockResolvedValue({ universe: [], marginTables: [] }),
+  perpDexs: mock<NonNullable<HyperliquidInfoClient["perpDexs"]>>().mockResolvedValue([]),
+  spotMeta: mock<NonNullable<HyperliquidInfoClient["spotMeta"]>>().mockResolvedValue({
+    universe: [],
+    tokens: [],
+  }),
+  spotMetaAndAssetCtxs: mock<
+    NonNullable<HyperliquidInfoClient["spotMetaAndAssetCtxs"]>
+  >().mockResolvedValue([{ universe: [], tokens: [] }, []]),
+  perpCategories: mock<NonNullable<HyperliquidInfoClient["perpCategories"]>>().mockResolvedValue(
+    [],
+  ),
+  perpConciseAnnotations: mock<
+    NonNullable<HyperliquidInfoClient["perpConciseAnnotations"]>
+  >().mockResolvedValue([]),
+  meta: mock<HyperliquidInfoClient["meta"]>().mockResolvedValue({ universe: [], marginTables: [] }),
 });
 
 describe("ticker snapshot coalescing and TTL cache", () => {

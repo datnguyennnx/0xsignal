@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 import { Schema } from "effect";
 import { MarketTimeframeSchema } from "../timeframe";
 import { alignRangeToTimeframe } from "../range-alignment";

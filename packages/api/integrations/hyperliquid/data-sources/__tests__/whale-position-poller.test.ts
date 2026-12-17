@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, mock as bunMock } from "bun:test";
 import { Effect, Layer, Predicate } from "effect";
 import type { InfoClient } from "@0xsignal/sdk-hyperliquid";
 import type { ClearinghouseState } from "@0xsignal/shared";
@@ -53,8 +53,8 @@ describe("whale position poller token bucket", () => {
 });
 
 const createMockInfoClient = () => ({
-  allMids: vi.fn(),
-  clearinghouseState: vi.fn(),
+  allMids: bunMock(),
+  clearinghouseState: bunMock(),
 });
 
 const layerWith = (info: InfoClient) =>

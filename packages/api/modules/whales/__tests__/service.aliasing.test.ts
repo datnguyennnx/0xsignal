@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 import { Deferred, Effect, Fiber, Layer, Stream } from "effect";
 import type { WhaleTrade } from "@0xsignal/shared";
 import { WhaleService } from "../index";

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 import { stableId, normalizeEvent, slugify } from "../normalizer";
 import {
   parse as parseBls,

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, mock } from "bun:test";
 import { Effect, Schema } from "effect";
 import type { DecimalString } from "@0xsignal/sdk-hyperliquid";
 import type { Candle } from "@0xsignal/shared";
@@ -117,11 +117,11 @@ describe("candle ordering", () => {
       candleAt(BASE + INTERVAL_MS, "3"),
       candleAt(BASE, "0"),
     ];
-    const reads = vi.fn((t: Candle["t"]) => t);
+    const reads = mock((t: Candle["t"]) => t);
 
     const sorted = sortCandlesByOpen(input, reads);
 
     // Equal opens retain their input order: [BASE:1, BASE:0] then [BASE+1:2, BASE+1:3].
-    expect(sorted.map((candle) => candle.open)).toEqual(["1", "0", "2", "3", "4"]);
+    expect(sorted.map((candle) => candle.open)).toEqual(["1", "0", "2", "3", "4"].map(decimal));
   });
 });

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 import { API_ERROR_CODES, isApiErrorCode } from "@0xsignal/shared";
 import { errorResponse } from "../../platform/http/error-response";
 import { mapServiceError } from "../error-mapping";

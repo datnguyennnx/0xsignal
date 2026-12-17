@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 import { Effect, Ref, Scope } from "effect";
 import type { ServerWebSocket, WebSocketReadyState } from "bun";
 import type {

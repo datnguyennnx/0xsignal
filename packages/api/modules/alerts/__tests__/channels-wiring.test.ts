@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 import { Effect, Layer, Option } from "effect";
 import type { Pool } from "pg";
 import { PostgresConnectionPool } from "@0xsignal/auth";

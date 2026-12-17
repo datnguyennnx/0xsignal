@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 import { Option, Result } from "effect";
 import { resolveInternalSymbol } from "../ticker-snapshot";
 import type { TickerSnapshotError } from "../errors";

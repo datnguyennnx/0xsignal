@@ -7,14 +7,14 @@
   "scripts": {
     "dev": "bun --watch main.ts",
     "start": "bun ./dist/main.js",
-    "build": "bun run clean && tsc -b tsconfig.build.json && bun build ./main.ts --target=bun --minify --outdir=./dist && mkdir -p ./dist/sql && cp -r ../auth/src/infrastructure/migrations/sql/. ./dist/sql/",
+    "build": "bun run clean && bun build ./main.ts --target=bun --minify --outdir=./dist && mkdir -p ./dist/sql && cp -r ../auth/src/infrastructure/migrations/sql/. ./dist/sql/",
     "lint": "oxlint .",
-    "format": "oxfmt .",
-    "format:check": "oxfmt --check .",
-    "typecheck": "tsc -b tsconfig.build.json && tsc -p tsconfig.json --noEmit",
+    "format": "bun fmt .",
+    "format:check": "bun fmt --check .",
+    "typecheck": "bun check -p tsconfig.json && bun check -p tsconfig.test.json",
     "clean": "rm -rf dist tsconfig.tsbuildinfo",
-    "test": "vitest run",
-    "test:watch": "vitest"
+    "test": "bun test --timeout 10000 --path-ignore-patterns='dist/**'",
+    "test:watch": "bun test --watch --timeout 10000 --path-ignore-patterns='dist/**'"
   },
   "dependencies": {
     "@0xsignal/auth": "workspace:*",
@@ -28,8 +28,6 @@
   "devDependencies": {
     "@types/node": "^24.10.1",
     "@types/pg": "^8.23.1",
-    "bun-types": "^1.3.3",
-    "typescript": "7.0.2",
-    "vitest": "5.0.0"
+    "bun-types": "^1.3.3"
   }
 }

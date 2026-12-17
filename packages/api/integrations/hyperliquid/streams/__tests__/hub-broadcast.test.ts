@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 import { Effect, Option, Scope } from "effect";
 import type { ServerWebSocket } from "bun";
 import { MarketStreamError } from "../../../../modules/market-data";

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, mock } from "bun:test";
 import { Cause, Effect, Exit, Option } from "effect";
 import { getAggregatedMarketsSnapshot } from "../aggregated-markets";
 import { HyperliquidError } from "../errors";
@@ -63,26 +63,26 @@ const spotCtx = (dayNtlVlm: string) => ({
 });
 
 const createMockInfoClient = () => ({
-  metaAndAssetCtxs: vi
-    .fn<HyperliquidInfoClient["metaAndAssetCtxs"]>()
-    .mockResolvedValue([{ universe: [], marginTables: [] }, []]),
-  allMids: vi.fn<HyperliquidInfoClient["allMids"]>().mockResolvedValue({}),
-  perpCategories: vi
-    .fn<NonNullable<HyperliquidInfoClient["perpCategories"]>>()
-    .mockResolvedValue([]),
-  perpConciseAnnotations: vi
-    .fn<NonNullable<HyperliquidInfoClient["perpConciseAnnotations"]>>()
-    .mockResolvedValue([]),
-  perpDexs: vi.fn<NonNullable<HyperliquidInfoClient["perpDexs"]>>().mockResolvedValue([]),
-  spotMeta: vi
-    .fn<NonNullable<HyperliquidInfoClient["spotMeta"]>>()
-    .mockResolvedValue({ universe: [], tokens: [] }),
-  spotMetaAndAssetCtxs: vi
-    .fn<NonNullable<HyperliquidInfoClient["spotMetaAndAssetCtxs"]>>()
-    .mockResolvedValue([{ universe: [], tokens: [] }, []]),
-  meta: vi
-    .fn<HyperliquidInfoClient["meta"]>()
-    .mockResolvedValue({ universe: [], marginTables: [] }),
+  metaAndAssetCtxs: mock<HyperliquidInfoClient["metaAndAssetCtxs"]>().mockResolvedValue([
+    { universe: [], marginTables: [] },
+    [],
+  ]),
+  allMids: mock<HyperliquidInfoClient["allMids"]>().mockResolvedValue({}),
+  perpCategories: mock<NonNullable<HyperliquidInfoClient["perpCategories"]>>().mockResolvedValue(
+    [],
+  ),
+  perpConciseAnnotations: mock<
+    NonNullable<HyperliquidInfoClient["perpConciseAnnotations"]>
+  >().mockResolvedValue([]),
+  perpDexs: mock<NonNullable<HyperliquidInfoClient["perpDexs"]>>().mockResolvedValue([]),
+  spotMeta: mock<NonNullable<HyperliquidInfoClient["spotMeta"]>>().mockResolvedValue({
+    universe: [],
+    tokens: [],
+  }),
+  spotMetaAndAssetCtxs: mock<
+    NonNullable<HyperliquidInfoClient["spotMetaAndAssetCtxs"]>
+  >().mockResolvedValue([{ universe: [], tokens: [] }, []]),
+  meta: mock<HyperliquidInfoClient["meta"]>().mockResolvedValue({ universe: [], marginTables: [] }),
 });
 
 const infoAsClient = (info: ReturnType<typeof createMockInfoClient>): HyperliquidInfoClient => info;

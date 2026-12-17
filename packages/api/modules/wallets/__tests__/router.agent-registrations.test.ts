@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, mock } from "bun:test";
 import { Effect, Layer, Schema } from "effect";
 import { TestClock } from "effect/testing";
 import {
@@ -118,14 +118,14 @@ const readBody = async (response: Response): Promise<AgentRegistrationBody> => {
 
 describe("HTTP Agent Registrations Router", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    mock.clearAllMocks();
   });
 
   it("rejects an unauthenticated request with 401", async () => {
     const response = await runRequest("/api/wallets/agent-registrations");
 
     expect(response.status).toBe(401);
-    await expect(response.json()).resolves.toEqual({ error: "Unauthorized" });
+    expect(await response.json()).toEqual({ error: "Unauthorized" });
   });
 
   it("returns only the session user's rows and ignores a caller-supplied user id", async () => {

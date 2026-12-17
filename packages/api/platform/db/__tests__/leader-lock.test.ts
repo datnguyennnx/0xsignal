@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 import { Effect, Layer, Option, Ref } from "effect";
 import { guardWithLeaderLock, LeaderLock, type LeaderLockPort } from "../leader-lock";
 
@@ -19,11 +19,11 @@ const runGuarded = (leader: boolean) =>
 
 describe("leader lock gate", () => {
   it("runs the background effect on the leader", async () => {
-    await expect(Effect.runPromise(runGuarded(true))).resolves.toBe(1);
+    expect(await Effect.runPromise(runGuarded(true))).toBe(1);
   });
 
   it("skips the background effect for a non-leader", async () => {
-    await expect(Effect.runPromise(runGuarded(false))).resolves.toBe(0);
+    expect(await Effect.runPromise(runGuarded(false))).toBe(0);
   });
 
   it("runs the background effect when no LeaderLock is wired", async () => {

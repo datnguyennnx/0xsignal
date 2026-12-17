@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, mock } from "bun:test";
 import { type Context, Effect, Layer } from "effect";
 import type { DecimalString } from "@0xsignal/sdk-hyperliquid";
 import { MarketDataService, MarketProviderError } from "../../../modules/market-data";
@@ -10,13 +10,12 @@ import { handleRequest } from "../../../app";
 import { TestRouteEnvLayer } from "../../../app/__tests__/route-test-layer";
 
 const mockMarketDataService = {
-  getCandles: vi.fn<Context.Service.Shape<typeof MarketDataService>["getCandles"]>(),
-  getRecentCandles: vi.fn<Context.Service.Shape<typeof MarketDataService>["getRecentCandles"]>(),
-  discoverMarkets: vi.fn<Context.Service.Shape<typeof MarketDataService>["discoverMarkets"]>(),
-  getTicker: vi.fn<Context.Service.Shape<typeof MarketDataService>["getTicker"]>(),
-  getOrderBook: vi.fn<Context.Service.Shape<typeof MarketDataService>["getOrderBook"]>(),
-  getTradeAnnotation:
-    vi.fn<Context.Service.Shape<typeof MarketDataService>["getTradeAnnotation"]>(),
+  getCandles: mock<Context.Service.Shape<typeof MarketDataService>["getCandles"]>(),
+  getRecentCandles: mock<Context.Service.Shape<typeof MarketDataService>["getRecentCandles"]>(),
+  discoverMarkets: mock<Context.Service.Shape<typeof MarketDataService>["discoverMarkets"]>(),
+  getTicker: mock<Context.Service.Shape<typeof MarketDataService>["getTicker"]>(),
+  getOrderBook: mock<Context.Service.Shape<typeof MarketDataService>["getOrderBook"]>(),
+  getTradeAnnotation: mock<Context.Service.Shape<typeof MarketDataService>["getTradeAnnotation"]>(),
 };
 
 const TestMarketDataLayer = Layer.succeed(MarketDataService, mockMarketDataService);
@@ -33,14 +32,13 @@ const TestHealthLayer = Layer.succeed(HealthService, {
 
 const mockUserDataService = {
   getClearinghouseState:
-    vi.fn<Context.Service.Shape<typeof UserDataService>["getClearinghouseState"]>(),
+    mock<Context.Service.Shape<typeof UserDataService>["getClearinghouseState"]>(),
   getSpotClearinghouseState:
-    vi.fn<Context.Service.Shape<typeof UserDataService>["getSpotClearinghouseState"]>(),
+    mock<Context.Service.Shape<typeof UserDataService>["getSpotClearinghouseState"]>(),
   getFrontendOpenOrders:
-    vi.fn<Context.Service.Shape<typeof UserDataService>["getFrontendOpenOrders"]>(),
-  getHistoricalOrders:
-    vi.fn<Context.Service.Shape<typeof UserDataService>["getHistoricalOrders"]>(),
-  getUserFills: vi.fn<Context.Service.Shape<typeof UserDataService>["getUserFills"]>(),
+    mock<Context.Service.Shape<typeof UserDataService>["getFrontendOpenOrders"]>(),
+  getHistoricalOrders: mock<Context.Service.Shape<typeof UserDataService>["getHistoricalOrders"]>(),
+  getUserFills: mock<Context.Service.Shape<typeof UserDataService>["getUserFills"]>(),
 };
 
 const TestUserDataLayer = Layer.mock(UserDataService, mockUserDataService);
@@ -86,7 +84,7 @@ const expectHttpFailure = async (
 
 describe("HTTP Market Data Router", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    mock.clearAllMocks();
 
     mockMarketDataService.discoverMarkets.mockReturnValue(Effect.succeed([]));
     mockMarketDataService.getCandles.mockReturnValue(
@@ -152,7 +150,7 @@ describe("HTTP Market Data Router", () => {
     const response = await runRequest("/api/markets");
     expect(response.status).toBe(200);
     expect(mockMarketDataService.discoverMarkets).toHaveBeenCalledTimes(1);
-    await expect(response.json()).resolves.toEqual({ data: [] });
+    expect(await response.json()).toEqual({ data: [] });
   });
 
   it("marks /api/markets as publicly cacheable", async () => {
@@ -169,7 +167,7 @@ describe("HTTP Market Data Router", () => {
     const response = await runRequest("/api/health");
 
     expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toEqual({
+    expect(await response.json()).toEqual({
       data: {
         status: "ok",
         timestamp: "2026-01-01T00:00:00.000Z",
@@ -267,7 +265,7 @@ describe("HTTP Market Data Router", () => {
 
     expect(response.status).toBe(200);
     expect(mockMarketDataService.getTicker).toHaveBeenCalledWith("BTC");
-    await expect(response.json()).resolves.toEqual({
+    expect(await response.json()).toEqual({
       data: {
         symbol: "BTC",
         mid: decimal("100000"),

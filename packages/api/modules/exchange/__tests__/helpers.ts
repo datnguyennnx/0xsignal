@@ -1,4 +1,4 @@
-import { vi } from "vitest";
+import { beforeEach, mock } from "bun:test";
 import { Layer } from "effect";
 import type { InfoClient } from "@0xsignal/sdk-hyperliquid";
 import { HyperliquidClient } from "../../../integrations/hyperliquid/data-sources/hyperliquid-client";
@@ -10,8 +10,12 @@ export const USER_A = "user-a";
 type MetaResponse = Awaited<ReturnType<InfoClient["meta"]>>;
 
 export const mockInfoInstance = {
-  meta: vi.fn<InfoClient["meta"]>(),
+  meta: mock<InfoClient["meta"]>(),
 };
+
+beforeEach(() => {
+  mock.clearAllMocks();
+});
 
 export const makeMetaResponse = (names: readonly string[]): MetaResponse => ({
   universe: names.map((name) => ({ name, szDecimals: 0, maxLeverage: 1, marginTableId: 0 })),

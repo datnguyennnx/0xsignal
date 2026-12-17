@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, mock } from "bun:test";
 import { Effect } from "effect";
 import type { Server, ServerWebSocket } from "bun";
 import { asHttpError } from "../error-response";
@@ -58,7 +58,7 @@ describe("websocket transport limits", () => {
   it("rejects an excess upgrade before Bun sees the socket", async () => {
     const cap = createConnectionCap(1);
     expect(cap.tryAcquire()).toBe(true);
-    const upgrade = vi.fn(() => undefined);
+    const upgrade = mock(() => undefined);
     const fetchHandler = makeFetchHandler(upgrade, cap);
 
     const response = await fetchHandler(
@@ -73,7 +73,7 @@ describe("websocket transport limits", () => {
 
   it("releases the slot when the upgrade itself fails", async () => {
     const cap = createConnectionCap(1);
-    const upgrade = vi.fn(() => new Response("bad", { status: 400 }));
+    const upgrade = mock(() => new Response("bad", { status: 400 }));
     const fetchHandler = makeFetchHandler(upgrade, cap);
 
     const response = await fetchHandler(

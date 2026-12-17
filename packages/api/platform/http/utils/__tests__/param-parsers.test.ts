@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 import { Effect, Schema } from "effect";
 import { PositiveIntegerFromQuery, TrimmedString, parseQuery } from "../param-parsers";
 

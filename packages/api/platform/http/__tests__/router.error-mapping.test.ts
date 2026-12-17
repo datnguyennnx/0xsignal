@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 import { Effect, Layer } from "effect";
 import { MarketDataService } from "../../../modules/market-data";
 import { HealthService } from "../../../modules/health";

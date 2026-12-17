@@ -1,8 +1,8 @@
-import { beforeEach, describe, it, expect, vi } from "vitest";
+import { beforeEach, describe, it, expect, mock } from "bun:test";
 import { Context, Effect, Layer, Logger, References, Schema, Cache } from "effect";
 import { TestClock } from "effect/testing";
 import type { InfoClient } from "@0xsignal/sdk-hyperliquid";
-import { TransportError, ValidationError } from "@0xsignal/sdk-hyperliquid";
+import { asDecimal, TransportError, ValidationError } from "@0xsignal/sdk-hyperliquid";
 import type {
   MetaAndAssetCtxsInfoResponse,
   MetaInfoResponse,
@@ -60,6 +60,14 @@ const assetCtx = (values: AssetCtxInput): AssetCtx =>
 
 const timeframe = Schema.decodeUnknownSync(MarketTimeframeSchema)("1m");
 
+const captureRejection = async (promise: Promise<unknown>): Promise<unknown> =>
+  promise.then(
+    () => {
+      throw new Error("Expected rejection");
+    },
+    (cause: unknown) => cause,
+  );
+
 const metaByDex =
   (namesByDex: Record<string, readonly string[]>) =>
   (params?: { dex?: string }): Promise<MetaAndAssetCtxsInfoResponse> => {
@@ -68,23 +76,23 @@ const metaByDex =
   };
 
 const createMockInfoClient = () => ({
-  candleSnapshot: vi.fn<InfoClient["candleSnapshot"]>(),
-  meta: vi.fn<InfoClient["meta"]>(),
-  metaAndAssetCtxs: vi.fn<HyperliquidInfoClient["metaAndAssetCtxs"]>(),
-  allMids: vi.fn(),
-  perpCategories: vi.fn<NonNullable<HyperliquidInfoClient["perpCategories"]>>(),
-  perpConciseAnnotations: vi
-    .fn<NonNullable<HyperliquidInfoClient["perpConciseAnnotations"]>>()
-    .mockResolvedValue([]),
-  perpDexs: vi.fn<NonNullable<HyperliquidInfoClient["perpDexs"]>>().mockResolvedValue([]),
-  spotMeta: vi
-    .fn<NonNullable<HyperliquidInfoClient["spotMeta"]>>()
-    .mockResolvedValue({ universe: [], tokens: [] }),
-  l2Book: vi.fn(),
-  perpAnnotation: vi.fn<InfoClient["perpAnnotation"]>(),
+  candleSnapshot: mock<InfoClient["candleSnapshot"]>(),
+  meta: mock<InfoClient["meta"]>(),
+  metaAndAssetCtxs: mock<HyperliquidInfoClient["metaAndAssetCtxs"]>(),
+  allMids: mock(),
+  perpCategories: mock<NonNullable<HyperliquidInfoClient["perpCategories"]>>(),
+  perpConciseAnnotations: mock<
+    NonNullable<HyperliquidInfoClient["perpConciseAnnotations"]>
+  >().mockResolvedValue([]),
+  perpDexs: mock<NonNullable<HyperliquidInfoClient["perpDexs"]>>().mockResolvedValue([]),
+  spotMeta: mock<NonNullable<HyperliquidInfoClient["spotMeta"]>>().mockResolvedValue({
+    universe: [],
+    tokens: [],
+  }),
+  l2Book: mock(),
+  perpAnnotation: mock<InfoClient["perpAnnotation"]>(),
 });
 
-// Fresh mock for each test using vi.restoreAllMocks in beforeEach
 let mockInfoClient: ReturnType<typeof createMockInfoClient>;
 
 const makeClientLayer = () =>
@@ -100,7 +108,7 @@ const makeClientLayer = () =>
 
 describe("Hyperliquid Providers", () => {
   beforeEach(() => {
-    vi.restoreAllMocks();
+    mock.restore();
     mockInfoClient = createMockInfoClient();
   });
 
@@ -125,7 +133,7 @@ describe("Hyperliquid Providers", () => {
       },
     });
     expect(result).toHaveLength(1);
-    expect(result[0].open).toBe("1");
+    expect(result[0].open).toBe(asDecimal("1"));
   });
 
   it("should wrap HL SDK errors into HyperliquidError", async () => {
@@ -135,7 +143,9 @@ describe("Hyperliquid Providers", () => {
 
     const program = getAllMids().pipe(Effect.provide(clientLayer));
 
-    await expect(Effect.runPromise(program)).rejects.toThrow("Failed to fetch all mids");
+    const error = await captureRejection(Effect.runPromise(program));
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toContain("Failed to fetch all mids");
   });
 
   it("getTicker should map allMids into stable payload", async () => {
@@ -160,13 +170,13 @@ describe("Hyperliquid Providers", () => {
 
     expect(result).toEqual({
       symbol: "BTC",
-      mid: "101.25",
-      markPx: "101",
-      midPx: "101.25",
-      prevDayPx: "99",
-      dayNtlVlm: "10000",
-      openInterest: "2500",
-      funding: "0.0002",
+      mid: asDecimal("101.25"),
+      markPx: asDecimal("101"),
+      midPx: asDecimal("101.25"),
+      prevDayPx: asDecimal("99"),
+      dayNtlVlm: asDecimal("10000"),
+      openInterest: asDecimal("2500"),
+      funding: asDecimal("0.0002"),
     });
   });
 
@@ -188,9 +198,11 @@ describe("Hyperliquid Providers", () => {
 
     const clientLayer = makeClientLayer();
 
-    await expect(
+    const error = await captureRejection(
       Effect.runPromise(getTicker("XRP").pipe(Effect.provide(clientLayer))),
-    ).rejects.toThrow("Symbol not found: XRP");
+    );
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toContain("Symbol not found: XRP");
   });
 
   it("getTicker resolves a coin that only exists on a builder dex", async () => {
@@ -205,7 +217,7 @@ describe("Hyperliquid Providers", () => {
     );
 
     expect(result.symbol).toBe("xyz:ONLY");
-    expect(result.mid).toBe("5");
+    expect(result.mid).toBe(asDecimal("5"));
   });
 
   it("getTicker reports an ambiguity when two builder dexes share a coin", async () => {
@@ -215,9 +227,11 @@ describe("Hyperliquid Providers", () => {
     );
     mockInfoClient.allMids.mockResolvedValue({});
 
-    await expect(
+    const error = await captureRejection(
       Effect.runPromise(getTicker("ONLY").pipe(Effect.provide(makeClientLayer()))),
-    ).rejects.toThrow("ambig");
+    );
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toContain("ambig");
   });
 
   it("getOrderBook should call l2Book with normalized symbol", async () => {
@@ -343,9 +357,11 @@ describe("Hyperliquid Providers", () => {
       new HyperliquidError({ message: "annotation rejected", kind: "BAD_REQUEST" }),
     );
 
-    await expect(
+    const error = await captureRejection(
       Effect.runPromise(getTradeAnnotation("sol").pipe(Effect.provide(makeClientLayer()))),
-    ).rejects.toThrow("annotation rejected");
+    );
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toContain("annotation rejected");
   });
 
   it("getTradeAnnotation downgrades an absent annotation but warns on a real upstream fault", async () => {

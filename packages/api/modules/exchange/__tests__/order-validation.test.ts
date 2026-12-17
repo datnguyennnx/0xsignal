@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 import { Effect } from "effect";
 import type { OrderValidationInput } from "../order-validation";
 import { buildCoinToAsset, validateOrderInput } from "../order-validation";

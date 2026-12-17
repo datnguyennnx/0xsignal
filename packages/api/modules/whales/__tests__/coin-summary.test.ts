@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, mock } from "bun:test";
 import { type Context, Effect, Layer } from "effect";
 import type { Pool } from "pg";
 import { PostgresConnectionPool } from "@0xsignal/auth";
@@ -360,7 +360,7 @@ const parseError = (search: string) =>
 
 describe("parseWhaleCoinSummaryQuery", () => {
   it("parses the query and defaults perSide", async () => {
-    await expect(parse("coin=%20BTC%20&markPx=65000&address=0xabc")).resolves.toEqual({
+    expect(await parse("coin=%20BTC%20&markPx=65000&address=0xabc")).toEqual({
       coin: "BTC",
       markPx: 65000,
       address: "0xabc",
@@ -373,7 +373,7 @@ describe("parseWhaleCoinSummaryQuery", () => {
     ["perSide=1", 1],
     ["perSide=8", 8],
   ])("clamps %s", async (search, expected) => {
-    await expect(parse(`coin=BTC&${search}`)).resolves.toMatchObject({ perSide: expected });
+    expect(await parse(`coin=BTC&${search}`)).toMatchObject({ perSide: expected });
   });
 
   it.each([
@@ -390,8 +390,7 @@ describe("parseWhaleCoinSummaryQuery", () => {
   });
 });
 
-const mockQueryCoinSummary =
-  vi.fn<Context.Service.Shape<typeof WhaleService>["queryCoinSummary"]>();
+const mockQueryCoinSummary = mock<Context.Service.Shape<typeof WhaleService>["queryCoinSummary"]>();
 
 const TestWhaleLayer = Layer.mock(WhaleService, { queryCoinSummary: mockQueryCoinSummary });
 const TestMarketDataLayer = Layer.mock(MarketDataService, {});
@@ -442,7 +441,7 @@ const sampleSummary: WhaleCoinSummaryData = {
 
 describe("GET /api/whales/coin-summary", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    mock.clearAllMocks();
     mockQueryCoinSummary.mockReturnValue(Effect.succeed(sampleSummary));
   });
 
@@ -455,7 +454,7 @@ describe("GET /api/whales/coin-summary", () => {
     expect(response.headers.get("Cache-Control")).toBe(
       "public, max-age=10, stale-while-revalidate=20",
     );
-    await expect(response.json()).resolves.toEqual({
+    expect(await response.json()).toEqual({
       data: { ...sampleSummary, fetchedAt: expect.any(String) },
     });
     expect(mockQueryCoinSummary).toHaveBeenCalledWith({

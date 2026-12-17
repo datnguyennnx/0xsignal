@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 import { Effect, Layer, Schema } from "effect";
 import { privateKeyToAccount } from "viem/accounts";
 import {

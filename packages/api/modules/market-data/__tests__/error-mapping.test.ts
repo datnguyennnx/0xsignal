@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 import { MarketProviderError } from "../index";
 
 import { mapMarketInfraError } from "../error-mapping";

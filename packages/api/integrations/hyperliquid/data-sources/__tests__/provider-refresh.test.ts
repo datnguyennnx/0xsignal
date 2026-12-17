@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
 import { Context, Effect, Fiber, Layer, Logger } from "effect";
 import { TestClock } from "effect/testing";
 import type { InfoClient } from "@0xsignal/sdk-hyperliquid";
@@ -28,24 +28,23 @@ const perpCtx = () => ({
 });
 
 const createMockInfoClient = () => ({
-  metaAndAssetCtxs: vi.fn<HyperliquidInfoClient["metaAndAssetCtxs"]>(),
-  allMids: vi.fn<HyperliquidInfoClient["allMids"]>().mockResolvedValue({ BTC: asDecimal("100") }),
-  perpCategories: vi
-    .fn<NonNullable<HyperliquidInfoClient["perpCategories"]>>()
-    .mockResolvedValue([]),
-  perpConciseAnnotations: vi
-    .fn<NonNullable<HyperliquidInfoClient["perpConciseAnnotations"]>>()
-    .mockResolvedValue([]),
-  perpDexs: vi.fn<NonNullable<HyperliquidInfoClient["perpDexs"]>>().mockResolvedValue([]),
-  spotMeta: vi
-    .fn<NonNullable<HyperliquidInfoClient["spotMeta"]>>()
-    .mockResolvedValue({ universe: [], tokens: [] }),
-  spotMetaAndAssetCtxs: vi
-    .fn<NonNullable<HyperliquidInfoClient["spotMetaAndAssetCtxs"]>>()
-    .mockResolvedValue([{ universe: [], tokens: [] }, []]),
-  meta: vi
-    .fn<HyperliquidInfoClient["meta"]>()
-    .mockResolvedValue({ universe: [], marginTables: [] }),
+  metaAndAssetCtxs: mock<HyperliquidInfoClient["metaAndAssetCtxs"]>(),
+  allMids: mock<HyperliquidInfoClient["allMids"]>().mockResolvedValue({ BTC: asDecimal("100") }),
+  perpCategories: mock<NonNullable<HyperliquidInfoClient["perpCategories"]>>().mockResolvedValue(
+    [],
+  ),
+  perpConciseAnnotations: mock<
+    NonNullable<HyperliquidInfoClient["perpConciseAnnotations"]>
+  >().mockResolvedValue([]),
+  perpDexs: mock<NonNullable<HyperliquidInfoClient["perpDexs"]>>().mockResolvedValue([]),
+  spotMeta: mock<NonNullable<HyperliquidInfoClient["spotMeta"]>>().mockResolvedValue({
+    universe: [],
+    tokens: [],
+  }),
+  spotMetaAndAssetCtxs: mock<
+    NonNullable<HyperliquidInfoClient["spotMetaAndAssetCtxs"]>
+  >().mockResolvedValue([{ universe: [], tokens: [] }, []]),
+  meta: mock<HyperliquidInfoClient["meta"]>().mockResolvedValue({ universe: [], marginTables: [] }),
 });
 
 let mockInfoClient: ReturnType<typeof createMockInfoClient>;
@@ -83,13 +82,13 @@ const buildProvider = Effect.gen(function* () {
 
 describe("Hyperliquid provider refresh resilience", () => {
   beforeEach(() => {
-    vi.restoreAllMocks();
+    mock.restore();
     mockInfoClient = createMockInfoClient();
     mockInfoClient.metaAndAssetCtxs.mockResolvedValue([metaResponse(["BTC"]), [perpCtx()]]);
   });
 
   it("backs off exponentially on RATE_LIMITED failures, logs once per cooldown, and resets on success", async () => {
-    vi.spyOn(Math, "random").mockReturnValue(0);
+    spyOn(Math, "random").mockReturnValue(0);
     mockInfoClient.metaAndAssetCtxs.mockRejectedValue(rateLimited());
 
     const calls = () => mockInfoClient.metaAndAssetCtxs.mock.calls.length;
@@ -177,7 +176,7 @@ describe("Hyperliquid provider refresh resilience", () => {
   });
 
   it("serves the last good snapshot past cache expiry and keeps refreshing in the background", async () => {
-    vi.spyOn(Math, "random").mockReturnValue(0);
+    spyOn(Math, "random").mockReturnValue(0);
     const levels: Array<string> = [];
     const sink = Logger.make<unknown, void>(({ logLevel }) => {
       levels.push(String(logLevel));
@@ -241,7 +240,7 @@ describe("Hyperliquid provider refresh resilience", () => {
   });
 
   it("stops serving stale snapshots after the ten-minute bound and surfaces the error", async () => {
-    vi.spyOn(Math, "random").mockReturnValue(0);
+    spyOn(Math, "random").mockReturnValue(0);
 
     const error = await Effect.runPromise(
       Effect.gen(function* () {

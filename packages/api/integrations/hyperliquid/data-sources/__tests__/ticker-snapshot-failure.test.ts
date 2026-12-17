@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, mock } from "bun:test";
 import { Cause, Effect, Exit, Layer, Option } from "effect";
 import type { InfoClient } from "@0xsignal/sdk-hyperliquid";
 import type { MetaInfoResponse } from "@0xsignal/sdk-hyperliquid/info";
@@ -7,16 +7,16 @@ import { HyperliquidClient } from "../client";
 import { layerUnlimited as rateLimiterUnlimited } from "../../rate-limit";
 
 const createMockInfoClient = () => ({
-  candleSnapshot: vi.fn<InfoClient["candleSnapshot"]>(),
-  meta: vi.fn<InfoClient["meta"]>(),
-  metaAndAssetCtxs: vi.fn<InfoClient["metaAndAssetCtxs"]>(),
-  allMids: vi.fn(),
-  perpCategories: vi.fn<InfoClient["perpCategories"]>(),
-  perpDexs: vi.fn<NonNullable<InfoClient["perpDexs"]>>().mockResolvedValue([]),
-  spotMeta: vi.fn<InfoClient["spotMeta"]>().mockResolvedValue({ universe: [], tokens: [] }),
-  l2Book: vi.fn<InfoClient["l2Book"]>(),
-  perpAnnotation: vi.fn<InfoClient["perpAnnotation"]>(),
-  perpConciseAnnotations: vi.fn<InfoClient["perpConciseAnnotations"]>().mockResolvedValue([]),
+  candleSnapshot: mock<InfoClient["candleSnapshot"]>(),
+  meta: mock<InfoClient["meta"]>(),
+  metaAndAssetCtxs: mock<InfoClient["metaAndAssetCtxs"]>(),
+  allMids: mock(),
+  perpCategories: mock<InfoClient["perpCategories"]>(),
+  perpDexs: mock<NonNullable<InfoClient["perpDexs"]>>().mockResolvedValue([]),
+  spotMeta: mock<InfoClient["spotMeta"]>().mockResolvedValue({ universe: [], tokens: [] }),
+  l2Book: mock<InfoClient["l2Book"]>(),
+  perpAnnotation: mock<InfoClient["perpAnnotation"]>(),
+  perpConciseAnnotations: mock<InfoClient["perpConciseAnnotations"]>().mockResolvedValue([]),
 });
 
 type Meta = MetaInfoResponse;
@@ -49,7 +49,7 @@ const failureCause = <A, E>(exit: Exit.Exit<A, E>): Cause.Cause<E> =>
 
 describe("getTicker malformed snapshot", () => {
   beforeEach(() => {
-    vi.restoreAllMocks();
+    mock.restore();
     mockInfoClient = createMockInfoClient();
   });
 

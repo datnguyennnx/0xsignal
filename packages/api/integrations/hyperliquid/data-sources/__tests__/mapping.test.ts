@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from "vitest";
+import { beforeEach, describe, it, expect, mock } from "bun:test";
 import { Cause, Effect, Exit, Option, Result } from "effect";
 import { asDecimal } from "@0xsignal/sdk-hyperliquid";
 import { getTickerSnapshot } from "../mapping";
@@ -73,27 +73,34 @@ const parsePerpFixture = (dexName: string, dexIdx: number, universe: Record<stri
 
 describe("Hyperliquid Mapping", () => {
   const mockInfo = {
-    metaAndAssetCtxs: vi
-      .fn<HyperliquidInfoClient["metaAndAssetCtxs"]>()
-      .mockResolvedValue([{ universe: [], marginTables: [] }, []]),
-    allMids: vi.fn<HyperliquidInfoClient["allMids"]>().mockResolvedValue({}),
-    perpCategories: vi
-      .fn<NonNullable<HyperliquidInfoClient["perpCategories"]>>()
-      .mockResolvedValue([]),
-    perpConciseAnnotations: vi
-      .fn<NonNullable<HyperliquidInfoClient["perpConciseAnnotations"]>>()
-      .mockResolvedValue([]),
-    perpDexs: vi.fn<NonNullable<HyperliquidInfoClient["perpDexs"]>>().mockResolvedValue([]),
-    spotMeta: vi
-      .fn<NonNullable<HyperliquidInfoClient["spotMeta"]>>()
-      .mockResolvedValue({ universe: [], tokens: [] }),
-    spotMetaAndAssetCtxs: vi
-      .fn<NonNullable<HyperliquidInfoClient["spotMetaAndAssetCtxs"]>>()
-      .mockResolvedValue([{ universe: [], tokens: [] }, []]),
-    meta: vi
-      .fn<HyperliquidInfoClient["meta"]>()
-      .mockResolvedValue({ universe: [], marginTables: [] }),
+    metaAndAssetCtxs: mock<HyperliquidInfoClient["metaAndAssetCtxs"]>().mockResolvedValue([
+      { universe: [], marginTables: [] },
+      [],
+    ]),
+    allMids: mock<HyperliquidInfoClient["allMids"]>().mockResolvedValue({}),
+    perpCategories: mock<NonNullable<HyperliquidInfoClient["perpCategories"]>>().mockResolvedValue(
+      [],
+    ),
+    perpConciseAnnotations: mock<
+      NonNullable<HyperliquidInfoClient["perpConciseAnnotations"]>
+    >().mockResolvedValue([]),
+    perpDexs: mock<NonNullable<HyperliquidInfoClient["perpDexs"]>>().mockResolvedValue([]),
+    spotMeta: mock<NonNullable<HyperliquidInfoClient["spotMeta"]>>().mockResolvedValue({
+      universe: [],
+      tokens: [],
+    }),
+    spotMetaAndAssetCtxs: mock<
+      NonNullable<HyperliquidInfoClient["spotMetaAndAssetCtxs"]>
+    >().mockResolvedValue([{ universe: [], tokens: [] }, []]),
+    meta: mock<HyperliquidInfoClient["meta"]>().mockResolvedValue({
+      universe: [],
+      marginTables: [],
+    }),
   };
+
+  beforeEach(() => {
+    mock.clearAllMocks();
+  });
 
   describe("mapTickerFromSnapshot", () => {
     const mockSnapshot = {
@@ -105,8 +112,8 @@ describe("Hyperliquid Mapping", () => {
     it("should map standard perp ticker correctly", () => {
       const result = Result.getOrThrow(mapTickerFromSnapshot(mockSnapshot, "BTC"));
       expect(result.symbol).toBe("BTC");
-      expect(result.mid).toBe("50000");
-      expect(result.markPx).toBe("50005");
+      expect(result.mid).toBe(asDecimal("50000"));
+      expect(result.markPx).toBe(asDecimal("50005"));
     });
 
     it("should fail with NOT_FOUND for unknown symbol", () => {

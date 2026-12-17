@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, mock } from "bun:test";
 import { type Context, Effect, Layer } from "effect";
 import type { EconomicEvent } from "@0xsignal/shared";
 import { MarketDataService } from "../../../modules/market-data";
@@ -9,9 +9,9 @@ import { handleRequest } from "../../../app";
 import { TestRouteEnvLayer } from "../../../app/__tests__/route-test-layer";
 
 const mockCalendarService = {
-  ingest: vi.fn<Context.Service.Shape<typeof CalendarService>["ingest"]>(),
-  query: vi.fn<Context.Service.Shape<typeof CalendarService>["query"]>(),
-  upcoming: vi.fn<Context.Service.Shape<typeof CalendarService>["upcoming"]>(),
+  ingest: mock<Context.Service.Shape<typeof CalendarService>["ingest"]>(),
+  query: mock<Context.Service.Shape<typeof CalendarService>["query"]>(),
+  upcoming: mock<Context.Service.Shape<typeof CalendarService>["upcoming"]>(),
 };
 
 const TestCalendarLayer = Layer.succeed(CalendarService, mockCalendarService);
@@ -70,7 +70,7 @@ const sampleEvent: EconomicEvent = {
 
 describe("HTTP Calendar Router", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    mock.clearAllMocks();
 
     mockCalendarService.ingest.mockReturnValue(Effect.succeed({ inserted: 0, sources: [] }));
     mockCalendarService.query.mockReturnValue(Effect.succeed([]));
@@ -81,7 +81,7 @@ describe("HTTP Calendar Router", () => {
     const response = await runRequest("/api/calendar");
 
     expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toEqual(
+    expect(await response.json()).toEqual(
       envelope({ events: [], sources: [], fetchedAt: expect.any(String) }),
     );
     expect(mockCalendarService.query).toHaveBeenCalledWith({});
@@ -93,7 +93,7 @@ describe("HTTP Calendar Router", () => {
     const response = await runRequest("/api/calendar");
 
     expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toEqual(
+    expect(await response.json()).toEqual(
       envelope({
         events: [sampleEvent],
         sources: ["bls"],

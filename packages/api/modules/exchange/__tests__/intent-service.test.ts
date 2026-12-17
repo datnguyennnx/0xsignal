@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 import { type Context, Effect, Layer } from "effect";
 import { TestClock } from "effect/testing";
 import type { OrderIntentRequest, OrderIntentResultRequest } from "@0xsignal/shared";

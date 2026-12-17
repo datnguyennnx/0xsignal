@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 import { Effect, Logger } from "effect";
 import { bridgePoolErrors } from "../client";
 

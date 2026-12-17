@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 import { ConfigProvider, Effect, Layer } from "effect";
 import { WhaleConfig, WhaleConfigLayer } from "../config";
 

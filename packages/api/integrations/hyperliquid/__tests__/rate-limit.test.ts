@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 import { Clock, Effect, Fiber, Predicate } from "effect";
 import { TestClock } from "effect/testing";
 import {

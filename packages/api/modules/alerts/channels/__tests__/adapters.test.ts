@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 import { formatNotice } from "../format";
 import { sendTelegram, telegramDeepLink } from "../telegram";
 import type { ChannelId, FetchLike, OutboundMessage, SendResult } from "../types";

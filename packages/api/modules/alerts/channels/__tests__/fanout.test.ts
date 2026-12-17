@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 import { Effect, Fiber, Option, Redacted } from "effect";
 import { TestClock } from "effect/testing";
 import type { Notice } from "@0xsignal/shared/alerts";
@@ -113,9 +113,9 @@ describe("createFanout", () => {
     );
     const { deps, sent, errors } = harness([channelRow()], fetchImpl, TELEGRAM_CONFIG);
 
-    await expect(
-      Effect.runPromise(createFanout(deps).deliver(SUBJECT, NOTICE, ["telegram"])),
-    ).resolves.toBeUndefined();
+    expect(
+      await Effect.runPromise(createFanout(deps).deliver(SUBJECT, NOTICE, ["telegram"])),
+    ).toBeUndefined();
 
     expect(calls).toHaveLength(1);
     expect(sent).toEqual([]);

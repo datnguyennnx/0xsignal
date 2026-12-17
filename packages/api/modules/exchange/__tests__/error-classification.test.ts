@@ -1,10 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 import { Effect } from "effect";
-import { toHlTif } from "../error-classification";
+import { toHlTif, type HlTif } from "../error-classification";
 import { HyperliquidValidationError } from "../../../shared/errors";
 
 describe("toHlTif", () => {
-  it.each([
+  it.each<[string, HlTif]>([
     ["GTC", "Gtc"],
     ["IOC", "Ioc"],
     ["ALO", "Alo"],

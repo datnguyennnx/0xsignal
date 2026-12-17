@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 import { normalizeL2BookData } from "../normalizers";
 
 describe("hyperliquid stream normalizers", () => {

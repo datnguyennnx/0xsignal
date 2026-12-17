@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, mock } from "bun:test";
 import { type Context, Effect, Layer } from "effect";
 import type { WhalePosition } from "@0xsignal/shared";
 import { MarketDataService } from "../../../modules/market-data";
@@ -9,7 +9,7 @@ import { handleRequest } from "../../../app";
 import { TestRouteEnvLayer } from "../../../app/__tests__/route-test-layer";
 
 const mockWhaleService = {
-  queryPositions: vi.fn<Context.Service.Shape<typeof WhaleService>["queryPositions"]>(),
+  queryPositions: mock<Context.Service.Shape<typeof WhaleService>["queryPositions"]>(),
 };
 
 const TestWhaleLayer = Layer.mock(WhaleService, mockWhaleService);
@@ -58,7 +58,7 @@ const samplePosition: WhalePosition = {
 
 describe("HTTP Whale Router", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    mock.clearAllMocks();
 
     mockWhaleService.queryPositions.mockReturnValue(
       Effect.succeed({ positions: [], nextCursor: null }),
@@ -69,7 +69,7 @@ describe("HTTP Whale Router", () => {
     const response = await runRequest("/api/whales/positions");
 
     expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toEqual(
+    expect(await response.json()).toEqual(
       envelope({ positions: [], nextCursor: null, fetchedAt: expect.any(String) }),
     );
     expect(mockWhaleService.queryPositions).toHaveBeenCalledWith({
@@ -86,7 +86,7 @@ describe("HTTP Whale Router", () => {
     const response = await runRequest("/api/whales/positions?side=sell&sort=funding&limit=10");
 
     expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toEqual(
+    expect(await response.json()).toEqual(
       envelope({
         positions: [samplePosition],
         nextCursor: "next",
@@ -113,6 +113,6 @@ describe("HTTP Whale Router", () => {
     const response = await runRequest("/api/whales/positions", false);
 
     expect(response.status).toBe(503);
-    await expect(response.json()).resolves.toEqual({ error: "Whale service unavailable" });
+    expect(await response.json()).toEqual({ error: "Whale service unavailable" });
   });
 });

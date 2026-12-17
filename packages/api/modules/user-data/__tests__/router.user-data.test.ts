@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, mock } from "bun:test";
 import { type Context, Effect, Layer } from "effect";
 import {
   AuthService,
@@ -40,8 +40,8 @@ const accountFor = (walletAddress: string, verified = true): ExchangeAccount => 
 });
 
 const mockUserDataService = {
-  getUserFills: vi.fn<Context.Service.Shape<typeof UserDataService>["getUserFills"]>(),
-  getUserFunding: vi.fn<Context.Service.Shape<typeof UserDataService>["getUserFunding"]>(),
+  getUserFills: mock<Context.Service.Shape<typeof UserDataService>["getUserFills"]>(),
+  getUserFunding: mock<Context.Service.Shape<typeof UserDataService>["getUserFunding"]>(),
 };
 
 const TestUserDataLayer = Layer.mock(UserDataService, mockUserDataService);
@@ -76,7 +76,7 @@ const errorText = async (response: Response): Promise<string> =>
 
 describe("HTTP User Data Router", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    mock.clearAllMocks();
 
     mockUserDataService.getUserFills.mockReturnValue(Effect.succeed([]));
     mockUserDataService.getUserFunding.mockReturnValue(Effect.succeed([]));

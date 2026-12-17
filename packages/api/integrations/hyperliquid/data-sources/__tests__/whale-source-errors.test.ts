@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 import { Predicate } from "effect";
 import { HyperliquidError } from "../errors";
 import { toWhaleSourceError } from "../whale-source";

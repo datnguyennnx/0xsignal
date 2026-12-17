@@ -4,7 +4,7 @@
     "composite": false,
     "declaration": false,
     "noEmit": true,
-    "types": ["bun-types", "node", "vitest/globals"]
+    "types": ["bun-types", "node"]
   },
   "include": ["./**/*.ts"],
   "exclude": ["node_modules", "dist"]

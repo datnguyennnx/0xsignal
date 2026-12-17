@@ -2,14 +2,8 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "noEmit": true,
-    "types": ["bun-types", "node", "vitest/globals"]
+    "types": ["bun-types", "node"]
   },
-  "include": [
-    "./**/*.ts",
-    "./**/*.test.ts",
-    "./**/*.spec.ts",
-    "./**/__tests__/*.ts",
-    "./vitest.config.ts"
-  ],
+  "include": ["./**/*.ts", "./**/*.test.ts", "./**/*.spec.ts", "./**/__tests__/*.ts"],
   "exclude": ["node_modules", "dist"]
 }

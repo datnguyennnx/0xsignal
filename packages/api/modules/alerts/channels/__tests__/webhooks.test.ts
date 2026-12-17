@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 import { Effect, Option, Redacted } from "effect";
 import { AlertsConfig, type AlertsConfigService } from "../../config";
 import type { AlertsIdentityPort } from "../../subject";
@@ -273,7 +273,7 @@ describe("webhook robustness", () => {
     );
 
     expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toEqual({ ok: true });
+    expect(await response.json()).toEqual({ ok: true });
     expect(channels.binds).toHaveLength(1);
   });
 

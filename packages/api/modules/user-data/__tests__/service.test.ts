@@ -1,8 +1,13 @@
-import { describe, expect, it, vi, beforeEach } from "vitest";
+import { beforeEach, describe, expect, it, mock } from "bun:test";
 import { Effect, Layer } from "effect";
 import type { InfoClient } from "@0xsignal/sdk-hyperliquid";
 import type { DecimalString } from "@0xsignal/sdk-hyperliquid";
-import type { FrontendOpenOrder } from "@0xsignal/shared";
+import type {
+  FrontendOpenOrder,
+  PortfolioPeriod,
+  PortfolioResponse,
+  UserVaultEquity,
+} from "@0xsignal/shared";
 import { HyperliquidClient } from "../../../integrations/hyperliquid/data-sources/hyperliquid-client";
 import { layerUnlimited as rateLimiterUnlimited } from "../../../integrations/hyperliquid/rate-limit";
 import { UserDataService } from "../index";
@@ -139,8 +144,8 @@ const mockMeta = {
   marginTables: [],
 };
 
-const makePortfolio = (): Awaited<ReturnType<InfoClient["portfolio"]>> => {
-  const data = { accountValueHistory: [], pnlHistory: [], vlm: "0" };
+const makePortfolio = (): PortfolioResponse => {
+  const data: PortfolioPeriod = { accountValueHistory: [], pnlHistory: [], vlm: "0" };
   return [
     ["day", data],
     ["week", data],
@@ -150,7 +155,7 @@ const makePortfolio = (): Awaited<ReturnType<InfoClient["portfolio"]>> => {
     ["perpWeek", data],
     ["perpMonth", data],
     ["perpAllTime", data],
-  ] as unknown as Awaited<ReturnType<InfoClient["portfolio"]>>;
+  ];
 };
 
 type InfoMethod =
@@ -168,37 +173,29 @@ type MockOverrides = Partial<Record<InfoMethod, () => Promise<unknown>>>;
 
 const makeMockLayer = (overrides?: MockOverrides) => {
   const info = {
-    clearinghouseState: vi
-      .fn()
-      .mockImplementation(
-        overrides?.clearinghouseState ?? (() => Promise.resolve(mockClearinghouseState)),
-      ),
-    historicalOrders: vi
-      .fn()
-      .mockImplementation(
-        overrides?.historicalOrders ?? (() => Promise.resolve(mockHistoricalOrders)),
-      ),
-    userFills: vi
-      .fn()
-      .mockImplementation(overrides?.userFills ?? (() => Promise.resolve(mockUserFills))),
-    frontendOpenOrders: vi
-      .fn()
-      .mockImplementation(
-        overrides?.frontendOpenOrders ?? (() => Promise.resolve(mockFrontendOpenOrders)),
-      ),
-    spotClearinghouseState: vi
-      .fn()
-      .mockImplementation(
-        overrides?.spotClearinghouseState ?? (() => Promise.resolve(mockSpotClearinghouseState)),
-      ),
-    meta: vi.fn().mockImplementation(overrides?.meta ?? (() => Promise.resolve(mockMeta))),
-    portfolio: vi
-      .fn()
-      .mockImplementation(overrides?.portfolio ?? (() => Promise.resolve(makePortfolio()))),
-    userVaultEquities: vi
-      .fn()
-      .mockImplementation(overrides?.userVaultEquities ?? (() => Promise.resolve([]))),
-    userFunding: vi.fn().mockImplementation(overrides?.userFunding ?? (() => Promise.resolve([]))),
+    clearinghouseState: mock().mockImplementation(
+      overrides?.clearinghouseState ?? (() => Promise.resolve(mockClearinghouseState)),
+    ),
+    historicalOrders: mock().mockImplementation(
+      overrides?.historicalOrders ?? (() => Promise.resolve(mockHistoricalOrders)),
+    ),
+    userFills: mock().mockImplementation(
+      overrides?.userFills ?? (() => Promise.resolve(mockUserFills)),
+    ),
+    frontendOpenOrders: mock().mockImplementation(
+      overrides?.frontendOpenOrders ?? (() => Promise.resolve(mockFrontendOpenOrders)),
+    ),
+    spotClearinghouseState: mock().mockImplementation(
+      overrides?.spotClearinghouseState ?? (() => Promise.resolve(mockSpotClearinghouseState)),
+    ),
+    meta: mock().mockImplementation(overrides?.meta ?? (() => Promise.resolve(mockMeta))),
+    portfolio: mock().mockImplementation(
+      overrides?.portfolio ?? (() => Promise.resolve(makePortfolio())),
+    ),
+    userVaultEquities: mock().mockImplementation(
+      overrides?.userVaultEquities ?? (() => Promise.resolve([])),
+    ),
+    userFunding: mock().mockImplementation(overrides?.userFunding ?? (() => Promise.resolve([]))),
   };
   const client = HyperliquidClient.of({
     info: info as unknown as InfoClient,
@@ -214,7 +211,7 @@ const makeTestLayer = (mockOverrides?: Parameters<typeof makeMockLayer>[0]) =>
 
 describe("UserDataService", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    mock.clearAllMocks();
   });
 
   describe("getClearinghouseState", () => {
@@ -337,8 +334,8 @@ describe("UserDataService", () => {
 
       const usdc = result.balances.find((b: { coin: string }) => b.coin === "USDC");
       expect(usdc).toBeDefined();
-      expect(usdc?.total).toBe("10000.00");
-      expect(usdc?.hold).toBe("500.00");
+      expect(usdc?.total).toBe(decimal("10000.00"));
+      expect(usdc?.hold).toBe(decimal("500.00"));
     });
 
     it("returns typed error when SDK call fails", async () => {
@@ -381,7 +378,7 @@ describe("UserDataService", () => {
 
   describe("getUserVaultEquities", () => {
     it("fetches vault equities using wallet address", async () => {
-      const mockEquities: Awaited<ReturnType<InfoClient["userVaultEquities"]>> = [];
+      const mockEquities: UserVaultEquity[] = [];
       const layer = makeTestLayer({
         userVaultEquities: () => Promise.resolve(mockEquities),
       });
@@ -420,15 +417,15 @@ describe("UserDataService", () => {
       const testWallet = "0xINFO_WALLET";
 
       const info = {
-        clearinghouseState: vi.fn().mockResolvedValue(mockClearinghouseState),
-        historicalOrders: vi.fn(),
-        userFills: vi.fn(),
-        frontendOpenOrders: vi.fn(),
-        spotClearinghouseState: vi.fn(),
-        meta: vi.fn().mockResolvedValue(mockMeta),
-        portfolio: vi.fn(),
-        userVaultEquities: vi.fn(),
-        userFunding: vi.fn(),
+        clearinghouseState: mock().mockResolvedValue(mockClearinghouseState),
+        historicalOrders: mock(),
+        userFills: mock(),
+        frontendOpenOrders: mock(),
+        spotClearinghouseState: mock(),
+        meta: mock().mockResolvedValue(mockMeta),
+        portfolio: mock(),
+        userVaultEquities: mock(),
+        userFunding: mock(),
       };
 
       const customClient = HyperliquidClient.of({
