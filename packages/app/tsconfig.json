@@ -8,6 +8,7 @@
     "paths": {
       "@/*": ["./src/*"]
     },
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "types": ["bun-types"],
     "jsx": "react-jsx",
     "allowImportingTsExtensions": true,
@@ -22,8 +23,7 @@
     "**/*.test.tsx",
     "**/*.spec.ts",
     "**/*.spec.tsx",
-    "**/__tests__/**/*",
-    "vite.config.ts"
+    "**/__tests__/**/*"
   ],
   "exclude": ["node_modules", "dist"]
 }

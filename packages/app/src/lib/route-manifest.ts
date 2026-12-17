@@ -1,7 +1,8 @@
 /**
  * The route table the app, the build-time preload hint and the auth gate share.
- * React-free by contract: `vite.config.ts` runs it under Node and the auth store
- * imports it, so it must never reach a page component, a store or the router.
+ * React-free by contract: `vite.config.ts` imports it during the build and the
+ * auth store imports it, so it must never reach a page component, a store or
+ * the router.
  */
 
 import { AUTH_CALLBACK_PATH, redirectTargetFor } from "./route-registry.ts";

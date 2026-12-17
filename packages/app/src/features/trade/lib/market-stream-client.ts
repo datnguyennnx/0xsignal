@@ -19,8 +19,8 @@ import {
  * Build the WebSocket URL for the market stream.
  *
  * - When `VITE_API_URL` is explicitly configured (even in dev mode), connect
- *   directly to the API server — no Vite proxy.
- * - Otherwise, construct a relative URL through the Vite dev-server proxy.
+ *   directly to the API server — no dev proxy.
+ * - Otherwise, construct a relative URL through the Vite dev proxy.
  */
 const createMarketStreamWsUrl = (
   apiBase: string,
@@ -44,7 +44,7 @@ const createMarketStreamWsUrl = (
  * Resolve the API base for WebSocket connections.
  *
  * If `VITE_API_URL` is configured, use it directly (connects straight to the
- * API server, bypassing Vite's dev proxy). Otherwise, fall back to the
+ * API server, bypassing the Vite dev proxy). Otherwise, fall back to the
  * relative path for Vite proxy routing.
  */
 const resolveWsApiBase = (): string => API_BASE;
