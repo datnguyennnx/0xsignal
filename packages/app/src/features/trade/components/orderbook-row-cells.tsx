@@ -50,10 +50,10 @@ export function OrderRowCells({
       >
         {formatted.formattedPrice}
       </span>
-      <span className="hidden min-w-0 flex-1 truncate text-right type-data tabular-nums text-primary @min-[10rem]:block">
+      <span className="hidden min-w-0 flex-1 truncate text-right type-data tabular-nums text-foreground @min-[10rem]:block">
         {formatted.formattedSize}
       </span>
-      <span className="min-w-0 flex-1 truncate text-right type-data tabular-nums text-primary">
+      <span className="min-w-0 flex-1 truncate text-right type-data tabular-nums text-foreground">
         {formatted.formattedTotal}
       </span>
     </>

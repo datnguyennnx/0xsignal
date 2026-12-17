@@ -660,8 +660,8 @@ describe("AA contrast by construction", () => {
   });
 
   test("keeps orderbook depth on the trade wash at AA", () => {
-    expect(semanticShared.get("--book-up-ink")).toContain("var(--trade-up)");
-    expect(semanticShared.get("--book-down-ink")).toContain("var(--trade-down)");
+    expect(semanticShared.get("--book-up-ink")).toContain("var(--trade-up) 80%");
+    expect(semanticShared.get("--book-down-ink")).toContain("var(--trade-down) 80%");
     for (const mode of ["light", "dark"] as const) {
       const alpha = Number((byMode[mode]("--depth-fill-opacity") ?? "").replace("%", "")) / 100;
       expect(alpha).toBeGreaterThan(0);

@@ -108,7 +108,7 @@ export const MobileBookRow = memo(function MobileBookRow({
         {formatted.formattedSize}
       </span>
       {showTotal && (
-        <span className="min-w-0 flex-1 truncate text-right text-primary">
+        <span className="min-w-0 flex-1 truncate text-right text-foreground">
           {formatted.formattedTotal}
         </span>
       )}
@@ -190,7 +190,7 @@ const LAST_PRICE_GAP_CLASS = "py-0.5";
 const LAST_PRICE_TONE_CLASS: Readonly<Record<MobileLastPriceTone, string>> = {
   up: "text-trade-up",
   down: "text-trade-down",
-  neutral: "text-primary",
+  neutral: "text-foreground",
 };
 
 function MobileLastPriceValue({

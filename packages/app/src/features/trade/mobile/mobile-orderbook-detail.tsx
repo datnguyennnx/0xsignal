@@ -261,7 +261,7 @@ function SymmetricBookSide({
   const priceRole: BookCellRole = side === "bid" ? "bid-price" : "ask-price";
 
   const sizeCell = (
-    <span data-book-cell={sizeRole} className={`${cellClass(sizeRole)} text-muted-foreground`}>
+    <span data-book-cell={sizeRole} className={`${cellClass(sizeRole)} text-foreground`}>
       {formatted.formattedSize}
     </span>
   );

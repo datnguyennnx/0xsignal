@@ -213,7 +213,8 @@ describe("flat root order book", () => {
     expect(last!.className).not.toContain("title-lg");
     expect(last!.className).toContain("font-semibold");
     expect(last!.className).toContain("tabular-nums");
-    expect(last!.className).toContain("text-primary");
+    expect(last!.className).toContain("text-foreground");
+    expect(last!.className).not.toContain("text-primary");
     expect(block!.className).toContain("py-0.5");
     expect(block!.className).not.toContain("py-px");
     expect(block!.querySelector("[data-orderbook-mark]")).toBeNull();
@@ -241,8 +242,46 @@ describe("flat root order book", () => {
     expect(bidRow!.querySelector(".font-medium")?.className).toContain("book-up-ink");
     expect(askRow!.querySelector(".font-medium")?.className).toContain("book-down-ink");
     expect(bidRow!.querySelector('[style*="scaleX"]')).not.toBeNull();
+    expect(bidRow!.querySelector(".bg-trade-up")).not.toBeNull();
+    expect(bidRow!.querySelector(".bg-trade-down")).toBeNull();
+    expect(askRow!.querySelector(".bg-trade-down")).not.toBeNull();
+    expect(askRow!.querySelector(".bg-trade-up")).toBeNull();
+
+    const bidCells = rowCells(bidRow);
+    const askCells = rowCells(askRow);
+    expect(bidCells).toHaveLength(2);
+    expect(askCells).toHaveLength(2);
+    expect(bidCells[1]?.className).toContain("text-foreground");
+    expect(bidCells[1]?.className).not.toContain("text-primary");
+    expect(askCells[1]?.className).toContain("text-foreground");
+    expect(askCells[1]?.className).not.toContain("text-primary");
     expect(view.queryByRole("combobox", { name: "Aggregation" })).toBeNull();
     expect(panel.querySelector("select")).toBeNull();
+  });
+
+  test("renders total cells in foreground ink without a stale primary accent", () => {
+    const view = renderDom(
+      <MobileBookRow
+        price={98}
+        size={2}
+        total={5}
+        side="bid"
+        index={0}
+        depthPercent={50}
+        nSigFigs={5}
+        showTotal
+      />,
+    );
+    const row = view.container.querySelector<HTMLElement>("[data-orderbook-row]")!;
+    const cells = rowCells(row);
+
+    expect(cells).toHaveLength(3);
+    expect(cells[0]?.className).toContain("book-up-ink");
+    for (const cell of cells.slice(1)) {
+      expect(cell.className).toContain("text-foreground");
+      expect(cell.className).not.toContain("text-primary");
+    }
+    expect(row.querySelector(".bg-trade-up")).not.toBeNull();
   });
 
   test("keeps the shared default aggregation while the footer exposes price precision", () => {
@@ -342,7 +381,8 @@ describe("flat root order book", () => {
     const last = (): HTMLElement =>
       view.container.querySelector<HTMLElement>("[data-orderbook-last]")!;
 
-    expect(last().className).toContain("text-primary");
+    expect(last().className).toContain("text-foreground");
+    expect(last().className).not.toContain("text-primary");
     const row = view.container.querySelector<HTMLElement>('[data-orderbook-row][data-price="98"]')!;
     const records: MutationRecord[] = [];
     const observer = new MutationObserver((list) => {
@@ -523,6 +563,14 @@ describe("symmetric chart order book", () => {
     expect(bidCells[1]?.textContent).toContain("98");
     expect(askCells[0]?.textContent).toContain("102");
     expect(askCells[1]?.textContent?.trim()).toBe("1.50");
+    expect(bidCells[0]?.className).toContain("text-foreground");
+    expect(bidCells[0]?.className).not.toContain("text-primary");
+    expect(bidCells[1]?.className).toContain("book-up-ink");
+    expect(askCells[0]?.className).toContain("book-down-ink");
+    expect(askCells[1]?.className).toContain("text-foreground");
+    expect(askCells[1]?.className).not.toContain("text-primary");
+    expect(bid!.querySelector(".bg-trade-up")).not.toBeNull();
+    expect(ask!.querySelector(".bg-trade-down")).not.toBeNull();
   });
 
   test("labels the visible-volume ratio as Buy and Sell percentages", () => {
@@ -547,6 +595,14 @@ describe("symmetric chart order book", () => {
     const fills = Array.from(ratio!.querySelectorAll<HTMLElement>("span"));
     expect(fills.some((span) => span.className.includes("bg-trade-up"))).toBe(true);
     expect(fills.some((span) => span.className.includes("bg-trade-down"))).toBe(true);
+
+    const labels = leafTextCells(ratio!);
+    expect(labels.find((cell) => cell.textContent?.includes("Buy"))?.className).toContain(
+      "book-up-ink",
+    );
+    expect(labels.find((cell) => cell.textContent?.includes("Sell"))?.className).toContain(
+      "book-down-ink",
+    );
   });
 
   test("keeps the default book unchanged with no layout or an explicit default", () => {
@@ -606,6 +662,15 @@ describe("desktop order book", () => {
       '[data-orderbook-row][data-price="98"]',
     );
     expect(row).not.toBeNull();
+
+    const cells = rowCells(row);
+    expect(cells).toHaveLength(3);
+    expect(cells[0]?.className).toContain("book-up-ink");
+    for (const cell of cells.slice(1)) {
+      expect(cell.className).toContain("text-foreground");
+      expect(cell.className).not.toContain("text-primary");
+    }
+    expect(row!.querySelector(".bg-trade-up")).not.toBeNull();
 
     fireEvent.pointerOver(row!, { pointerType: "mouse" });
     const tooltip = view.getByRole("tooltip");

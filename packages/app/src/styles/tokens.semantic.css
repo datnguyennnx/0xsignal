@@ -89,8 +89,8 @@
   --danger-border: color-mix(in srgb, var(--destructive) 60%, transparent);
   --danger-text: var(--destructive);
   --depth-fill-opacity: 16%;
-  --book-up-ink: color-mix(in oklab, var(--trade-up) 50%, var(--text-primary));
-  --book-down-ink: color-mix(in oklab, var(--trade-down) 50%, var(--text-primary));
+  --book-up-ink: color-mix(in oklab, var(--trade-up) 80%, var(--text-primary));
+  --book-down-ink: color-mix(in oklab, var(--trade-down) 80%, var(--text-primary));
   --market-up-foreground: var(--surface-canvas);
   --market-down-foreground: var(--surface-canvas);
   --market-cb-up-foreground: var(--surface-canvas);
