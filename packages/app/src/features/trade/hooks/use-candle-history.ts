@@ -4,7 +4,6 @@ import { toAsyncState } from "@/lib/async-state";
 import { api } from "@/services/api";
 import { getCandleSnapshot } from "@/services/hl-rest-client";
 import { queryKeys } from "@/lib/query-keys";
-import { normalizeSymbol } from "@0xsignal/shared";
 import { resolveHlCoin } from "../lib/hl-market-stream";
 import { getIntervalMs, mapToHLInterval, type HLInterval } from "@/core/utils/hyperliquid";
 
@@ -39,27 +38,34 @@ export function fetchByRange(
   );
 }
 
+export interface CandleHistoryQueryOptions {
+  readonly staleTime?: number;
+  readonly refetchInterval?: number;
+}
+
 export function useCandleHistory(
   symbol: string,
   interval: HLInterval,
   limit: number = 200,
   enabled: boolean = true,
+  options: CandleHistoryQueryOptions = {},
 ) {
   const hlInterval = mapToHLInterval(interval);
-  const normalizedSymbol = normalizeSymbol(symbol);
-  const isEnabled = enabled && symbol !== "";
+  const requestSymbol = symbol.trim();
+  const isEnabled = enabled && requestSymbol !== "";
   const query = useQuery({
-    queryKey: queryKeys.market.candles(normalizedSymbol, hlInterval, limit),
-    queryFn: () => fetchHistorical(normalizedSymbol, hlInterval, limit),
+    queryKey: queryKeys.market.candles(requestSymbol, hlInterval, limit),
+    queryFn: () => fetchHistorical(requestSymbol, hlInterval, limit),
     enabled: isEnabled,
     placeholderData: (previousData, previousQuery) => {
       if (previousData === undefined || previousQuery === undefined) return previousData;
       const prevKey = previousQuery.queryKey;
-      return prevKey[2] === normalizedSymbol && prevKey[3] === hlInterval
+      return prevKey[2] === requestSymbol && prevKey[3] === hlInterval && prevKey[4] === limit
         ? previousData
         : undefined;
     },
-    staleTime: 5 * 60 * 1000, // 5 minutes (historical data is relatively static)
+    staleTime: options.staleTime ?? 5 * 60 * 1000, // 5 minutes (historical data is relatively static)
+    ...(options.refetchInterval === undefined ? {} : { refetchInterval: options.refetchInterval }),
     gcTime: 15 * 60 * 1000,
   });
 

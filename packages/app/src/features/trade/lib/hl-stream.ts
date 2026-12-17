@@ -94,21 +94,21 @@ function peekCoinIndex(): Map<string, string> | null {
 }
 
 export async function resolveHlCoin(symbol: string): Promise<string | null> {
+  const trimmed = symbol.trim();
   const normalized = normalizeSymbol(symbol);
   if (normalized === "") return null;
   try {
     const index = peekCoinIndex();
     if (index !== null) {
-      return index.get(normalized.toLowerCase()) ?? index.get(symbol.trim().toLowerCase()) ?? null;
+      return index.get(normalized.toLowerCase()) ?? index.get(trimmed.toLowerCase()) ?? null;
     }
     if (resolveCoinWithoutIndex(symbol).kind === "perp") {
       void loadCoinIndex().catch(() => {});
-      return normalized;
+      const mixedCase = trimmed !== trimmed.toUpperCase() && trimmed !== trimmed.toLowerCase();
+      return mixedCase && trimmed.toLowerCase() === normalized.toLowerCase() ? trimmed : normalized;
     }
     const resolved = await loadCoinIndex();
-    return (
-      resolved.get(normalized.toLowerCase()) ?? resolved.get(symbol.trim().toLowerCase()) ?? null
-    );
+    return resolved.get(normalized.toLowerCase()) ?? resolved.get(trimmed.toLowerCase()) ?? null;
   } catch {
     return null;
   }
@@ -406,12 +406,13 @@ export function createBrowserMarketStreamClient(
       );
     }
 
-    const frameSymbol = normalizeSymbol(subscription.symbol ?? "");
+    const rawSymbol = subscription.symbol?.trim() ?? "";
+    const frameSymbol = normalizeSymbol(rawSymbol);
     let resolved = subscription;
     let validated = true;
 
     if (subscription.channel !== "allMids") {
-      const coin = frameSymbol === "" ? null : await resolveCoin(frameSymbol);
+      const coin = rawSymbol === "" ? null : await resolveCoin(rawSymbol);
       if (coin === null) {
         if (subscription.channel === "trades") {
           return failDirectOnly(callbacks, `unresolved:${frameSymbol}`);

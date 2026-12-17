@@ -1,5 +1,9 @@
 /// <reference types="bun-types" />
+import "../../../../test/setup";
 import { afterEach, describe, expect, test } from "bun:test";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, renderHook, waitFor } from "@testing-library/react";
+import { createElement, type ReactNode } from "react";
 
 import { ApiError } from "../../../lib/api-error";
 import {
@@ -9,11 +13,12 @@ import {
   stubFetch,
 } from "../../../test/fixtures";
 import { setCoinIndexLoader } from "../lib/hl-market-stream";
-import { fetchByRange, fetchHistorical } from "./use-candle-history";
+import { fetchByRange, fetchHistorical, useCandleHistory } from "./use-candle-history";
 
 const realFetch = globalThis.fetch;
 
 afterEach(() => {
+  cleanup();
   globalThis.fetch = realFetch;
 });
 
@@ -59,6 +64,66 @@ describe("fetchHistorical", () => {
 
     expect(error instanceof ApiError).toBe(true);
     expect(statusOf(error)).toBe(503);
+  });
+});
+
+describe("fetchHistorical raw coin identity", () => {
+  test("cold-index perps call candleSnapshot with the exact raw coin", async () => {
+    setCoinIndexLoader(() => new Promise<never>(() => {}));
+    try {
+      const calls = stubFetch(() => jsonResponseWithHeaders([]));
+
+      await fetchHistorical("kPEPE", "1h", 200);
+      await fetchHistorical(" xyz:GOLD ", "1h", 200);
+
+      const requestedCoins = calls
+        .filter((call) => call.url.startsWith(HL_INFO_URL))
+        .map((call) => (call.body as { req?: { coin?: string } } | null)?.req?.coin);
+      expect(requestedCoins).toEqual(["kPEPE", "xyz:GOLD"]);
+    } finally {
+      setCoinIndexLoader(null);
+    }
+  });
+});
+
+describe("useCandleHistory placeholder data", () => {
+  test("does not keep previous data when the query limit changes", async () => {
+    setCoinIndexLoader(() => Promise.resolve([market()]));
+    try {
+      const candle = {
+        t: 1_700_000_000_000,
+        T: 1_700_000_300_000,
+        s: "BTC",
+        i: "1h",
+        o: "1",
+        c: "2",
+        h: "3",
+        l: "0.5",
+        v: "10",
+        n: 3,
+      };
+      globalThis.fetch = respondWith([candle], 200, "OK");
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const wrapper = ({ children }: { children: ReactNode }) =>
+        createElement(QueryClientProvider, { client }, children);
+      const { result, rerender } = renderHook(
+        ({ limit }: { limit: number }) => useCandleHistory("BTC", "1h", limit),
+        { initialProps: { limit: 250 }, wrapper },
+      );
+
+      await waitFor(() => {
+        expect(result.current.data).toHaveLength(1);
+      });
+
+      globalThis.fetch = Object.assign(() => new Promise<Response>(() => {}), {
+        preconnect: (_url: string | URL) => {},
+      });
+      rerender({ limit: 48 });
+
+      expect(result.current.data).toBeUndefined();
+    } finally {
+      setCoinIndexLoader(null);
+    }
   });
 });
 
