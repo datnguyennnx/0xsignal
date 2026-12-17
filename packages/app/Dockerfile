@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.4
 
 # Stage 1: Dependencies (cached)
-FROM oven/bun:1.3.10-alpine AS deps
+FROM oven/bun:1.4.5-alpine AS deps
 WORKDIR /app
 
 COPY package.json bun.lock ./
@@ -12,10 +12,11 @@ COPY packages/auth/package.json ./packages/auth/
 COPY packages/sdk-hyperliquid/package.json ./packages/sdk-hyperliquid/
 
 RUN --mount=type=cache,target=/root/.bun/install/cache \
-    bun install --frozen-lockfile
+    bun pm fetch \
+    && bun install --frozen-lockfile --offline
 
 # Stage 2: Builder
-FROM oven/bun:1.3.10-alpine AS builder
+FROM oven/bun:1.4.5-alpine AS builder
 WORKDIR /app
 
 # Full install tree (including workspace node_modules) from deps
