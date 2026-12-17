@@ -15,6 +15,7 @@ import { useWhaleCoinSummary } from "../hooks/use-whale-coin-summary";
 import {
   crowdState,
   deriveChange24h,
+  resolveHeaderPrice,
   resolveMidKey,
   toWhaleCards,
   toWhaleRows,
@@ -126,19 +127,18 @@ export function CoinContextPanel({ id }: PanelComponentProps): JSX.Element {
   const { address } = useParams<{ address: string }>();
   const whaleAddress = address === undefined || address === "" ? null : address;
 
-  const { asset, liveMarkPx, markPx, prevDayPx, fundingRate, dayNtlVlm, openInterest } =
-    useCoinAsset(coin);
+  const { asset, liveMarkPx, prevDayPx, fundingRate, dayNtlVlm, openInterest } = useCoinAsset(coin);
   const liveMid = useLiveMidPrice(resolveMidKey(asset)) ?? null;
-  const liveMark = liveMarkPx ?? liveMid ?? markPx;
-  const change24h = deriveChange24h(liveMid ?? liveMark, prevDayPx);
+  const livePrice = resolveHeaderPrice(liveMid, liveMarkPx);
+  const change24h = deriveChange24h(livePrice, prevDayPx);
   const view = useWhaleCoinSummary({
     coin,
     address: whaleAddress ?? undefined,
-    markPx: liveMark,
+    markPx: livePrice,
   });
   // Hyperliquid reports open interest in coin units; USD = units × mark.
   const openInterestUsd =
-    openInterest === null || liveMark === null ? null : openInterest * liveMark;
+    openInterest === null || livePrice === null ? null : openInterest * livePrice;
   const { rows, data: marketData, isLoading, isError, refetch } = useCoinMarket(coin);
   const whaleBreakdown = useMemo(() => toWhaleRows(rows), [rows]);
   const { data: clearinghouse } = useWhaleClearinghouseState(whaleAddress ?? undefined);
@@ -196,10 +196,11 @@ export function CoinContextPanel({ id }: PanelComponentProps): JSX.Element {
           <header>
             <Suspense fallback={null}>
               <CoinPriceChart
+                key={coin}
                 coin={coin}
                 liveMid={liveMid}
+                liveMarkPx={liveMarkPx}
                 change24h={change24h}
-                markPx={liveMarkPx ?? markPx}
                 view={view}
                 address={whaleAddress ?? undefined}
                 subjectPosition={subjectPosition}

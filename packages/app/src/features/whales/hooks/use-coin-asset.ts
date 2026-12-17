@@ -19,7 +19,7 @@ export function useCoinAsset(coin: string): CoinAsset {
     asset,
     liveMarkPx: ctx?.markPx ?? null,
     markPx: parsePx(asset?.markPx),
-    prevDayPx: ctx?.prevDayPx ?? parsePx(asset?.prevDayPx),
+    prevDayPx: ctx?.prevDayPx ?? null,
     fundingRate: funding === null ? null : funding * 8,
     dayNtlVlm: ctx?.dayNtlVlm ?? parseWireNumber(asset?.dayNtlVlm),
     openInterest: ctx?.openInterest ?? parseWireNumber(asset?.openInterest),

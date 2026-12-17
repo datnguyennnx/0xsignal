@@ -42,9 +42,11 @@ describe("deriveChange24h", () => {
     expect(deriveChange24h(110, 100)).toBeCloseTo(10);
   });
 
-  test("is null without a live mid, so no candle fallback can fill it", () => {
+  test("is null without a live price, so no candle fallback can fill it", () => {
     expect(deriveChange24h(null, 60_367)).toBeNull();
     expect(deriveChange24h(Number.NaN, 60_367)).toBeNull();
+    expect(deriveChange24h(0, 60_367)).toBeNull();
+    expect(deriveChange24h(-1, 60_367)).toBeNull();
   });
 
   test("is null when the previous-day price is missing or unusable", () => {
@@ -56,20 +58,23 @@ describe("deriveChange24h", () => {
 });
 
 describe("resolveHeaderPrice", () => {
-  test("the live mid outranks every fallback", () => {
-    expect(resolveHeaderPrice(59_208, 59_000, 70_000)).toBe(59_208);
+  test("the live mid outranks the live WS mark", () => {
+    expect(resolveHeaderPrice(59_208, 70_500)).toBe(59_208);
   });
 
-  test("a candle close outranks the frozen meta mark", () => {
-    expect(resolveHeaderPrice(null, 59_000, 70_000)).toBe(59_000);
+  test("the live WS mark is used when the live mid is absent", () => {
+    expect(resolveHeaderPrice(null, 70_500)).toBe(70_500);
   });
 
-  test("the meta mark is the last resort", () => {
-    expect(resolveHeaderPrice(null, null, 70_000)).toBe(70_000);
+  test("is null without a live quote even when stale values are unavailable to it", () => {
+    expect(resolveHeaderPrice(null)).toBeNull();
+    expect(resolveHeaderPrice(null, null)).toBeNull();
   });
 
-  test("skips unusable values and renders no price when everything is absent", () => {
-    expect(resolveHeaderPrice(0, Number.NaN, null)).toBeNull();
-    expect(resolveHeaderPrice(null, null, null)).toBeNull();
+  test("skips unusable live values", () => {
+    expect(resolveHeaderPrice(null, 0)).toBeNull();
+    expect(resolveHeaderPrice(null, Number.NaN)).toBeNull();
+    expect(resolveHeaderPrice(0, 70_500)).toBe(70_500);
+    expect(resolveHeaderPrice(Number.NaN, null)).toBeNull();
   });
 });

@@ -1,5 +1,6 @@
 import type { JSX, ReactNode } from "react";
 
+import { Skeleton } from "@/components/ui/skeleton";
 import { formatPrice, formatSignedPercent } from "@/core/utils/formatters";
 
 import { raceHeaderLabels } from "../lib/chart-lines";
@@ -19,7 +20,74 @@ interface WhaleRaceHeaderProps {
 
 function deltaTone(percent: number): string {
   if (Math.abs(percent) < 0.005) return "text-muted-foreground";
-  return percent > 0 ? "text-gain" : "text-loss";
+  if (percent > 0) return "text-gain";
+  return "text-loss";
+}
+
+function usablePrice(price: number | null): number | null {
+  if (price === null || !Number.isFinite(price) || price <= 0) return null;
+  return price;
+}
+
+function usableChange(change24h: number | null): number | null {
+  if (change24h === null || !Number.isFinite(change24h)) return null;
+  return change24h;
+}
+
+function PriceSkeleton(): JSX.Element {
+  return (
+    <>
+      <Skeleton className="h-[1.15em] w-28 type-heading" />
+      <Skeleton className="h-[1.35em] w-12 shrink-0 type-data" />
+    </>
+  );
+}
+
+function PriceValue({
+  price,
+  change24h,
+}: {
+  price: number;
+  change24h: number | null;
+}): JSX.Element {
+  return (
+    <>
+      <span className="min-w-0 whitespace-nowrap type-heading leading-none font-semibold tabular-nums">
+        {formatPrice(price)}
+      </span>
+      {change24h !== null && (
+        <span
+          className={`shrink-0 whitespace-nowrap type-data tabular-nums ${deltaTone(change24h)}`}
+        >
+          {formatSignedPercent(change24h)}
+        </span>
+      )}
+    </>
+  );
+}
+
+function PriceRow({
+  price,
+  change24h,
+}: {
+  price: number | null;
+  change24h: number | null;
+}): JSX.Element {
+  const livePrice = usablePrice(price);
+  const liveChange = usableChange(change24h);
+
+  return (
+    <div
+      className="flex items-baseline justify-between gap-inline"
+      aria-busy={livePrice === null ? true : undefined}
+    >
+      {livePrice === null ? (
+        <PriceSkeleton />
+      ) : (
+        <PriceValue price={livePrice} change24h={liveChange} />
+      )}
+    </div>
+  );
 }
 
 export function WhaleRaceHeader({
@@ -31,7 +99,6 @@ export function WhaleRaceHeader({
   sparkline,
 }: WhaleRaceHeaderProps): JSX.Element {
   const labels = raceHeaderLabels(race, shownCards);
-  const delta = change24h === null ? null : formatSignedPercent(change24h);
 
   return (
     <div className="flex flex-col gap-inline">
@@ -42,18 +109,7 @@ export function WhaleRaceHeader({
             {labels.whales}
           </span>
         </div>
-        <div className="flex items-baseline justify-between gap-inline">
-          <span className="min-w-0 whitespace-nowrap type-heading leading-none font-semibold tabular-nums">
-            {price === null ? "—" : formatPrice(price)}
-          </span>
-          {delta !== null && change24h !== null && (
-            <span
-              className={`shrink-0 whitespace-nowrap type-data tabular-nums ${deltaTone(change24h)}`}
-            >
-              {delta}
-            </span>
-          )}
-        </div>
+        <PriceRow price={price} change24h={change24h} />
       </div>
 
       {sparkline}

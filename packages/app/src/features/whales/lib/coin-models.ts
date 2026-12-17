@@ -6,7 +6,7 @@ import type {
   WhaleSubjectRank,
 } from "@0xsignal/shared";
 
-import { buildAssetIndexMap } from "@/features/trade/lib/asset-index";
+import { assetKeyRank } from "@/features/trade/lib/asset-index";
 import { isSpot } from "@/core/utils/instrument";
 import { toAsyncState, type AsyncState } from "@/lib/async-state";
 
@@ -73,27 +73,27 @@ export function resolveMidKey(asset: AggregatedMarket | undefined): string {
   return isSpot(asset) ? asset.name : asset.rawCoin;
 }
 
-export function deriveChange24h(liveMid: number | null, prevDayPx: number | null): number | null {
+export function deriveChange24h(livePrice: number | null, prevDayPx: number | null): number | null {
   if (
-    liveMid === null ||
+    livePrice === null ||
     prevDayPx === null ||
-    !Number.isFinite(liveMid) ||
+    !Number.isFinite(livePrice) ||
+    livePrice <= 0 ||
     !Number.isFinite(prevDayPx) ||
     prevDayPx <= 0
   ) {
     return null;
   }
 
-  const percent = ((liveMid - prevDayPx) / prevDayPx) * 100;
+  const percent = ((livePrice - prevDayPx) / prevDayPx) * 100;
   return Number.isFinite(percent) ? percent : null;
 }
 
 export function resolveHeaderPrice(
   liveMid: number | null,
-  lastClose: number | null,
-  markPx: number | null,
+  liveMarkPx: number | null = null,
 ): number | null {
-  for (const candidate of [liveMid, lastClose, markPx]) {
+  for (const candidate of [liveMid, liveMarkPx]) {
     if (candidate !== null && Number.isFinite(candidate) && candidate > 0) return candidate;
   }
   return null;
@@ -106,15 +106,17 @@ export function resolveCoinAsset(
   if (coin === "") return undefined;
 
   const key = coin.toUpperCase();
-  const assetId = buildAssetIndexMap(markets).get(key);
-  const indexed = assetId === undefined ? undefined : markets.find((m) => m.assetId === assetId);
-  if (indexed !== undefined) return indexed;
+  let best: AggregatedMarket | undefined;
+  let bestRank = -1;
+  for (const market of markets) {
+    const rank = assetKeyRank(market, key);
+    if (rank === null || rank <= bestRank) continue;
+    best = market;
+    bestRank = rank;
+  }
+  if (best !== undefined) return best;
 
-  return (
-    markets.find((market) => market.rawCoin.toUpperCase() === key) ??
-    markets.find((market) => market.coin.toUpperCase() === key) ??
-    markets.find((market) => market.name.toUpperCase() === key)
-  );
+  return markets.find((market) => market.name.toUpperCase() === key);
 }
 
 export interface WhaleCoinView {

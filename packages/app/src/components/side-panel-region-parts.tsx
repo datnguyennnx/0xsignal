@@ -46,7 +46,7 @@ function PanelBody({ Comp, id, title, header, onClose }: PanelBodyProps) {
       </div>
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-(--panel-pad)">
         <ScrollEdge />
-        <Comp id={id} />
+        <Comp key={id} id={id} />
       </div>
     </>
   );
@@ -79,7 +79,7 @@ export function SidePanelSheet({
       description={meta}
       {...(className === undefined ? {} : { className })}
     >
-      <Comp id={id} />
+      <Comp key={id} id={id} />
     </MobileSheet>
   );
 }

@@ -5,7 +5,7 @@ import type { HistoricalOrderEntry, UserFill } from "@0xsignal/shared";
 
 import { waitFor, within } from "@testing-library/react";
 
-import { cleanup, renderDom } from "../../../../test/render";
+import { cleanup, fireEvent, renderDom } from "../../../../test/render";
 import { stubModule } from "../../../../test/isolate";
 import type { FormFactor } from "@/lib/form-factor";
 import type { WhaleCoinView } from "../lib/coin-models";
@@ -20,6 +20,7 @@ const ordersData: HistoricalOrderEntry[] = [];
 const fillsData: UserFill[] = [];
 const requestedOrderAddresses: (string | undefined)[] = [];
 const requestedFillAddresses: (string | undefined)[] = [];
+let lastPriceLines: unknown;
 
 const settled = <T,>(data: T) => ({
   data,
@@ -50,7 +51,26 @@ beforeAll(() => {
   }));
 
   tradingChart = stubModule(realTradingChart, () => ({
-    TradingChart: () => <div data-testid="trading-chart" />,
+    TradingChart: ({
+      symbol,
+      interval,
+      onIntervalChange,
+      priceLines,
+    }: {
+      symbol: string;
+      interval: string;
+      onIntervalChange: (interval: string) => void;
+      priceLines?: unknown;
+    }) => {
+      lastPriceLines = priceLines;
+      return (
+        <div data-testid="trading-chart" data-symbol={symbol} data-interval={interval}>
+          <button type="button" onClick={() => onIntervalChange("4h")}>
+            Change interval
+          </button>
+        </div>
+      );
+    },
   }));
 
   formFactorModule = stubModule(realFormFactor, () => ({
@@ -110,24 +130,41 @@ function subjectPosition(szi: string): SubjectPosition {
   };
 }
 
-async function renderDialog(
-  overrides: { address?: string; subjectPosition?: SubjectPosition } = {},
-): Promise<void> {
-  renderDom(
+interface DialogOverrides {
+  address?: string;
+  subjectPosition?: SubjectPosition;
+  coin?: string;
+  markPx?: number | null;
+  view?: WhaleCoinView;
+}
+
+function dialogElement({
+  address,
+  subjectPosition,
+  coin = COIN,
+  markPx = MARK,
+  view = VIEW,
+}: DialogOverrides = {}) {
+  return (
     <CoinPriceDialog
-      coin={COIN}
-      address={overrides.address}
-      view={VIEW}
-      markPx={MARK}
-      subjectPosition={overrides.subjectPosition}
+      coin={coin}
+      address={address}
+      view={view}
+      markPx={markPx}
+      subjectPosition={subjectPosition}
       open
       onOpenChange={() => {}}
-    />,
+    />
   );
+}
+
+async function renderDialog(overrides: DialogOverrides = {}) {
+  const view = renderDom(dialogElement(overrides));
 
   await waitFor(() => {
     expect(document.querySelector('[data-testid="trading-chart"]')).not.toBeNull();
   });
+  return view;
 }
 
 function dialogText(): string {
@@ -141,6 +178,7 @@ afterEach(() => {
   cleanup();
   requestedOrderAddresses.length = 0;
   requestedFillAddresses.length = 0;
+  lastPriceLines = undefined;
 });
 
 afterAll(() => {
@@ -213,6 +251,20 @@ describe("CoinPriceDialog", () => {
     expect(requestedFillAddresses.filter((address) => address !== undefined)).toEqual([]);
   });
 
+  test("does not derive chart lines from the stale view mark when markPx is missing", async () => {
+    await renderDialog({ markPx: null });
+
+    expect(lastPriceLines).toBeUndefined();
+  });
+
+  test("derives chart lines from the live mark when present", async () => {
+    await renderDialog({ markPx: MARK });
+
+    expect(Array.isArray(lastPriceLines)).toBe(true);
+    if (!Array.isArray(lastPriceLines)) throw new Error("price lines did not render");
+    expect(lastPriceLines.length).toBeGreaterThan(0);
+  });
+
   test("a short subject focuses the rail on short orders", async () => {
     await renderDialog({ address: WHALE, subjectPosition: subjectPosition("-2") });
 
@@ -236,5 +288,30 @@ describe("CoinPriceDialog", () => {
     expect(text).not.toContain("Orders building");
     expect(text).not.toContain("All orders");
     expect(text).toContain("No orders for BTC");
+  });
+
+  test("switching coin resets the chart interval", async () => {
+    const view = await renderDialog({ address: WHALE });
+    const changeInterval = document.querySelector<HTMLButtonElement>(
+      '[data-testid="trading-chart"] button',
+    );
+    if (changeInterval === null) throw new Error("interval control did not render");
+
+    fireEvent.click(changeInterval);
+    await waitFor(() => {
+      expect(
+        document.querySelector<HTMLElement>('[data-testid="trading-chart"]')?.dataset.interval,
+      ).toBe("4h");
+    });
+
+    view.rerender(dialogElement({ address: WHALE, coin: "ETH" }));
+    await waitFor(() => {
+      expect(
+        document.querySelector<HTMLElement>('[data-testid="trading-chart"]')?.dataset.symbol,
+      ).toBe("ETH");
+    });
+    expect(
+      document.querySelector<HTMLElement>('[data-testid="trading-chart"]')?.dataset.interval,
+    ).toBe("1h");
   });
 });

@@ -170,6 +170,7 @@ function CoinPriceSheet({
       ariaLabel={`${coin} chart and order history`}
     >
       <CoinPriceDialogBody
+        key={coin}
         coin={coin}
         address={address}
         view={view}
@@ -214,6 +215,7 @@ export function CoinPriceDialog({
           className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-(--r-inner) [--r-outer:var(--radius-overlay)] [--inset:0px] [--r-inner:max(calc(var(--r-outer)_-_var(--inset)),0px)] [--well-fill:var(--surface-base)]"
         >
           <CoinPriceDialogBody
+            key={coin}
             coin={coin}
             address={address}
             view={view}
