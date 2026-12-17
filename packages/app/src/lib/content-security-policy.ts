@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { HTTP_MAINNET_URL, WS_MAINNET_URL } from "@0xsignal/sdk-hyperliquid/endpoints";
 
 /** CSP connect-src entries are origins; the websocket endpoint constant carries a `/ws` path. */
@@ -29,11 +30,19 @@ function apiConnectSources(rawApiUrl: string | undefined): readonly string[] {
   return [url.origin, `${wsProtocol}//${url.host}`];
 }
 
-function policyDirectives(rawApiUrl?: string): readonly string[] {
+function scriptSources(scriptHashes: readonly string[]): string {
+  const hashes = new Set(scriptHashes);
+  return ["'self'", ...[...hashes].map((hash) => `'sha256-${hash}'`)].join(" ");
+}
+
+function policyDirectives(
+  rawApiUrl?: string,
+  scriptHashes: readonly string[] = [],
+): readonly string[] {
   const connectSources = ["'self'", ...apiConnectSources(rawApiUrl), ...STATIC_CONNECT_SOURCES];
   return [
     "default-src 'self'",
-    "script-src 'self'",
+    `script-src ${scriptSources(scriptHashes)}`,
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: https://app.hyperliquid.xyz https://*.walletconnect.com https://*.walletconnect.org",
     "font-src 'self' data:",
@@ -42,10 +51,38 @@ function policyDirectives(rawApiUrl?: string): readonly string[] {
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
-    "frame-ancestors 'none'",
   ];
 }
 
-export function buildContentSecurityPolicy(rawApiUrl?: string): string {
-  return policyDirectives(rawApiUrl).join("; ");
+export function buildContentSecurityPolicy(
+  rawApiUrl?: string,
+  scriptHashes: readonly string[] = [],
+): string {
+  return policyDirectives(rawApiUrl, scriptHashes).join("; ");
+}
+
+const EXECUTABLE_SCRIPT_TYPES = new Set([
+  "",
+  "module",
+  "text/javascript",
+  "application/javascript",
+]);
+
+function scriptType(attributes: string): string {
+  const match = /\btype\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(attributes);
+  if (match === null) return "";
+  return (match[1] ?? match[2] ?? match[3] ?? "").trim().toLowerCase();
+}
+
+export function collectInlineScriptHashes(html: string): string[] {
+  const hashes = new Set<string>();
+  const scriptElement = /<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi;
+  for (const match of html.matchAll(scriptElement)) {
+    const attributes = match[1] ?? "";
+    if (/(?:^|\s)src\s*=/i.test(attributes)) continue;
+    if (!EXECUTABLE_SCRIPT_TYPES.has(scriptType(attributes))) continue;
+    const body = match[2] ?? "";
+    hashes.add(createHash("sha256").update(body).digest("base64"));
+  }
+  return [...hashes];
 }
