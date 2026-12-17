@@ -14,18 +14,16 @@
     "./alerts": "./alerts/index.ts"
   },
   "scripts": {
-    "build": "tsc -b tsconfig.json",
     "lint": "oxlint .",
-    "format": "oxfmt .",
-    "format:check": "oxfmt --check .",
+    "format": "bun fmt .",
+    "format:check": "bun fmt --check .",
     "test": "bun test --path-ignore-patterns='dist/**'",
-    "typecheck": "tsc -b",
+    "typecheck": "bun check -p tsconfig.json",
     "clean": "rm -rf dist"
   },
   "devDependencies": {
     "@0xsignal/sdk-hyperliquid": "workspace:*",
     "@types/node": "^26.2.0",
-    "bun-types": "^1.3.3",
-    "typescript": "^7.0.2"
+    "bun-types": "^1.3.3"
   }
 }
