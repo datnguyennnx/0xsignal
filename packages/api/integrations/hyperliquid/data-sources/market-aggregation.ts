@@ -8,8 +8,6 @@ import type {
   SpotTradeAsset,
 } from "./types";
 
-export { mapTickerFromSnapshot, resolveInternalSymbol } from "./ticker-snapshot";
-
 export { parsePerpAssets } from "./perp-parser";
 export { parseSpotAssets } from "./spot-parser";
 

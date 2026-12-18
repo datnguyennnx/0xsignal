@@ -1,15 +1,15 @@
 import { Layer } from "effect";
-import { CalendarSources } from "./calendar-source";
-import { blsProvider } from "./bls/provider";
-import { beaProvider } from "./bea/provider";
-import { federalReserveProvider } from "./federal-reserve/provider";
-import { forexFactoryProvider } from "./forexfactory/provider";
-import { secEdgarProvider } from "./sec-edgar/provider";
+import { CalendarSources, makeCalendarSourceProvider } from "./calendar-source";
+import { blsProviderConfig } from "./bls/provider";
+import { beaProviderConfig } from "./bea/provider";
+import { federalReserveProviderConfig } from "./federal-reserve/provider";
+import { forexFactoryProviderConfig } from "./forexfactory/provider";
+import { secEdgarProviderConfig } from "./sec-edgar/provider";
 
 export const CalendarSourcesLayer = Layer.succeed(CalendarSources, [
-  blsProvider,
-  beaProvider,
-  federalReserveProvider,
-  forexFactoryProvider,
-  secEdgarProvider,
+  makeCalendarSourceProvider(blsProviderConfig),
+  makeCalendarSourceProvider(beaProviderConfig),
+  makeCalendarSourceProvider(federalReserveProviderConfig),
+  makeCalendarSourceProvider(forexFactoryProviderConfig),
+  makeCalendarSourceProvider(secEdgarProviderConfig),
 ]);

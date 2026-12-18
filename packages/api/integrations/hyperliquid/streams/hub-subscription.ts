@@ -2,6 +2,7 @@
 import { Effect, Match, Option } from "effect";
 import type { SubscriptionHandle, WsClient } from "@0xsignal/sdk-hyperliquid/subscription";
 import type { HyperliquidAggregatedAsset } from "../data-sources/types";
+import { errorMessage } from "../../../shared/errors";
 import { asRecord, isUnknownArray } from "../../../shared/parsing";
 import { normalizeAllMidsData, normalizeCandleData, normalizeL2BookData } from "./normalizers";
 import { broadcast } from "./hub-broadcast";
@@ -14,9 +15,6 @@ import {
 } from "./hub-types";
 import type { ServerWebSocket } from "bun";
 import { marketWsLog } from "./logging";
-
-const errorMessage = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error);
 
 type ResolveBucket = () => Bucket | undefined;
 
@@ -87,7 +85,7 @@ export function subscribeUpstream(
       try: () => aggregatedMarketsPromise,
       catch: (error) =>
         new WebSocketSubscribeError({
-          message: `Failed to resolve markets for "${symbol}": ${error instanceof Error ? error.message : String(error)}`,
+          message: `Failed to resolve markets for "${symbol}": ${errorMessage(error)}`,
           symbol,
         }),
     }).pipe(
@@ -115,7 +113,7 @@ export function subscribeUpstream(
             "symbol_resolution_failed",
             {
               symbol,
-              error: error instanceof Error ? error.message : String(error),
+              error: errorMessage(error),
             },
             "warn",
           );

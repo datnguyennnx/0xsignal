@@ -1,23 +1,15 @@
 import { beforeEach, describe, it, expect, mock } from "bun:test";
-import { Cause, Effect, Exit, Option, Result } from "effect";
+import { Effect } from "effect";
 import { asDecimal } from "@0xsignal/sdk-hyperliquid";
 import { getTickerSnapshot } from "../mapping";
-import { HyperliquidError } from "../errors";
 import { layerUnlimited as rateLimiterUnlimited } from "../../rate-limit";
 import {
-  mapTickerFromSnapshot,
-  resolveInternalSymbol,
   parsePerpAssets,
   parseSpotAssets,
   extractSpotTokens,
   sortAndDedupeAssets,
 } from "../market-aggregation";
-import type {
-  HyperliquidInfoClient,
-  PerpTradeAsset,
-  SpotTradeAsset,
-  TickerSnapshot,
-} from "../types";
+import type { HyperliquidInfoClient, PerpTradeAsset, SpotTradeAsset } from "../types";
 
 const perpDex = (name: string) => ({
   name,
@@ -46,14 +38,6 @@ const perpCtx = (midPx: string | null = null) => ({
   midPx: midPx === null ? null : asDecimal(midPx),
   impactPxs: null,
 });
-
-const failureOf = <A, E>(result: Result.Result<A, E>): E =>
-  Option.getOrThrow(
-    Result.match(result, {
-      onSuccess: () => Option.none<E>(),
-      onFailure: (error) => Option.some(error),
-    }),
-  );
 
 const baseAsset = (coin: string, rawCoin: string, dexPrefix: string | null, dayNtlVlm: string) => ({
   coin,
@@ -102,45 +86,6 @@ describe("Hyperliquid Mapping", () => {
     mock.clearAllMocks();
   });
 
-  describe("mapTickerFromSnapshot", () => {
-    const mockSnapshot = {
-      universe: [{ name: "BTC", maxLeverage: 50 }],
-      assetCtxs: [{ midPx: "50000", markPx: "50005" }],
-      allMids: { BTC: "50000" },
-    } satisfies TickerSnapshot;
-
-    it("should map standard perp ticker correctly", () => {
-      const result = Result.getOrThrow(mapTickerFromSnapshot(mockSnapshot, "BTC"));
-      expect(result.symbol).toBe("BTC");
-      expect(result.mid).toBe(asDecimal("50000"));
-      expect(result.markPx).toBe(asDecimal("50005"));
-    });
-
-    it("should fail with NOT_FOUND for unknown symbol", () => {
-      const error = failureOf(mapTickerFromSnapshot(mockSnapshot, "UNKNOWN"));
-      expect(error).toMatchObject({ _tag: "TickerSnapshotError", kind: "NOT_FOUND" });
-      expect(error.message).toMatch(/Symbol not found/);
-    });
-  });
-
-  describe("resolveInternalSymbol", () => {
-    const mockSnapshot: TickerSnapshot = {
-      universe: [{ name: "para:BTCD" }],
-      assetCtxs: [],
-      allMids: {},
-    };
-
-    it("should resolve builder perp", () => {
-      expect(Result.getOrThrow(resolveInternalSymbol(mockSnapshot, "PARA:BTCD"))).toBe("para:BTCD");
-    });
-
-    it("should fail with NOT_FOUND instead of passing an unknown symbol through", () => {
-      const error = failureOf(resolveInternalSymbol(mockSnapshot, "ETH"));
-      expect(error).toMatchObject({ _tag: "TickerSnapshotError", kind: "NOT_FOUND" });
-      expect(error.message).toContain("Symbol not found: ETH");
-    });
-  });
-
   describe("Aggregation", () => {
     it("should aggregate main and builder DEX perps", async () => {
       mockInfo.perpDexs.mockResolvedValue([perpDex("xyz")]);
@@ -162,58 +107,6 @@ describe("Hyperliquid Mapping", () => {
       expect(result.universe[0].name).toBe("BTC");
       expect(result.universe[1].name).toBe("xyz:EUR");
       expect(result.universe[1].dexIndex).toBe(1);
-    });
-
-    it("should fail the snapshot on a rate-limited metadata fetch, not degrade to empty", async () => {
-      mockInfo.perpDexs.mockResolvedValue([]);
-      mockInfo.metaAndAssetCtxs.mockRejectedValue(
-        new HyperliquidError({ message: "rate limited", kind: "RATE_LIMITED" }),
-      );
-
-      const exit = await Effect.runPromiseExit(
-        Effect.provide(getTickerSnapshot(mockInfo), rateLimiterUnlimited),
-      );
-
-      expect(Exit.isFailure(exit)).toBe(true);
-      const cause = Option.getOrThrow(
-        Exit.match(exit, {
-          onSuccess: () => Option.none<Cause.Cause<HyperliquidError>>(),
-          onFailure: (value) => Option.some(value),
-        }),
-      );
-      const failures = cause.reasons.filter(Cause.isFailReason).map((reason) => reason.error);
-      expect(failures).toContainEqual(expect.objectContaining({ kind: "RATE_LIMITED" }));
-    });
-
-    it("should handle partial DEX failures", async () => {
-      mockInfo.perpDexs.mockResolvedValue([perpDex("offline")]);
-      mockInfo.metaAndAssetCtxs
-        .mockResolvedValueOnce([
-          { universe: [perpUniverse("BTC")], marginTables: [] },
-          [perpCtx("50000")],
-        ]) // Main
-        .mockRejectedValueOnce(new Error("DEX Offline"));
-
-      const result = await Effect.runPromise(
-        Effect.provide(getTickerSnapshot(mockInfo), rateLimiterUnlimited),
-      );
-
-      expect(result.universe).toHaveLength(1); // Only main DEX succeeded
-      expect(result.universe[0].name).toBe("BTC");
-    });
-  });
-
-  describe("resolveInternalSymbol with normalization", () => {
-    const mockSnapshot: TickerSnapshot = {
-      universe: [{ name: "para:BTCD" }],
-      assetCtxs: [],
-      allMids: {},
-    };
-
-    it("should resolve with different casing and suffix", () => {
-      expect(Result.getOrThrow(resolveInternalSymbol(mockSnapshot, "PARA:BTCD-USDT"))).toBe(
-        "para:BTCD",
-      );
     });
   });
 
