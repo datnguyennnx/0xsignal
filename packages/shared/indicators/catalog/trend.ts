@@ -1,7 +1,7 @@
 import type { IndicatorConfig } from "../types";
 import { intParam, floatParam } from "./params";
 
-export const TREND_INDICATORS: IndicatorConfig[] = [
+export const TREND_INDICATORS = [
   {
     id: "sma",
     name: "Simple Moving Average",
@@ -241,4 +241,4 @@ export const TREND_INDICATORS: IndicatorConfig[] = [
     allowMultiple: false,
     overlayOnPrice: false,
   },
-];
+] as const satisfies readonly IndicatorConfig[];

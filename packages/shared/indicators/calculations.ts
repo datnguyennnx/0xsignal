@@ -8,19 +8,17 @@ import type { BandIndicatorDataPoint } from "./types";
 import { calculateEMA } from "./calculators/trend";
 import { calculateATR } from "./calculators/volatility";
 
-// Trend indicators
 export {
   calculateADX,
   calculateEMA,
-  calculateHMA as calculateHMAIndicator,
+  calculateHMA,
   calculateParabolicSAR,
   calculateSMA,
   calculateSuperTrend,
   calculateVWMA,
-  calculateWMA as calculateWMAIndicator,
+  calculateWMA,
 } from "./calculators/trend";
 
-// Volatility indicators
 export {
   calculateATR,
   calculateBollingerBands,
@@ -51,9 +49,8 @@ export function calculateKeltnerChannels(
   return result;
 }
 
-// Momentum indicators
 export {
-  calculateAwesomeOscillator as calculateAO,
+  calculateAwesomeOscillator,
   calculateCCI,
   calculateMACDLine,
   calculateMomentum,
@@ -61,11 +58,10 @@ export {
   calculateRSI,
   calculateStochasticK,
   calculateTSI,
-  calculateUltimateOscillator as calculateUO,
+  calculateUltimateOscillator,
   calculateWilliamsR,
 } from "./calculators/momentum";
 
-// Volume indicators
 export {
   calculateADLine,
   calculateCMF,
@@ -76,37 +72,29 @@ export {
   calculateVWAP,
 } from "./calculators/volume";
 
-// Statistics indicators
 export {
-  calculateRegressionSlope as calculateLinRegSlopeIndicator,
-  calculateStandardDeviation as calculateStdDevIndicator,
-  calculateZScore as calculateZScoreIndicator,
+  calculateRegressionSlope,
+  calculateStandardDeviation,
+  calculateZScore,
 } from "./calculators/statistics";
 
-// Regime indicators
-export {
-  calculateATRP as calculateATRPIndicator,
-  calculateChoppiness as calculateChoppinessIndicator,
-  calculateEfficiencyRatio as calculateEfficiencyRatioIndicator,
-} from "./calculators/regime";
+export { calculateATRP, calculateChoppiness, calculateEfficiencyRatio } from "./calculators/regime";
 
-// Advanced indicators
 export {
-  calculateDVO as calculateDVOIndicator,
-  calculateKRI as calculateKRIIndicator,
-  calculateSTC as calculateSTCIndicator,
-  calculateVortexSpread as calculateVortexIndicator,
-  calculateVZO as calculateVZOIndicator,
+  calculateDVO,
+  calculateKRI,
+  calculateSTC,
+  calculateVortexSpread,
+  calculateVZO,
 } from "./calculators/advanced";
 
-// Quant indicators
 export {
-  calculateAroonOscillator as calculateAroonOscillatorIndicator,
-  calculateChaikinOscillator as calculateChaikinOscillatorIndicator,
-  calculateEaseOfMovement as calculateEOMIndicator,
-  calculateHistoricalVolatility as calculateHistoricalVolatilityIndicator,
-  calculatePPO as calculatePPOIndicator,
-  calculateStochRSI as calculateStochRSIIndicator,
-  calculateTRIX as calculateTRIXIndicator,
-  calculateVolumeOscillator as calculateVolumeOscillatorIndicator,
+  calculateAroonOscillator,
+  calculateChaikinOscillator,
+  calculateEaseOfMovement,
+  calculateHistoricalVolatility,
+  calculatePPO,
+  calculateStochRSI,
+  calculateTRIX,
+  calculateVolumeOscillator,
 } from "./calculators/quant";

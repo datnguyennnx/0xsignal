@@ -76,5 +76,8 @@ export function parseSymbol(symbol: string): NormalizedAsset {
   return { kind: "perp", coin: cleaned };
 }
 
-/** Canonical API identifier: strips stablecoin suffix (perps), preserves raw (spot). */
+/**
+ * Canonical API identifier: strips stablecoin suffix (perps), preserves raw (spot).
+ * Equality keys upper-case this value; display forms keep wire casing separately.
+ */
 export const normalizeSymbol = (symbol: string): string => parseSymbol(symbol).coin;

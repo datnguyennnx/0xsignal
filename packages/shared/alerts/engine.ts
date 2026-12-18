@@ -42,8 +42,12 @@ export function evaluate(rule: Rule, sample: Sample, now: number, state: RuleSta
       return settle(rule, now, active, outcome);
     }
     default:
-      return { state, fire: null };
+      return assertNever(rule);
   }
+}
+
+function assertNever(value: never): never {
+  throw new Error(`Unhandled rule kind: ${JSON.stringify(value)}`);
 }
 
 function hasExpired(rule: Rule, now: number): boolean {

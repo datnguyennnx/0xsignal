@@ -239,6 +239,16 @@ describe("rule guards", () => {
     expect(step.fire).toBeNull();
     expect(step.state).toBe(state);
   });
+
+  test("unknown rule kinds fail loudly", () => {
+    const rule = {
+      ...priceRule({ subject: "price:BTC", op: "gte", value: 100 }),
+      kind: "unknown",
+    } as unknown as Rule;
+    expect(() => evaluate(rule, { kind: "price", value: 101 }, T0, initialState())).toThrow(
+      /Unhandled rule kind/,
+    );
+  });
 });
 
 describe("liq proximity", () => {

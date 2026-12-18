@@ -43,7 +43,7 @@ export interface IndicatorConfig {
   readonly id: string;
   readonly name: string;
   readonly category: IndicatorCategory;
-  readonly description: string; // shortDescription
+  readonly description: string;
   readonly defaultParams: Record<string, number>;
   readonly params: readonly IndicatorParamDefinition[];
   readonly usage: IndicatorUsageInfo;
@@ -61,17 +61,11 @@ export interface ActiveIndicator {
   readonly color?: string;
 }
 
-/**
- * Indicator data point for line series
- */
 export interface IndicatorDataPoint {
   readonly time: number; // Unix timestamp
   readonly value: number;
 }
 
-/**
- * Band indicator data point (Bollinger, Keltner, Donchian)
- */
 export interface BandIndicatorDataPoint {
   readonly time: number;
   readonly upper: number;

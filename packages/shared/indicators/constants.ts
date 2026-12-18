@@ -1,55 +1,64 @@
 import type { ChartDataPoint } from "../types/chart";
+import {
+  ADVANCED_INDICATORS,
+  MOMENTUM_INDICATORS,
+  QUANT_INDICATORS,
+  REGIME_INDICATORS,
+  STATISTICS_INDICATORS,
+  TREND_INDICATORS,
+  VOLATILITY_INDICATORS,
+  VOLUME_INDICATORS,
+} from "./catalog";
 import type { BandIndicatorDataPoint, IndicatorConfig, IndicatorDataPoint } from "./types";
-import { AVAILABLE_INDICATORS } from "./config";
 import {
   calculateADLine,
   calculateADX,
-  calculateAO,
-  calculateAroonOscillatorIndicator,
   calculateATR,
-  calculateATRPIndicator,
+  calculateATRP,
+  calculateAroonOscillator,
+  calculateAwesomeOscillator,
   calculateBollingerBands,
   calculateCCI,
-  calculateChaikinOscillatorIndicator,
-  calculateChoppinessIndicator,
+  calculateChaikinOscillator,
+  calculateChoppiness,
   calculateCMF,
   calculateDonchianChannels,
-  calculateDVOIndicator,
-  calculateEfficiencyRatioIndicator,
+  calculateDVO,
+  calculateEaseOfMovement,
+  calculateEfficiencyRatio,
   calculateEMA,
-  calculateEOMIndicator,
-  calculateHMAIndicator,
-  calculateHistoricalVolatilityIndicator,
+  calculateHistoricalVolatility,
+  calculateHMA,
   calculateKeltnerChannels,
-  calculateKRIIndicator,
-  calculateLinRegSlopeIndicator,
+  calculateKRI,
   calculateMACDLine,
   calculateMFI,
   calculateMomentum,
   calculateNVI,
   calculateOBV,
   calculateParabolicSAR,
-  calculatePPOIndicator,
+  calculatePPO,
   calculatePVT,
   calculateROC,
+  calculateRegressionSlope,
   calculateRSI,
   calculateSMA,
-  calculateSTCIndicator,
-  calculateStdDevIndicator,
+  calculateStandardDeviation,
+  calculateSTC,
+  calculateStochRSI,
   calculateStochasticK,
-  calculateStochRSIIndicator,
   calculateSuperTrend,
-  calculateTRIXIndicator,
+  calculateTRIX,
   calculateTSI,
-  calculateUO,
-  calculateVortexIndicator,
-  calculateVolumeOscillatorIndicator,
+  calculateUltimateOscillator,
+  calculateVolumeOscillator,
+  calculateVortexSpread,
   calculateVWAP,
   calculateVWMA,
-  calculateVZOIndicator,
+  calculateVZO,
   calculateWilliamsR,
-  calculateWMAIndicator,
-  calculateZScoreIndicator,
+  calculateWMA,
+  calculateZScore,
 } from "./calculations";
 
 export const INDICATOR_OUTPUT = {
@@ -58,63 +67,75 @@ export const INDICATOR_OUTPUT = {
   LINE: "line" as const,
 } as const;
 
-export const INDICATOR_TYPE = {
-  SMA: "sma",
-  EMA: "ema",
-  WMA: "wma",
-  HMA: "hma",
-  VWMA: "vwma",
-  VWAP: "vwap",
-  SUPER_TREND: "superTrend",
-  PARABOLIC_SAR: "parabolicSAR",
-  ADX: "adx",
-  RSI: "rsi",
-  MACD: "macd",
-  STOCHASTIC: "stochastic",
-  AO: "ao",
-  UO: "uo",
-  WILLIAMS_R: "williamsR",
-  CCI: "cci",
-  ROC: "roc",
-  MOMENTUM: "momentum",
-  TSI: "tsi",
-  ZSCORE: "zscore",
-  STDDEV: "stddev",
-  LIN_REG_SLOPE: "linRegSlope",
-  ATRP: "atrp",
-  CHOP: "chop",
-  EFFICIENCY_RATIO: "efficiencyRatio",
-  STC: "stc",
-  DVO: "dvo",
-  KRI: "kri",
-  VZO: "vzo",
-  VORTEX: "vortex",
-  PPO: "ppo",
-  TRIX: "trix",
-  STOCH_RSI: "stochRsi",
-  VOLUME_OSC: "volumeOsc",
-  CHAIKIN_OSC: "chaikinOsc",
-  EOM: "eom",
-  HIST_VOL: "histVol",
-  AROON_OSC: "aroonOsc",
-  ATR: "atr",
-  OBV: "obv",
-  MFI: "mfi",
-  PVT: "pvt",
-  NVI: "nvi",
-  CMF: "cmf",
-  AD_LINE: "adLine",
-  BOLLINGER_BANDS: "bollingerBands",
-  KELTNER_CHANNELS: "keltnerChannels",
-  DONCHIAN_CHANNELS: "donchianChannels",
-} as const;
+const INDICATOR_CATALOG = [
+  ...TREND_INDICATORS,
+  ...VOLATILITY_INDICATORS,
+  ...MOMENTUM_INDICATORS,
+  ...VOLUME_INDICATORS,
+  ...STATISTICS_INDICATORS,
+  ...REGIME_INDICATORS,
+  ...ADVANCED_INDICATORS,
+  ...QUANT_INDICATORS,
+] as const satisfies readonly IndicatorConfig[];
 
-export type IndicatorType = (typeof INDICATOR_TYPE)[keyof typeof INDICATOR_TYPE];
+export const AVAILABLE_INDICATORS: IndicatorConfig[] = [...INDICATOR_CATALOG];
 
-export type BandIndicatorType =
-  | typeof INDICATOR_TYPE.BOLLINGER_BANDS
-  | typeof INDICATOR_TYPE.KELTNER_CHANNELS
-  | typeof INDICATOR_TYPE.DONCHIAN_CHANNELS;
+type ScreamingSnake<
+  S extends string,
+  Prev extends string = "",
+  Acc extends string = "",
+> = S extends `${infer Head}${infer Tail}`
+  ? Head extends Uppercase<Head>
+    ? Head extends Lowercase<Head>
+      ? ScreamingSnake<Tail, Head, `${Acc}${Head}`>
+      : ScreamingSnake<
+          Tail,
+          Head,
+          Prev extends ""
+            ? `${Acc}${Head}`
+            : Prev extends Lowercase<Prev>
+              ? `${Acc}_${Head}`
+              : `${Acc}${Head}`
+        >
+    : ScreamingSnake<Tail, Head, `${Acc}${Uppercase<Head>}`>
+  : Acc;
+
+const toIndicatorTypeKey = (id: string): string =>
+  id
+    .replaceAll(/[A-Z]/g, (letter: string, offset: number) =>
+      offset > 0 && /[a-z]/.test(id[offset - 1] ?? "") ? `_${letter}` : letter,
+    )
+    .toUpperCase();
+
+type IndicatorId = (typeof INDICATOR_CATALOG)[number]["id"];
+
+export type IndicatorType = IndicatorId;
+
+type IndicatorTypeMap = { readonly [Id in IndicatorId as ScreamingSnake<Id>]: Id };
+
+const isIndicatorTypeMap = (
+  value: Record<string, IndicatorId>,
+): value is Record<string, IndicatorId> & IndicatorTypeMap =>
+  Object.keys(value).length === INDICATOR_CATALOG.length &&
+  INDICATOR_CATALOG.every((indicator) => value[toIndicatorTypeKey(indicator.id)] === indicator.id);
+
+const buildIndicatorType = (): IndicatorTypeMap => {
+  const entries: Record<string, IndicatorId> = {};
+  for (const indicator of INDICATOR_CATALOG) {
+    entries[toIndicatorTypeKey(indicator.id)] = indicator.id;
+  }
+  if (!isIndicatorTypeMap(entries)) {
+    throw new Error("Indicator type map is incomplete");
+  }
+  return entries;
+};
+
+export const INDICATOR_TYPE: IndicatorTypeMap = buildIndicatorType();
+
+export type BandIndicatorType = Extract<
+  (typeof INDICATOR_CATALOG)[number],
+  { readonly output: typeof INDICATOR_OUTPUT.BAND }
+>["id"];
 
 export type LineIndicatorType = Exclude<IndicatorType, BandIndicatorType>;
 
@@ -149,8 +170,8 @@ export type IndicatorDefinition = LineIndicatorDefinition | BandIndicatorDefinit
 const LINE_CALCULATORS: Record<LineIndicatorType, LineCalculator> = {
   [INDICATOR_TYPE.SMA]: (data, params) => calculateSMA(data, params.period),
   [INDICATOR_TYPE.EMA]: (data, params) => calculateEMA(data, params.period),
-  [INDICATOR_TYPE.WMA]: (data, params) => calculateWMAIndicator(data, params.period),
-  [INDICATOR_TYPE.HMA]: (data, params) => calculateHMAIndicator(data, params.period),
+  [INDICATOR_TYPE.WMA]: (data, params) => calculateWMA(data, params.period),
+  [INDICATOR_TYPE.HMA]: (data, params) => calculateHMA(data, params.period),
   [INDICATOR_TYPE.VWMA]: (data, params) => calculateVWMA(data, params.period),
   [INDICATOR_TYPE.VWAP]: (data) => calculateVWAP(data),
   [INDICATOR_TYPE.SUPER_TREND]: (data, params) =>
@@ -162,42 +183,39 @@ const LINE_CALCULATORS: Record<LineIndicatorType, LineCalculator> = {
   [INDICATOR_TYPE.MACD]: (data, params) =>
     calculateMACDLine(data, params.fast, params.slow, calculateEMA),
   [INDICATOR_TYPE.STOCHASTIC]: (data, params) => calculateStochasticK(data, params.period),
-  [INDICATOR_TYPE.AO]: (data, params) => calculateAO(data, params.fast, params.slow),
+  [INDICATOR_TYPE.AO]: (data, params) => calculateAwesomeOscillator(data, params.fast, params.slow),
   [INDICATOR_TYPE.UO]: (data, params) =>
-    calculateUO(data, params.short, params.medium, params.long),
+    calculateUltimateOscillator(data, params.short, params.medium, params.long),
   [INDICATOR_TYPE.WILLIAMS_R]: (data, params) => calculateWilliamsR(data, params.period),
   [INDICATOR_TYPE.CCI]: (data, params) => calculateCCI(data, params.period),
   [INDICATOR_TYPE.ROC]: (data, params) => calculateROC(data, params.period),
   [INDICATOR_TYPE.MOMENTUM]: (data, params) => calculateMomentum(data, params.period),
   [INDICATOR_TYPE.TSI]: (data, params) => calculateTSI(data, params.longPeriod, params.shortPeriod),
-  [INDICATOR_TYPE.ZSCORE]: (data, params) => calculateZScoreIndicator(data, params.period),
-  [INDICATOR_TYPE.STDDEV]: (data, params) => calculateStdDevIndicator(data, params.period),
-  [INDICATOR_TYPE.LIN_REG_SLOPE]: (data, params) =>
-    calculateLinRegSlopeIndicator(data, params.period),
-  [INDICATOR_TYPE.ATRP]: (data, params) => calculateATRPIndicator(data, params.period),
-  [INDICATOR_TYPE.CHOP]: (data, params) => calculateChoppinessIndicator(data, params.period),
+  [INDICATOR_TYPE.ZSCORE]: (data, params) => calculateZScore(data, params.period),
+  [INDICATOR_TYPE.STDDEV]: (data, params) => calculateStandardDeviation(data, params.period),
+  [INDICATOR_TYPE.LIN_REG_SLOPE]: (data, params) => calculateRegressionSlope(data, params.period),
+  [INDICATOR_TYPE.ATRP]: (data, params) => calculateATRP(data, params.period),
+  [INDICATOR_TYPE.CHOP]: (data, params) => calculateChoppiness(data, params.period),
   [INDICATOR_TYPE.EFFICIENCY_RATIO]: (data, params) =>
-    calculateEfficiencyRatioIndicator(data, params.period),
+    calculateEfficiencyRatio(data, params.period),
   [INDICATOR_TYPE.STC]: (data, params) =>
-    calculateSTCIndicator(data, params.fast, params.slow, params.cycle, params.smooth),
-  [INDICATOR_TYPE.DVO]: (data, params) =>
-    calculateDVOIndicator(data, params.maPeriod, params.rankPeriod),
-  [INDICATOR_TYPE.KRI]: (data, params) => calculateKRIIndicator(data, params.period),
-  [INDICATOR_TYPE.VZO]: (data, params) => calculateVZOIndicator(data, params.period),
-  [INDICATOR_TYPE.VORTEX]: (data, params) => calculateVortexIndicator(data, params.period),
-  [INDICATOR_TYPE.PPO]: (data, params) => calculatePPOIndicator(data, params.fast, params.slow),
-  [INDICATOR_TYPE.TRIX]: (data, params) => calculateTRIXIndicator(data, params.period),
+    calculateSTC(data, params.fast, params.slow, params.cycle, params.smooth),
+  [INDICATOR_TYPE.DVO]: (data, params) => calculateDVO(data, params.maPeriod, params.rankPeriod),
+  [INDICATOR_TYPE.KRI]: (data, params) => calculateKRI(data, params.period),
+  [INDICATOR_TYPE.VZO]: (data, params) => calculateVZO(data, params.period),
+  [INDICATOR_TYPE.VORTEX]: (data, params) => calculateVortexSpread(data, params.period),
+  [INDICATOR_TYPE.PPO]: (data, params) => calculatePPO(data, params.fast, params.slow),
+  [INDICATOR_TYPE.TRIX]: (data, params) => calculateTRIX(data, params.period),
   [INDICATOR_TYPE.STOCH_RSI]: (data, params) =>
-    calculateStochRSIIndicator(data, params.rsiPeriod, params.stochPeriod, params.smoothK),
+    calculateStochRSI(data, params.rsiPeriod, params.stochPeriod, params.smoothK),
   [INDICATOR_TYPE.VOLUME_OSC]: (data, params) =>
-    calculateVolumeOscillatorIndicator(data, params.short, params.long),
+    calculateVolumeOscillator(data, params.short, params.long),
   [INDICATOR_TYPE.CHAIKIN_OSC]: (data, params) =>
-    calculateChaikinOscillatorIndicator(data, params.fast, params.slow),
-  [INDICATOR_TYPE.EOM]: (data, params) => calculateEOMIndicator(data, params.period),
+    calculateChaikinOscillator(data, params.fast, params.slow),
+  [INDICATOR_TYPE.EOM]: (data, params) => calculateEaseOfMovement(data, params.period),
   [INDICATOR_TYPE.HIST_VOL]: (data, params) =>
-    calculateHistoricalVolatilityIndicator(data, params.period, params.annualization),
-  [INDICATOR_TYPE.AROON_OSC]: (data, params) =>
-    calculateAroonOscillatorIndicator(data, params.period),
+    calculateHistoricalVolatility(data, params.period, params.annualization),
+  [INDICATOR_TYPE.AROON_OSC]: (data, params) => calculateAroonOscillator(data, params.period),
   [INDICATOR_TYPE.ATR]: (data, params) => calculateATR(data, params.period),
   [INDICATOR_TYPE.OBV]: (data) => calculateOBV(data),
   [INDICATOR_TYPE.MFI]: (data, params) => calculateMFI(data, params.period),
@@ -216,41 +234,50 @@ const BAND_CALCULATORS: Record<BandIndicatorType, BandCalculator> = {
     calculateDonchianChannels(data, params.period),
 };
 
-const INDICATOR_TYPE_IDS = new Set<string>(Object.values(INDICATOR_TYPE));
-
-const isIndicatorType = (id: string): id is IndicatorType => INDICATOR_TYPE_IDS.has(id);
-
-const isBandIndicatorType = (id: IndicatorType): id is BandIndicatorType =>
-  id === INDICATOR_TYPE.BOLLINGER_BANDS ||
-  id === INDICATOR_TYPE.KELTNER_CHANNELS ||
-  id === INDICATOR_TYPE.DONCHIAN_CHANNELS;
-
 const isCompleteRegistry = (
   registry: object,
 ): registry is Record<IndicatorType, IndicatorDefinition> =>
   Object.values(INDICATOR_TYPE).every((id) => Object.hasOwn(registry, id));
 
+const isBandIndicatorType = (id: IndicatorType): id is BandIndicatorType =>
+  Object.hasOwn(BAND_CALCULATORS, id);
+
+const isLineIndicatorType = (id: IndicatorType): id is LineIndicatorType =>
+  Object.hasOwn(LINE_CALCULATORS, id);
+
+const buildDefinition = (catalog: (typeof INDICATOR_CATALOG)[number]): IndicatorDefinition => {
+  const id: IndicatorType = catalog.id;
+  const output = catalog.output;
+  if (output === INDICATOR_OUTPUT.BAND) {
+    if (!isBandIndicatorType(id)) {
+      throw new Error(`Indicator "${id}" has band output but no band calculator`);
+    }
+    const calculate = BAND_CALCULATORS[id];
+    if (calculate === undefined) {
+      throw new Error(`Indicator "${id}" has band output but no band calculator`);
+    }
+    return { id, output, catalog, calculate };
+  }
+  if (!isLineIndicatorType(id)) {
+    throw new Error(`Indicator "${id}" has no line calculator`);
+  }
+  const calculate = LINE_CALCULATORS[id];
+  if (calculate === undefined) {
+    throw new Error(`Indicator "${id}" has no line calculator`);
+  }
+  return { id, output, catalog, calculate };
+};
+
 const buildRegistry = (): Record<IndicatorType, IndicatorDefinition> => {
   const entries: [IndicatorType, IndicatorDefinition][] = [];
-  for (const catalog of AVAILABLE_INDICATORS) {
-    if (!isIndicatorType(catalog.id)) {
-      throw new Error(`Unknown indicator id "${catalog.id}" in catalog`);
+  const seen = new Set<IndicatorType>();
+  for (const catalog of INDICATOR_CATALOG) {
+    const id: IndicatorType = catalog.id;
+    if (seen.has(id)) {
+      throw new Error(`Duplicate indicator id "${id}" in catalog`);
     }
-    const id = catalog.id;
-    if (isBandIndicatorType(id)) {
-      if (catalog.output !== INDICATOR_OUTPUT.BAND) {
-        throw new Error(`Indicator "${id}" is registered as band but catalog output is not band`);
-      }
-      entries.push([
-        id,
-        { id, output: INDICATOR_OUTPUT.BAND, catalog, calculate: BAND_CALCULATORS[id] },
-      ]);
-      continue;
-    }
-    if (catalog.output === INDICATOR_OUTPUT.BAND) {
-      throw new Error(`Indicator "${id}" has band catalog output but no band calculator`);
-    }
-    entries.push([id, { id, output: catalog.output, catalog, calculate: LINE_CALCULATORS[id] }]);
+    seen.add(id);
+    entries.push([id, buildDefinition(catalog)]);
   }
   const registry = Object.fromEntries(entries);
   if (!isCompleteRegistry(registry)) {

@@ -1,7 +1,7 @@
 import type { IndicatorConfig } from "../types";
 import { intParam } from "./params";
 
-export const REGIME_INDICATORS: IndicatorConfig[] = [
+export const REGIME_INDICATORS = [
   {
     id: "atrp",
     name: "Average True Range Percentage",
@@ -88,4 +88,4 @@ export const REGIME_INDICATORS: IndicatorConfig[] = [
     allowMultiple: false,
     overlayOnPrice: false,
   },
-];
+] as const satisfies readonly IndicatorConfig[];

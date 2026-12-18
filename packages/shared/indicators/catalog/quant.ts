@@ -1,7 +1,7 @@
 import type { IndicatorConfig } from "../types";
 import { intParam } from "./params";
 
-export const QUANT_INDICATORS: IndicatorConfig[] = [
+export const QUANT_INDICATORS = [
   {
     id: "ppo",
     name: "Percentage Price Oscillator",
@@ -232,4 +232,4 @@ export const QUANT_INDICATORS: IndicatorConfig[] = [
     allowMultiple: false,
     overlayOnPrice: false,
   },
-];
+] as const satisfies readonly IndicatorConfig[];

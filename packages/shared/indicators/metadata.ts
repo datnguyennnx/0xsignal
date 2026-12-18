@@ -1,22 +1,22 @@
 import { getIndicatorBaseId } from "./config";
-import { INDICATOR_OUTPUT, INDICATOR_REGISTRY } from "./constants";
+import { INDICATOR_OUTPUT, INDICATOR_REGISTRY, INDICATOR_REGISTRY_BY_ID } from "./constants";
+import type { IndicatorOutputType } from "./types";
 
 const definitions = Object.values(INDICATOR_REGISTRY);
 
-export const BAND_INDICATOR_IDS: string[] = definitions
-  .filter((definition) => definition.catalog.output === INDICATOR_OUTPUT.BAND)
-  .map((definition) => definition.id);
+const idsWithOutput = (output: IndicatorOutputType): string[] =>
+  definitions
+    .filter((definition) => definition.output === output)
+    .map((definition) => definition.id);
 
-export const HISTOGRAM_INDICATOR_IDS: string[] = definitions
-  .filter((definition) => definition.catalog.output === INDICATOR_OUTPUT.HISTOGRAM)
-  .map((definition) => definition.id);
+export const BAND_INDICATOR_IDS: string[] = idsWithOutput(INDICATOR_OUTPUT.BAND);
+export const HISTOGRAM_INDICATOR_IDS: string[] = idsWithOutput(INDICATOR_OUTPUT.HISTOGRAM);
 
-export const isBandIndicator = (indicatorId: string): boolean => {
-  const baseId = getIndicatorBaseId(indicatorId);
-  return BAND_INDICATOR_IDS.includes(baseId);
-};
+const hasOutput = (indicatorId: string, output: IndicatorOutputType): boolean =>
+  INDICATOR_REGISTRY_BY_ID.get(getIndicatorBaseId(indicatorId))?.output === output;
 
-export const isHistogramIndicator = (indicatorId: string): boolean => {
-  const baseId = getIndicatorBaseId(indicatorId);
-  return HISTOGRAM_INDICATOR_IDS.includes(baseId);
-};
+export const isBandIndicator = (indicatorId: string): boolean =>
+  hasOutput(indicatorId, INDICATOR_OUTPUT.BAND);
+
+export const isHistogramIndicator = (indicatorId: string): boolean =>
+  hasOutput(indicatorId, INDICATOR_OUTPUT.HISTOGRAM);

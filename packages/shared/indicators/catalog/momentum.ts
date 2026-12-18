@@ -1,7 +1,7 @@
 import type { IndicatorConfig } from "../types";
 import { intParam } from "./params";
 
-export const MOMENTUM_INDICATORS: IndicatorConfig[] = [
+export const MOMENTUM_INDICATORS = [
   {
     id: "rsi",
     name: "Relative Strength Index",
@@ -299,4 +299,4 @@ export const MOMENTUM_INDICATORS: IndicatorConfig[] = [
     allowMultiple: false,
     overlayOnPrice: false,
   },
-];
+] as const satisfies readonly IndicatorConfig[];

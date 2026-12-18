@@ -1,7 +1,7 @@
 import type { IndicatorConfig } from "../types";
 import { intParam } from "./params";
 
-export const VOLUME_INDICATORS: IndicatorConfig[] = [
+export const VOLUME_INDICATORS = [
   {
     id: "vwap",
     name: "Volume Weighted Average Price",
@@ -198,4 +198,4 @@ export const VOLUME_INDICATORS: IndicatorConfig[] = [
     allowMultiple: false,
     overlayOnPrice: false,
   },
-];
+] as const satisfies readonly IndicatorConfig[];

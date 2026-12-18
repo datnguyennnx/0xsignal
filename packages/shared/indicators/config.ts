@@ -1,13 +1,6 @@
 /// <reference lib="es2023.array" />
+import { AVAILABLE_INDICATORS, INDICATOR_REGISTRY_BY_ID } from "./constants";
 import type { IndicatorConfig } from "./types";
-import { TREND_INDICATORS } from "./catalog/trend";
-import { MOMENTUM_INDICATORS } from "./catalog/momentum";
-import { VOLATILITY_INDICATORS } from "./catalog/volatility";
-import { VOLUME_INDICATORS } from "./catalog/volume";
-import { STATISTICS_INDICATORS } from "./catalog/statistics";
-import { REGIME_INDICATORS } from "./catalog/regime";
-import { ADVANCED_INDICATORS } from "./catalog/advanced";
-import { QUANT_INDICATORS } from "./catalog/quant";
 
 export type {
   IndicatorConfig,
@@ -18,18 +11,7 @@ export type {
   IndicatorUsageInfo,
 } from "./types";
 
-export const AVAILABLE_INDICATORS: IndicatorConfig[] = [
-  ...TREND_INDICATORS,
-  ...VOLATILITY_INDICATORS,
-  ...MOMENTUM_INDICATORS,
-  ...VOLUME_INDICATORS,
-  ...STATISTICS_INDICATORS,
-  ...REGIME_INDICATORS,
-  ...ADVANCED_INDICATORS,
-  ...QUANT_INDICATORS,
-];
-
-const INDICATOR_MAP = new Map(AVAILABLE_INDICATORS.map((indicator) => [indicator.id, indicator]));
+export { AVAILABLE_INDICATORS };
 
 const quantize = (value: number, step: number): number => {
   const decimals = step.toString().includes(".") ? step.toString().split(".")[1].length : 0;
@@ -41,9 +23,8 @@ const clamp = (value: number, min: number, max: number): number =>
 
 export const getIndicatorBaseId = (id: string): string => id.split("-")[0];
 
-export const getIndicatorConfigById = (id: string): IndicatorConfig | undefined => {
-  return INDICATOR_MAP.get(getIndicatorBaseId(id));
-};
+export const getIndicatorConfigById = (id: string): IndicatorConfig | undefined =>
+  INDICATOR_REGISTRY_BY_ID.get(getIndicatorBaseId(id))?.catalog;
 
 export const normalizeIndicatorParams = (
   config: IndicatorConfig,

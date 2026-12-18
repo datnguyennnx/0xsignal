@@ -1,7 +1,7 @@
 import type { IndicatorConfig } from "../types";
 import { intParam } from "./params";
 
-export const STATISTICS_INDICATORS: IndicatorConfig[] = [
+export const STATISTICS_INDICATORS = [
   {
     id: "zscore",
     name: "Z-Score",
@@ -86,4 +86,4 @@ export const STATISTICS_INDICATORS: IndicatorConfig[] = [
     allowMultiple: false,
     overlayOnPrice: false,
   },
-];
+] as const satisfies readonly IndicatorConfig[];

@@ -1,7 +1,7 @@
 import type { IndicatorConfig } from "../types";
 import { intParam, floatParam } from "./params";
 
-export const VOLATILITY_INDICATORS: IndicatorConfig[] = [
+export const VOLATILITY_INDICATORS = [
   {
     id: "bollingerBands",
     name: "Bollinger Bands",
@@ -129,4 +129,4 @@ export const VOLATILITY_INDICATORS: IndicatorConfig[] = [
     allowMultiple: false,
     overlayOnPrice: false,
   },
-];
+] as const satisfies readonly IndicatorConfig[];

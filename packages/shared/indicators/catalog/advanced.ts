@@ -1,7 +1,7 @@
 import type { IndicatorConfig } from "../types";
 import { intParam } from "./params";
 
-export const ADVANCED_INDICATORS: IndicatorConfig[] = [
+export const ADVANCED_INDICATORS = [
   {
     id: "stc",
     name: "Schaff Trend Cycle",
@@ -152,4 +152,4 @@ export const ADVANCED_INDICATORS: IndicatorConfig[] = [
     allowMultiple: false,
     overlayOnPrice: false,
   },
-];
+] as const satisfies readonly IndicatorConfig[];

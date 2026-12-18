@@ -66,4 +66,9 @@ describe("normalizeSymbol", () => {
   test("returns the dex-prefixed builder coin", () => {
     expect(normalizeSymbol("xyz:yeeti")).toBe("xyz:YEETI");
   });
+
+  test("collapses wire whitespace and noise for equality keys", () => {
+    expect(normalizeSymbol("  b t c \n")).toBe("BTC");
+    expect(normalizeSymbol("kPEPE")).toBe("KPEPE");
+  });
 });
