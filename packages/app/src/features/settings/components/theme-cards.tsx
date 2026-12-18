@@ -4,6 +4,7 @@ import { cn } from "cn";
 import type { ThemeMode, ThemePreference } from "@/lib/apply-theme";
 import { SELECTED_CARD_CLASS } from "@/lib/state-classes";
 import { useAppStore } from "@/stores/use-app-store";
+import { THEME_CHOICES } from "@/features/settings/settings-definitions";
 
 interface PreviewSkeletonProps {
   tone: ThemeMode;
@@ -97,22 +98,28 @@ export function ThemeCards() {
       aria-label="Theme"
       className="grid w-full max-w-(--theme-card-max) grid-cols-3 gap-inline"
     >
-      <ThemeCard value="light" label="Light" theme={theme} handleThemeChange={setTheme}>
-        <PreviewSkeleton tone="light" />
-      </ThemeCard>
-      <ThemeCard value="dark" label="Dark" theme={theme} handleThemeChange={setTheme}>
-        <PreviewSkeleton tone="dark" />
-      </ThemeCard>
-      <ThemeCard value="system" label="System" theme={theme} handleThemeChange={setTheme}>
-        <div className="flex h-full w-full">
-          <div className="h-full w-1/2">
-            <PreviewSkeleton tone="light" />
-          </div>
-          <div className="h-full w-1/2">
-            <PreviewSkeleton tone="dark" />
-          </div>
-        </div>
-      </ThemeCard>
+      {THEME_CHOICES.map((option) => (
+        <ThemeCard
+          key={option.value}
+          value={option.value}
+          label={option.label}
+          theme={theme}
+          handleThemeChange={setTheme}
+        >
+          {option.preview === "split" ? (
+            <div className="flex h-full w-full">
+              <div className="h-full w-1/2">
+                <PreviewSkeleton tone="light" />
+              </div>
+              <div className="h-full w-1/2">
+                <PreviewSkeleton tone="dark" />
+              </div>
+            </div>
+          ) : (
+            <PreviewSkeleton tone={option.preview} />
+          )}
+        </ThemeCard>
+      ))}
     </div>
   );
 }

@@ -9,8 +9,13 @@ import { Slider } from "@/components/ui/slider";
 
 import {
   RESET_ALL_SETTINGS,
+  SETTINGS_SCREEN_RESETS,
+  applyChoiceValue,
+} from "@/features/settings/settings-actions";
+import {
   SETTINGS_ALL_SCREENS,
   SETTINGS_SCREENS,
+  isSettingsScreenPristine,
   screenValue,
   type SettingsAction,
   type SettingsChoiceItem,
@@ -18,8 +23,7 @@ import {
   type SettingsScreen,
   type SettingsScreenId,
   type SettingsSnapshot,
-} from "@/features/settings/settings-schema";
-import { DEFAULT_APPEARANCE } from "@/lib/appearance";
+} from "@/features/settings/settings-definitions";
 import { animateRoute } from "@/lib/motion/route-motion";
 
 import { ConfirmSheet } from "./mobile-settings-sheet";
@@ -46,12 +50,6 @@ const TITLE_CLASS =
 const RESET_CLASS =
   "focus-ring motion-row select-none flex min-h-[3.25rem] w-full items-center rounded-[0.75rem] px-[1rem] text-left text-(length:--sheet-title) leading-(--line-height-title) text-semantic-danger-text hover:bg-(--control-hover-bg) active:bg-(--control-hover-bg)";
 const FOOTER_CLASS = "px-[1rem] text-(length:--text-body) leading-[1.125rem] text-muted-foreground";
-
-const MARKET_SWATCH_CLASS: Record<string, readonly [string, string]> = {
-  default: ["bg-(--market-up)", "bg-(--market-down)"],
-  swapped: ["bg-(--market-down)", "bg-(--market-up)"],
-  colorblind: ["bg-(--market-cb-up)", "bg-(--market-cb-down)"],
-};
 
 function ResetRow({
   action,
@@ -140,7 +138,7 @@ function ScaleStopRow({ item, snapshot }: InlineChoiceProps) {
           const nextIndex = typeof next === "number" ? next : (next[0] ?? index);
           const option = item.options[nextIndex];
           if (option === undefined || nextIndex === index) return;
-          item.apply(option.value);
+          applyChoiceValue(item.field, option.value);
         }}
       />
       <div aria-hidden="true" className="flex justify-between gap-2">
@@ -175,15 +173,15 @@ function SegmentedChoiceRow({ item, snapshot }: InlineChoiceProps) {
         value={snapshot[item.field]}
         options={item.options}
         onValueChange={(next) => {
-          item.apply(next);
+          applyChoiceValue(item.field, next);
         }}
       />
     </div>
   );
 }
 
-function MarketSwatch({ value }: { readonly value: string }) {
-  const [gain, loss] = MARKET_SWATCH_CLASS[value] ?? MARKET_SWATCH_CLASS.default ?? ["", ""];
+function MarketSwatch({ swatch }: { readonly swatch: readonly [string, string] }) {
+  const [gain, loss] = swatch;
   return (
     <span
       aria-hidden="true"
@@ -197,12 +195,12 @@ function MarketSwatch({ value }: { readonly value: string }) {
 }
 
 function pickerOptions(item: SettingsChoiceItem): readonly PickerOption[] {
-  if (item.field !== "marketColors") return item.options;
-  return item.options.map((option) => ({
-    value: option.value,
-    label: option.label,
-    leading: <MarketSwatch value={option.value} />,
-  }));
+  return item.options.map((option) => {
+    const swatch = option.swatch;
+    return swatch === undefined
+      ? { value: option.value, label: option.label }
+      : { value: option.value, label: option.label, leading: <MarketSwatch swatch={swatch} /> };
+  });
 }
 
 function MenuChoiceRow({ item, snapshot }: InlineChoiceProps) {
@@ -227,7 +225,7 @@ function MenuChoiceRow({ item, snapshot }: InlineChoiceProps) {
         aria-describedby={hintId}
         className={FIELD_TRIGGER_CLASS}
         onChange={(next) => {
-          item.apply(next);
+          applyChoiceValue(item.field, next);
         }}
       />
       <p
@@ -242,10 +240,8 @@ function MenuChoiceRow({ item, snapshot }: InlineChoiceProps) {
 }
 
 function InlineChoiceRow({ item, snapshot }: InlineChoiceProps) {
-  if (item.field === "uiScale") return <ScaleStopRow item={item} snapshot={snapshot} />;
-  if (item.field === "materialPreset" || item.field === "marketColors") {
-    return <MenuChoiceRow item={item} snapshot={snapshot} />;
-  }
+  if (item.control === "scale") return <ScaleStopRow item={item} snapshot={snapshot} />;
+  if (item.control === "menu") return <MenuChoiceRow item={item} snapshot={snapshot} />;
   return <SegmentedChoiceRow item={item} snapshot={snapshot} />;
 }
 
@@ -259,13 +255,10 @@ interface ScreenViewProps {
 function ScreenView({ screen, snapshot, onBack, onOpenScreen }: ScreenViewProps) {
   const [confirmingReset, setConfirmingReset] = useState(false);
   const parent = screen.parent;
-  const reset = screen.group.reset;
-  const displayIsPristine =
-    snapshot.density === DEFAULT_APPEARANCE.density &&
-    snapshot.uiScale === DEFAULT_APPEARANCE.uiScale &&
-    snapshot.radius === DEFAULT_APPEARANCE.radius &&
-    snapshot.marketColors === DEFAULT_APPEARANCE.marketColors;
-  const showReset = screen.id !== "display" || !displayIsPristine;
+  const reset = SETTINGS_SCREEN_RESETS[screen.id];
+  const confirmMessage = screen.confirmResetMessage;
+  const showReset =
+    screen.hideResetWhenPristine !== true || !isSettingsScreenPristine(screen, snapshot);
 
   const goBack = (): void => {
     if (parent === undefined) {
@@ -308,20 +301,20 @@ function ScreenView({ screen, snapshot, onBack, onOpenScreen }: ScreenViewProps)
         {showReset ? (
           <ResetRow
             action={reset}
-            {...(screen.id === "display"
-              ? {
+            {...(confirmMessage === undefined
+              ? {}
+              : {
                   onActivate: () => {
                     setConfirmingReset(true);
                   },
-                }
-              : {})}
+                })}
           />
         ) : null}
-        {confirmingReset ? (
+        {confirmMessage !== undefined && confirmingReset ? (
           <ConfirmSheet
-            title="Reset display?"
-            message="Spacing, text size, corners and market colors return to their defaults."
-            confirmLabel="Reset display"
+            title={`${reset.label}?`}
+            message={confirmMessage}
+            confirmLabel={reset.label}
             onConfirm={() => {
               reset.run();
               setConfirmingReset(false);

@@ -5,7 +5,10 @@ import {
   SETTINGS_NAV_ITEMS,
   type SettingsTab,
 } from "@/features/settings/components/settings-nav-model";
-import { isSettingsScreenId, type SettingsScreenId } from "@/features/settings/settings-schema";
+import {
+  isSettingsScreenId,
+  type SettingsScreenId,
+} from "@/features/settings/settings-definitions";
 import { SettingsNav } from "@/features/settings/components/settings-nav";
 import { MobileSettings } from "@/features/settings/mobile/mobile-settings";
 import { Tabs, TabsContent } from "@/components/ui/tabs";

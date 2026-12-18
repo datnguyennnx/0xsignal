@@ -2,7 +2,8 @@ import { RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
-import { INTERFACE_GROUPS, RESET_ALL_SETTINGS } from "@/features/settings/settings-schema";
+import { RESET_ALL_SETTINGS } from "@/features/settings/settings-actions";
+import { INTERFACE_GROUPS } from "@/features/settings/settings-definitions";
 import { SettingsGroup } from "./field-kit";
 import { DataGroup, LayoutGroup, LightingGroup } from "./interface-layout-groups";
 import { MaterialGroup } from "./interface-material-groups";

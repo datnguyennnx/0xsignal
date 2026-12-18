@@ -2,13 +2,9 @@ import { Monitor } from "lucide-react";
 import { cn } from "cn";
 import { useId } from "react";
 
+import { THEME_CHOICES } from "@/features/settings/settings-definitions";
 import type { ThemeMode } from "@/lib/apply-theme";
 import { useAppStore } from "@/stores/use-app-store";
-
-const MODE_OPTIONS: readonly { readonly value: ThemeMode; readonly label: string }[] = [
-  { value: "light", label: "Light" },
-  { value: "dark", label: "Dark" },
-];
 
 const TONE_CLASS = {
   bezel: "bg-(--surface-inset)",
@@ -59,7 +55,6 @@ export function ThemeSelector() {
   const systemTheme = useAppStore((state) => state.systemTheme);
   const setTheme = useAppStore((state) => state.setTheme);
   const resolved: ThemeMode = theme === "system" ? systemTheme : theme;
-  const systemChecked = theme === "system";
 
   return (
     <section
@@ -71,32 +66,87 @@ export function ThemeSelector() {
         Theme
       </h2>
       <div role="radiogroup" aria-label="Theme" className="grid grid-cols-2 gap-2">
-        {MODE_OPTIONS.map(({ value, label }) => {
-          const checked = theme === value;
+        {THEME_CHOICES.map((option) => {
+          const checked = theme === option.value;
+          if (option.preview === "split") {
+            return (
+              <label key={option.value} className="col-span-2 flex cursor-pointer items-center">
+                <input
+                  type="radio"
+                  name="mobile-theme"
+                  value={option.value}
+                  checked={checked}
+                  onChange={() => {
+                    setTheme(option.value);
+                  }}
+                  className="peer sr-only"
+                />
+                <span
+                  data-theme-card={option.value}
+                  data-selected={checked ? "true" : undefined}
+                  className={cn(
+                    "focus-peer flex w-full items-center gap-3 rounded-panel bg-(--surface-base) px-[1rem] py-3 ring-1 ring-border/40 transition-[background-color,box-shadow] duration-(--dur-fast) ease-standard",
+                    checked ? CARD_SELECTED_CLASS : "hover:bg-(--control-hover-bg)",
+                  )}
+                >
+                  <Monitor aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+                  <span className="min-w-0 flex-1">
+                    <span
+                      data-slot="mobile-theme-label"
+                      className={cn(
+                        "block text-[0.875rem] leading-tight text-foreground",
+                        checked && "font-semibold",
+                      )}
+                    >
+                      {option.label}
+                    </span>
+                    <span className="block text-[0.75rem] leading-snug text-muted-foreground">
+                      Follows this device · {resolved === "dark" ? "Dark" : "Light"} now
+                    </span>
+                  </span>
+                  <span
+                    aria-hidden="true"
+                    data-slot="mobile-theme-system-indicator"
+                    className={cn(
+                      "flex size-5 shrink-0 items-center justify-center rounded-full transition-colors duration-(--dur-fast)",
+                      checked ? "bg-(--selected-ink)" : "ring-1 ring-border/60 ring-inset",
+                    )}
+                  >
+                    {checked ? (
+                      <span
+                        data-slot="mobile-theme-system-dot"
+                        className="size-2 rounded-full bg-background"
+                      />
+                    ) : null}
+                  </span>
+                </span>
+              </label>
+            );
+          }
           return (
             <label
-              key={value}
+              key={option.value}
               className="group flex min-w-0 cursor-pointer flex-col items-center gap-1.5"
             >
               <input
                 type="radio"
                 name="mobile-theme"
-                value={value}
+                value={option.value}
                 checked={checked}
                 onChange={() => {
-                  setTheme(value);
+                  setTheme(option.value);
                 }}
                 className="peer sr-only"
               />
               <span
-                data-theme-card={value}
+                data-theme-card={option.value}
                 data-selected={checked ? "true" : undefined}
                 className={cn(
                   CARD_CLASS,
                   checked ? cn(CARD_SELECTED_CLASS, CARD_SELECTED_FILL_CLASS) : CARD_IDLE_CLASS,
                 )}
               >
-                <MiniPhone tone={value} />
+                <MiniPhone tone={option.preview} />
               </span>
               <span
                 data-slot="mobile-theme-label"
@@ -105,62 +155,11 @@ export function ThemeSelector() {
                   checked ? "font-semibold text-foreground" : "text-muted-foreground",
                 )}
               >
-                {label}
+                {option.label}
               </span>
             </label>
           );
         })}
-        <label className="col-span-2 flex cursor-pointer items-center">
-          <input
-            type="radio"
-            name="mobile-theme"
-            value="system"
-            checked={systemChecked}
-            onChange={() => {
-              setTheme("system");
-            }}
-            className="peer sr-only"
-          />
-          <span
-            data-theme-card="system"
-            data-selected={systemChecked ? "true" : undefined}
-            className={cn(
-              "focus-peer flex w-full items-center gap-3 rounded-panel bg-(--surface-base) px-[1rem] py-3 ring-1 ring-border/40 transition-[background-color,box-shadow] duration-(--dur-fast) ease-standard",
-              systemChecked ? CARD_SELECTED_CLASS : "hover:bg-(--control-hover-bg)",
-            )}
-          >
-            <Monitor aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-            <span className="min-w-0 flex-1">
-              <span
-                data-slot="mobile-theme-label"
-                className={cn(
-                  "block text-[0.875rem] leading-tight text-foreground",
-                  systemChecked && "font-semibold",
-                )}
-              >
-                System
-              </span>
-              <span className="block text-[0.75rem] leading-snug text-muted-foreground">
-                Follows this device · {resolved === "dark" ? "Dark" : "Light"} now
-              </span>
-            </span>
-            <span
-              aria-hidden="true"
-              data-slot="mobile-theme-system-indicator"
-              className={cn(
-                "flex size-5 shrink-0 items-center justify-center rounded-full transition-colors duration-(--dur-fast)",
-                systemChecked ? "bg-(--selected-ink)" : "ring-1 ring-border/60 ring-inset",
-              )}
-            >
-              {systemChecked ? (
-                <span
-                  data-slot="mobile-theme-system-dot"
-                  className="size-2 rounded-full bg-background"
-                />
-              ) : null}
-            </span>
-          </span>
-        </label>
       </div>
     </section>
   );

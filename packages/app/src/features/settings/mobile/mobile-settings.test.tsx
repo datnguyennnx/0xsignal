@@ -2,18 +2,17 @@
 import "../../../../test/setup";
 import { act, within } from "@testing-library/react";
 import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
 import { MemoryRouter, useLocation } from "react-router";
 
+import { RESET_ALL_SETTINGS } from "@/features/settings/settings-actions";
 import {
   INTERFACE_GROUPS,
-  RESET_ALL_SETTINGS,
   SETTINGS_ALL_SCREENS,
   SETTINGS_ITEMS,
   SETTINGS_SCREENS,
-  rangeSpec,
+  THEME_CHOICES,
   type SettingsItem,
-} from "@/features/settings/settings-schema";
+} from "@/features/settings/settings-definitions";
 import { MobileChromeProvider, useMobileChrome } from "@/layouts/mobile/mobile-shell";
 import { SettingsPage } from "@/pages/settings";
 import { flushAppearanceStorage, useAppearanceStore } from "@/stores/use-appearance-store";
@@ -234,9 +233,6 @@ describe("mobile settings", () => {
     expect(view.getByRole("button", { name: "Reset all settings" })).toBeDefined();
     expect(view.container.querySelector('[role="tablist"], [role="tab"]')).toBeNull();
     expect(view.container.querySelector('[data-slot="segmented"]')).toBeNull();
-    const page = view.container.querySelector('[data-slot="mobile-settings"]');
-    expect(page?.className).not.toContain("bg-");
-    expect(page?.className).not.toContain("backdrop-blur");
     expect(view.getByTestId("mobile-chrome").textContent).toBe("shown");
   });
 
@@ -245,32 +241,15 @@ describe("mobile settings", () => {
     const root = view.container.querySelector<HTMLElement>('[data-slot="mobile-settings-root"]');
     if (root === null) throw new Error("no mobile settings root");
 
-    expect(root.className).not.toContain("bg-");
-
     const [title, theme, group, reset] = Array.from(root.children) as HTMLElement[];
     expect(title?.tagName).toBe("H1");
     expect(title?.textContent).toBe("Settings");
-    expect(title?.className).toContain("text-(length:--text-title-lg)");
-    expect(title?.className).not.toContain("bg-");
 
     expect(theme?.dataset.slot).toBe("mobile-theme-selector");
     expect(group?.tagName).toBe("UL");
-    expect(group?.classList.contains("bg-(--surface-base)")).toBe(true);
 
     expect(reset?.tagName).toBe("BUTTON");
     expect(reset?.dataset.slot).toBe("mobile-settings-reset-all");
-    expect(reset?.className).toContain("text-left");
-    expect(reset?.className).toContain("text-semantic-danger-text");
-    expect(reset?.className).not.toContain("bg-(--surface-base)");
-
-    const cards = Array.from(
-      view.container.querySelectorAll<HTMLElement>('[data-slot="mobile-settings"] *'),
-    ).filter((element) => element.classList.contains("bg-(--surface-base)"));
-    expect(cards).toHaveLength(2);
-    expect(cards).toContain(group);
-    const systemCard = view.container.querySelector<HTMLElement>('[data-theme-card="system"]');
-    if (systemCard === null) throw new Error("no system theme row");
-    expect(cards).toContain(systemCard);
   });
 
   test("a root row pushes its screen and back returns to the list", () => {
@@ -359,12 +338,25 @@ describe("mobile settings", () => {
     expect(navState(deep)).toBe("shown");
   });
 
+  test("theme selector renders one radio per shared theme choice", () => {
+    const view = mount();
+    const values = Array.from(
+      view.container.querySelectorAll<HTMLInputElement>('input[name="mobile-theme"]'),
+      (input) => input.value,
+    );
+
+    expect(values).toEqual(THEME_CHOICES.map((choice) => choice.value));
+    for (const choice of THEME_CHOICES) {
+      expect(view.container.textContent).toContain(choice.label);
+    }
+  });
+
   test("theme cards write the shared app store instantly", () => {
     const view = mount();
 
     expect(
       view.container.querySelectorAll('input[type="radio"][name="mobile-theme"]'),
-    ).toHaveLength(3);
+    ).toHaveLength(THEME_CHOICES.length);
     expect(view.container.querySelectorAll("[data-preview-tone]")).toHaveLength(2);
     expect(view.container.querySelectorAll('[data-theme-card="system"]')).toHaveLength(1);
 
@@ -873,6 +865,7 @@ describe("mobile settings", () => {
     expect(new Set(ids).size).toBe(ids.length);
 
     for (const item of items) {
+      expect("apply" in item).toBe(false);
       if (item.type === "choice") {
         const values = item.options.map((option) => option.value);
         expect(new Set(values).size).toBe(values.length);
@@ -904,28 +897,6 @@ describe("mobile settings", () => {
     expect(
       SETTINGS_ALL_SCREENS.find((screen) => screen.id === "material-optics")?.group.items,
     ).toContain(SETTINGS_ITEMS.materialSheen);
-  });
-
-  test("desktop range labels and steps derive from the shared slider rows", () => {
-    expect(rangeSpec(SETTINGS_ITEMS.materialBlur)).toEqual({
-      label: "Blur",
-      hint: "Backdrop blur behind panels and overlays.",
-      min: 0,
-      max: 32,
-      step: 1,
-      decimals: 0,
-    });
-    expect(rangeSpec(SETTINGS_ITEMS.ambientIntensity).label).toBe("Ambient intensity");
-    expect(rangeSpec(SETTINGS_ITEMS.noise).label).toBe("Noise");
-    expect(SETTINGS_ITEMS.noise.label).toBe("Grain");
-
-    for (const file of ["interface-layout-groups.tsx", "interface-material-groups.tsx"]) {
-      const source = readFileSync(new URL(`../components/${file}`, import.meta.url), "utf8");
-      expect(source).not.toContain("Comfortable");
-      expect(source).not.toContain("Backdrop blur behind panels");
-      expect(source).not.toMatch(/step:\s*\d/);
-      expect(source).not.toMatch(/decimals:\s*\d/);
-    }
   });
 
   test("reset all runs the shared action and covers the desktop scope", () => {

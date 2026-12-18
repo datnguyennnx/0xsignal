@@ -1,5 +1,10 @@
 import type { SegmentedOption } from "@/components/ui/segmented";
-import { INTERFACE_GROUPS, SETTINGS_ITEMS, rangeSpec } from "@/features/settings/settings-schema";
+import { applyChoiceValue, applySliderValue } from "@/features/settings/settings-actions";
+import {
+  INTERFACE_GROUPS,
+  SETTINGS_ITEMS,
+  rangeSpec,
+} from "@/features/settings/settings-definitions";
 import { useAppearanceStore } from "@/stores/use-appearance-store";
 import type {
   DensityPreset,
@@ -51,38 +56,50 @@ export function LayoutGroup() {
         hint={SETTINGS_ITEMS.density.hint}
         value={density}
         options={DENSITY_OPTIONS}
-        onChange={SETTINGS_ITEMS.density.apply}
+        onChange={(value) => {
+          applyChoiceValue("density", value);
+        }}
       />
       <SegmentedField
         label={SETTINGS_ITEMS.uiScale.label}
         hint={SETTINGS_ITEMS.uiScale.hint}
         value={uiScale}
         options={UI_SCALE_OPTIONS}
-        onChange={SETTINGS_ITEMS.uiScale.apply}
+        onChange={(value) => {
+          applyChoiceValue("uiScale", value);
+        }}
       />
       <SegmentedField
         label={SETTINGS_ITEMS.radius.label}
         hint={SETTINGS_ITEMS.radius.hint}
         value={radius}
         options={RADIUS_OPTIONS}
-        onChange={SETTINGS_ITEMS.radius.apply}
+        onChange={(value) => {
+          applyChoiceValue("radius", value);
+        }}
       />
       <SegmentedField
         label={SETTINGS_ITEMS.lightMotion.label}
         hint={SETTINGS_ITEMS.lightMotion.hint}
         value={lightMotion}
         options={LIGHT_MOTION_OPTIONS}
-        onChange={SETTINGS_ITEMS.lightMotion.apply}
+        onChange={(value) => {
+          applyChoiceValue("lightMotion", value);
+        }}
       />
       <RangeField
         range={SUN_AZIMUTH_RANGE}
         value={sunAzimuth}
-        onChange={SETTINGS_ITEMS.sunAzimuth.apply}
+        onChange={(value) => {
+          applySliderValue("sunAzimuth", value);
+        }}
       />
       <RangeField
         range={SUN_ELEVATION_RANGE}
         value={sunElevation}
-        onChange={SETTINGS_ITEMS.sunElevation.apply}
+        onChange={(value) => {
+          applySliderValue("sunElevation", value);
+        }}
       />
     </SettingsGroup>
   );
@@ -101,9 +118,17 @@ export function LightingGroup() {
       <RangeField
         range={AMBIENT_RANGE}
         value={ambientIntensity}
-        onChange={SETTINGS_ITEMS.ambientIntensity.apply}
+        onChange={(value) => {
+          applySliderValue("ambientIntensity", value);
+        }}
       />
-      <RangeField range={NOISE_RANGE} value={noise} onChange={SETTINGS_ITEMS.noise.apply} />
+      <RangeField
+        range={NOISE_RANGE}
+        value={noise}
+        onChange={(value) => {
+          applySliderValue("noise", value);
+        }}
+      />
     </SettingsGroup>
   );
 }
@@ -118,7 +143,9 @@ export function DataGroup() {
         hint={SETTINGS_ITEMS.marketColors.hint}
         value={marketColors}
         options={MARKET_COLORS_OPTIONS}
-        onChange={SETTINGS_ITEMS.marketColors.apply}
+        onChange={(value) => {
+          applyChoiceValue("marketColors", value);
+        }}
       />
     </SettingsGroup>
   );

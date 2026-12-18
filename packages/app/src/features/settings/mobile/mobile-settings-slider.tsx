@@ -1,6 +1,6 @@
 import { GlassSlider } from "@/components/ui/glass-slider";
-import type { SettingsSliderItem } from "@/features/settings/settings-schema";
-import { useAppearanceStore } from "@/stores/use-appearance-store";
+import { applySliderValue, useSettingsSliderValue } from "@/features/settings/settings-actions";
+import type { SettingsSliderItem } from "@/features/settings/settings-definitions";
 
 const ROW_CLASS = "flex w-full min-w-0 flex-col px-[1rem] py-[0.5rem]";
 
@@ -9,7 +9,7 @@ function formatSliderValue(item: SettingsSliderItem, value: number): string {
 }
 
 export function MobileSliderRow({ item }: { readonly item: SettingsSliderItem }) {
-  const value = useAppearanceStore((state) => state[item.field]) ?? item.min;
+  const value = useSettingsSliderValue(item.field) ?? item.min;
 
   return (
     <div
@@ -24,7 +24,9 @@ export function MobileSliderRow({ item }: { readonly item: SettingsSliderItem })
         min={item.min}
         max={item.max}
         step={item.step}
-        onChange={item.apply}
+        onChange={(next) => {
+          applySliderValue(item.field, next);
+        }}
         format={(next) => formatSliderValue(item, next)}
         valueSlot="mobile-settings-slider-value"
       />

@@ -1,5 +1,10 @@
 import type { SegmentedOption } from "@/components/ui/segmented";
-import { INTERFACE_GROUPS, SETTINGS_ITEMS, rangeSpec } from "@/features/settings/settings-schema";
+import { applySliderValue } from "@/features/settings/settings-actions";
+import {
+  INTERFACE_GROUPS,
+  SETTINGS_ITEMS,
+  rangeSpec,
+} from "@/features/settings/settings-definitions";
 import { useAppearanceStore } from "@/stores/use-appearance-store";
 import {
   DEFAULT_MATERIAL,
@@ -54,7 +59,9 @@ export function MaterialGroup() {
             key={key}
             range={rangeSpec(item)}
             value={state[key] ?? DEFAULT_MATERIAL[key]}
-            onChange={item.apply}
+            onChange={(value) => {
+              applySliderValue(item.field, value);
+            }}
           />
         );
       })}
