@@ -1,5 +1,6 @@
 import { Effect, Layer } from "effect";
 import { PostgresConnectionPool } from "@0xsignal/auth";
+import { toIsoString } from "../../shared/time";
 import { INTENT_TTL_MS } from "./intent";
 import {
   OrderIntentRepo,
@@ -55,9 +56,6 @@ interface OrderIntentRow {
   error: string | null;
   created_at: Date | string;
 }
-
-const toIsoString = (value: Date | string): string =>
-  value instanceof Date ? value.toISOString() : value;
 
 const mapRow = (row: OrderIntentRow): OrderIntentRecord => ({
   id: row.id,

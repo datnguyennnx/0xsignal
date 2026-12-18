@@ -1,6 +1,7 @@
 import { Duration, Effect, Layer, Schedule } from "effect";
 import { WhaleService } from "./service";
 import { WhaleConfig } from "./config";
+import { errorMessage } from "../../shared/errors";
 import { asRecord } from "../../shared/parsing";
 import { guardWithLeaderLock, WHALE_DISCOVERY_LOCK_KEY } from "../../platform/db/leader-lock";
 
@@ -12,13 +13,6 @@ const asText = (value: unknown): string | undefined =>
 const causeOf = (value: unknown): unknown => {
   const record = asRecord(value);
   return record === null ? undefined : record.cause;
-};
-
-const messageOf = (value: unknown): string => {
-  if (value instanceof Error) return value.message;
-  const record = asRecord(value);
-  if (record !== null && "message" in record) return String(record.message);
-  return String(value);
 };
 
 // Walk the nested `.cause` chain to the deepest error, then append the PG
@@ -33,7 +27,7 @@ const describeCause = (cause: unknown): string => {
     current = next;
     guard += 1;
   }
-  const message = messageOf(current);
+  const message = errorMessage(current);
   const record = asRecord(current);
   const fields: string[] = [];
   if (record !== null) {

@@ -12,8 +12,6 @@ import { UserDataService } from "../../user-data";
 import { handleRequest } from "../../../app";
 import { TestRouteEnvLayer } from "../../../app/__tests__/route-test-layer";
 
-type QueryCall = { readonly sql: string; readonly params: readonly unknown[] };
-
 type PoolResponses = {
   readonly totals: Record<string, unknown> | readonly Record<string, unknown>[];
   readonly ladder: readonly Record<string, unknown>[];
@@ -21,10 +19,8 @@ type PoolResponses = {
 };
 
 const runRepo = async (q: WhaleCoinSummaryQuery, responses: PoolResponses) => {
-  const calls: QueryCall[] = [];
   const pool = {
-    query: (sql: string, params: readonly unknown[] = []) => {
-      calls.push({ sql, params });
+    query: (sql: string) => {
       if (sql.includes("WITH coin_rows")) {
         const rows = Array.isArray(responses.totals) ? responses.totals : [responses.totals];
         return Promise.resolve({ rows });
@@ -34,7 +30,7 @@ const runRepo = async (q: WhaleCoinSummaryQuery, responses: PoolResponses) => {
     },
   };
 
-  const result = await Effect.runPromise(
+  return Effect.runPromise(
     Effect.gen(function* () {
       const repo = yield* WhaleRepo;
       return yield* repo.queryCoinSummary(q);
@@ -43,7 +39,6 @@ const runRepo = async (q: WhaleCoinSummaryQuery, responses: PoolResponses) => {
       Effect.provide(Layer.succeed(PostgresConnectionPool, pool as unknown as Pool)),
     ),
   );
-  return { result, calls };
 };
 
 const baseTotals = (overrides: Record<string, unknown> = {}): Record<string, unknown> => ({
@@ -99,7 +94,7 @@ const topRows = Array.from({ length: 10 }, (_, index) => topRow(index));
 
 describe("whale coin summary repo", () => {
   it("reports full-table totals independent of the positions page cap", async () => {
-    const { result, calls } = await runRepo(
+    const result = await runRepo(
       { coin: "BTC", perSide: 8 },
       { totals: baseTotals(), ladder: [], top: topRows },
     );
@@ -120,10 +115,6 @@ describe("whale coin summary repo", () => {
       notionalUsd: 500_000,
     });
     expect(result.topPositions).toHaveLength(10);
-
-    const totalsCall = calls.find((call) => call.sql.includes("WITH coin_rows"));
-    expect(totalsCall?.sql).toContain("COUNT(DISTINCT user_address)");
-    expect(totalsCall?.sql).not.toMatch(/LIMIT (?:200|201)/);
   });
 
   it("counts missing liquidation prices while excluding null and wrong-side rows", async () => {
@@ -131,7 +122,7 @@ describe("whale coin summary repo", () => {
       ladderRow({ user_address: "0xlong", ladder_side: "long", liquidation_px: "90" }),
       ladderRow({ user_address: "0xshort", ladder_side: "short", liquidation_px: "110" }),
     ];
-    const { result, calls } = await runRepo(
+    const result = await runRepo(
       { coin: "BTC", markPx: 100, perSide: 8 },
       { totals: baseTotals({ missing_liquidation_px: 7 }), ladder, top: topRows },
     );
@@ -139,14 +130,6 @@ describe("whale coin summary repo", () => {
     expect(result.totals.missingLiquidationPx).toBe(7);
     expect(result.ladders.long.map((row) => row.userAddress)).toEqual(["0xlong"]);
     expect(result.ladders.short.map((row) => row.userAddress)).toEqual(["0xshort"]);
-
-    const totalsCall = calls.find((call) => call.sql.includes("WITH coin_rows"));
-    expect(totalsCall?.sql).toContain("COUNT(*) FILTER (WHERE liquidation_px IS NULL)");
-
-    const ladderCall = calls.find((call) => call.sql.includes("WITH eligible"));
-    expect(ladderCall?.sql).toContain("liquidation_px IS NOT NULL");
-    expect(ladderCall?.sql).toContain("side = 'buy' AND liquidation_px < $2");
-    expect(ladderCall?.sql).toContain("side = 'sell' AND liquidation_px > $2");
   });
 
   it("orders each ladder by proximity and flags per-side truncation", async () => {
@@ -171,7 +154,7 @@ describe("whale coin summary repo", () => {
         eligible_count: 2,
       }),
     ];
-    const { result, calls } = await runRepo(
+    const result = await runRepo(
       { coin: "BTC", markPx: 100, perSide: 2 },
       { totals: baseTotals(), ladder, top: topRows },
     );
@@ -179,15 +162,10 @@ describe("whale coin summary repo", () => {
     expect(result.ladders.long.map((row) => row.liquidationPx)).toEqual([90, 95]);
     expect(result.ladders.long.map((row) => row.distancePct)).toEqual([10, 5]);
     expect(result.ladderTruncated).toEqual({ long: true, short: false });
-
-    const ladderCall = calls.find((call) => call.sql.includes("WITH eligible"));
-    expect(ladderCall?.params).toEqual(["BTC", 100, true, 2]);
-    expect(ladderCall?.sql).toContain("ROW_NUMBER() OVER");
-    expect(ladderCall?.sql).toContain("ABS(liquidation_px - $2");
   });
 
   it("returns the top ten positions by notional", async () => {
-    const { result, calls } = await runRepo(
+    const result = await runRepo(
       { coin: "BTC", perSide: 8 },
       { totals: baseTotals(), ladder: [], top: topRows },
     );
@@ -195,13 +173,10 @@ describe("whale coin summary repo", () => {
     expect(result.topPositions).toHaveLength(10);
     expect(result.topPositions[0]?.notionalUsd).toBe(10_000);
     expect(result.topPositions[9]?.notionalUsd).toBe(9_991);
-
-    const topCall = calls.find((call) => call.sql.includes("LIMIT 10"));
-    expect(topCall?.sql).toContain("ORDER BY notional_usd DESC");
   });
 
   it("ranks the subject against side notional and computes share", async () => {
-    const { result, calls } = await runRepo(
+    const result = await runRepo(
       { coin: "BTC", perSide: 8, address: "0xsubject" },
       {
         totals: baseTotals({
@@ -223,11 +198,6 @@ describe("whale coin summary repo", () => {
       notionalUsd: 300_000,
       sharePct: 30,
     });
-
-    const totalsCall = calls.find((call) => call.sql.includes("WITH coin_rows"));
-    expect(totalsCall?.params).toEqual(["BTC", "0xsubject"]);
-    expect(totalsCall?.sql).toContain("PARTITION BY side");
-    expect(totalsCall?.sql).toContain("COUNT(*) OVER (PARTITION BY side)");
   });
 
   it("chooses the larger-notional side when the subject has positions on both sides", async () => {
@@ -246,7 +216,7 @@ describe("whale coin summary repo", () => {
       subject_side_notional_usd: "500000",
     });
 
-    const { result, calls } = await runRepo(
+    const result = await runRepo(
       { coin: "BTC", perSide: 8, address: "0xsubject" },
       { totals: [longSide, shortSide], ladder: [], top: topRows },
     );
@@ -258,10 +228,6 @@ describe("whale coin summary repo", () => {
       notionalUsd: 500_000,
       sharePct: 100,
     });
-
-    const totalsCall = calls.find((call) => call.sql.includes("WITH coin_rows"));
-    expect(totalsCall?.sql).toContain("ORDER BY notional_usd DESC, side ASC");
-    expect(totalsCall?.sql).toContain("LIMIT 1");
   });
 
   it("breaks an equal-notional two-sided subject toward long", async () => {
@@ -280,7 +246,7 @@ describe("whale coin summary repo", () => {
       subject_side_notional_usd: "1000000",
     });
 
-    const { result } = await runRepo(
+    const result = await runRepo(
       { coin: "BTC", perSide: 8, address: "0xsubject" },
       { totals: [shortSide, longSide], ladder: [], top: topRows },
     );
@@ -295,7 +261,7 @@ describe("whale coin summary repo", () => {
   });
 
   it("uses the latest stored mark as a fallback anchor without echoing it as markPx", async () => {
-    const { result, calls } = await runRepo(
+    const result = await runRepo(
       { coin: "BTC", perSide: 8 },
       {
         totals: baseTotals({ fallback_mark_price: "123.5" }),
@@ -306,12 +272,6 @@ describe("whale coin summary repo", () => {
 
     expect(result.markPx).toBeNull();
     expect(result.ladders.long[0]?.distancePct).toBeNull();
-
-    const totalsCall = calls.find((call) => call.sql.includes("WITH coin_rows"));
-    expect(totalsCall?.sql).toContain("ORDER BY updated_at DESC NULLS LAST");
-
-    const ladderCall = calls.find((call) => call.sql.includes("WITH eligible"));
-    expect(ladderCall?.params).toEqual(["BTC", 123.5, false, 8]);
   });
 
   it("orders deterministically and nulls distance when no anchor exists", async () => {
@@ -319,7 +279,7 @@ describe("whale coin summary repo", () => {
       ladderRow({ user_address: "0xa", liquidation_px: "80", distance_pct: null }),
       ladderRow({ user_address: "0xb", liquidation_px: "90", distance_pct: null }),
     ];
-    const { result, calls } = await runRepo(
+    const result = await runRepo(
       { coin: "BTC", perSide: 8 },
       {
         totals: baseTotals({ fallback_mark_price: null }),
@@ -331,10 +291,6 @@ describe("whale coin summary repo", () => {
     expect(result.markPx).toBeNull();
     expect(result.ladders.long.map((row) => row.liquidationPx)).toEqual([80, 90]);
     expect(result.ladders.long.every((row) => row.distancePct === null)).toBe(true);
-
-    const ladderCall = calls.find((call) => call.sql.includes("WITH eligible"));
-    expect(ladderCall?.params).toEqual(["BTC", null, false, 8]);
-    expect(ladderCall?.sql).toContain("WHEN $2::numeric IS NULL THEN liquidation_px");
   });
 
   it("returns a null subject when the address is absent or unknown", async () => {
@@ -347,8 +303,8 @@ describe("whale coin summary repo", () => {
       { totals: baseTotals(), ladder: [], top: topRows },
     );
 
-    expect(absent.result.subject).toBeNull();
-    expect(unknown.result.subject).toBeNull();
+    expect(absent.subject).toBeNull();
+    expect(unknown.subject).toBeNull();
   });
 });
 

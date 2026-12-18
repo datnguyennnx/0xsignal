@@ -16,9 +16,6 @@ interface CalendarServicePort {
   readonly query: (
     q: CalendarQuery,
   ) => Effect.Effect<readonly EconomicEvent[], CalendarServiceError>;
-  readonly upcoming: (
-    hours: number,
-  ) => Effect.Effect<readonly EconomicEvent[], CalendarServiceError>;
 }
 
 export class CalendarService extends Context.Service<CalendarService, CalendarServicePort>()(
@@ -81,10 +78,5 @@ export const makeCalendarService = () =>
 
       query: (q: CalendarQuery) =>
         repo.query(q).pipe(Effect.mapError(mapRepoError("Failed to query calendar events"))),
-
-      upcoming: (hours: number) =>
-        repo
-          .upcoming(hours)
-          .pipe(Effect.mapError(mapRepoError("Failed to load upcoming calendar events"))),
     });
   });

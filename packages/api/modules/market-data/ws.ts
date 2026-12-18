@@ -1,8 +1,13 @@
 import type { ServerWebSocket } from "bun";
 import { Effect, Exit, Scope } from "effect";
-import type { HttpError } from "../../platform/http/error-response";
+import { asHttpError, type HttpError } from "../../platform/http/error-response";
 import type { RunSocketWork, SocketConnection, WsEventHandlers } from "../../platform/http/ws";
-import { handleWsUpgrade, type WsUpgradeServer } from "../../platform/http/ws/upgrade";
+import {
+  defineWsEndpoint,
+  handleWsUpgrade,
+  type WsTransportEndpoint,
+  type WsUpgradeServer,
+} from "../../platform/http/ws/upgrade";
 import type { MarketStreamHubPort, MarketWsConnectionData, MarketWsSubscription } from "./stream";
 import { parseMarketWsSubscription } from "./subscription-parser";
 
@@ -187,7 +192,7 @@ export const createWsEventHandlers = <D>(
   };
 };
 
-export const MARKET_WS_PATH = "/api/ws/market";
+const MARKET_WS_PATH = "/api/ws/market";
 
 /**
  * Binds the generic transport upgrade to the market-data channel grammar, so
@@ -204,4 +209,30 @@ export const upgradeMarketWs = (
     path: MARKET_WS_PATH,
     parseChannel: parseMarketWsSubscription,
     createConnectionData: (subscription) => hub.createConnectionData(subscription),
+  });
+
+const toWsHttpError = (error: { readonly message: string }): HttpError =>
+  asHttpError(500, error.message);
+
+const socketConnection = (hub: MarketStreamHubPort): SocketConnection<MarketWsConnectionData> => ({
+  handleOpen: (ws) => hub.handleOpen(ws).pipe(Effect.mapError(toWsHttpError)),
+  handleClose: (ws) => hub.handleClose(ws).pipe(Effect.mapError(toWsHttpError)),
+  handleMessage: (ws, raw) => hub.handleMessage(ws, raw).pipe(Effect.mapError(toWsHttpError)),
+});
+
+const isMarketWsConnectionData = (data: unknown): data is MarketWsConnectionData =>
+  typeof data === "object" &&
+  data !== null &&
+  typeof (data as { readonly id?: unknown }).id === "string" &&
+  !("kind" in data);
+
+export const createMarketWsEndpoint = (
+  hub: MarketStreamHubPort,
+  run: RunSocketWork,
+): WsTransportEndpoint =>
+  defineWsEndpoint<MarketWsConnectionData>({
+    path: MARKET_WS_PATH,
+    owns: isMarketWsConnectionData,
+    upgrade: (url, req, server) => upgradeMarketWs(url, req, server, hub),
+    handlers: createWsEventHandlers(socketConnection(hub), run),
   });

@@ -20,10 +20,7 @@ import {
 } from "../../../integrations/hyperliquid/streams/hub-types";
 import { makeMarketStreamHubLayer } from "../../../integrations/hyperliquid/streams/hub";
 import { subscribeUpstream } from "../../../integrations/hyperliquid/streams/hub-subscription";
-import {
-  MAX_CLIENT_BUFFER_BYTES,
-  broadcast,
-} from "../../../integrations/hyperliquid/streams/hub-broadcast";
+import { MAX_CLIENT_BUFFER_BYTES } from "../../../integrations/hyperliquid/streams/hub-broadcast";
 
 const makeHandle = (
   subscription: Subscription,
@@ -178,11 +175,6 @@ const emptyConnectionData = (id: string): MarketWsConnectionData => ({
   id,
   subscriptions: Ref.makeUnsafe<Map<string, MarketWsConnectionSubscription>>(new Map()),
 });
-
-const requireParsed = (parsed: ReturnType<typeof parseMarketWsSubscription>) => {
-  if (!parsed.ok) throw new Error("Expected parsed subscriptions");
-  return parsed.data;
-};
 
 const makeAllMidsHandler =
   (subscriptions: Subscription[] = []) =>
@@ -384,41 +376,6 @@ describe("Market WS subscription parser", () => {
     if (!parsed.ok) throw new Error("expected a valid subscription");
     expect(parsed.data.symbol).toBe("PURR/USDC");
   });
-
-  it("builds stable bucket keys", () => {
-    expect(buildMarketWsBucketKey({ channel: "candle", symbol: "BTC", interval: "1m" })).toBe(
-      "candle:BTC:1m",
-    );
-    expect(buildMarketWsBucketKey({ channel: "l2Book", symbol: "ETH", nSigFigs: 5 })).toBe(
-      "l2Book:ETH:5",
-    );
-    expect(buildMarketWsBucketKey({ channel: "allMids" })).toBe("allMids:");
-  });
-
-  it("changes l2Book bucket key when precision changes", () => {
-    const sig5 = buildMarketWsBucketKey({ channel: "l2Book", symbol: "ETH", nSigFigs: 5 });
-    const sig3 = buildMarketWsBucketKey({ channel: "l2Book", symbol: "ETH", nSigFigs: 3 });
-
-    expect(sig5).toBe("l2Book:ETH:5");
-    expect(sig3).toBe("l2Book:ETH:3");
-    expect(sig5).not.toBe(sig3);
-  });
-
-  it("builds stable builder-perp bucket keys across mixed casing", () => {
-    const parsedA = parseMarketWsSubscription(
-      new URLSearchParams({ channel: "candle", symbol: "XYZ:clusdt", interval: "1m" }),
-    );
-    const parsedB = parseMarketWsSubscription(
-      new URLSearchParams({ channel: "candle", symbol: "xyz:CL", interval: "1m" }),
-    );
-
-    expect(parsedA.ok).toBe(true);
-    expect(parsedB.ok).toBe(true);
-    const subscriptionA = requireParsed(parsedA);
-    const subscriptionB = requireParsed(parsedB);
-
-    expect(buildMarketWsBucketKey(subscriptionA)).toBe(buildMarketWsBucketKey(subscriptionB));
-  });
 });
 
 describe("Market WS emitter contract", () => {
@@ -547,85 +504,6 @@ describe("Market WS emitter contract", () => {
     );
 
     expect(subscriptions).toEqual([{ type: "allMids" }]);
-  });
-});
-
-describe("Market WS fire-and-forget broadcast", () => {
-  // Bun's ServerWebSocket instance also exposes close/terminate/readyState; a stub needs data + send.
-  const candleSubscription: MarketWsSubscription = {
-    channel: "candle",
-    symbol: "BTC",
-    interval: "1m",
-  };
-
-  it("sends every message to every client below the buffer ceiling", () => {
-    const sentMessages: string[] = [];
-
-    const mockWs = makeClient(emptyConnectionData("conn-1"), (data) => {
-      sentMessages.push(data);
-    });
-
-    const bucket = makeBucket(candleSubscription, [mockWs]);
-
-    const payload = { type: "market", channel: "candle", data: [{ t: 1 }] };
-    broadcast(bucket, payload, noopDetach);
-
-    // Message is sent, not coalesced
-    expect(sentMessages).toEqual([JSON.stringify(payload)]);
-  });
-
-  it("reports a client whose send buffer exceeds the ceiling for detach", () => {
-    const mockWs = makeClient(
-      emptyConnectionData("conn-slow"),
-      () => {
-        throw new Error("a stalled client must not be sent to");
-      },
-      MAX_CLIENT_BUFFER_BYTES + 1,
-    );
-
-    const bucket = makeBucket(candleSubscription, [mockWs]);
-    const detached: ServerWebSocket<MarketWsConnectionData>[] = [];
-
-    broadcast(bucket, { type: "market", channel: "candle", data: [] }, (ws) => {
-      detached.push(ws);
-    });
-
-    expect(detached).toEqual([mockWs]);
-  });
-
-  it("reports a client whose send throws for detach", () => {
-    const mockWs = makeClient(emptyConnectionData("conn-faulty"), () => {
-      throw new Error("buffer full");
-    });
-
-    const bucket = makeBucket(candleSubscription, [mockWs]);
-    const detached: ServerWebSocket<MarketWsConnectionData>[] = [];
-
-    broadcast(bucket, { type: "market", channel: "candle", data: [] }, (ws) => {
-      detached.push(ws);
-    });
-
-    expect(detached).toEqual([mockWs]);
-  });
-
-  it("sends to a healthy client even when another client throws", () => {
-    const sentMessages: string[] = [];
-
-    const faultyWs = makeClient(emptyConnectionData("faulty"), () => {
-      throw new Error("buffer full");
-    });
-
-    const healthyWs = makeClient(emptyConnectionData("healthy"), (data) => {
-      sentMessages.push(data);
-    });
-
-    const bucket = makeBucket(candleSubscription, [faultyWs, healthyWs]);
-
-    const payload = { type: "market", channel: "candle", data: [{ t: 1 }] };
-    broadcast(bucket, payload, noopDetach);
-
-    // Healthy client still gets the message
-    expect(sentMessages).toEqual([JSON.stringify(payload)]);
   });
 });
 

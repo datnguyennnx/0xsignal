@@ -120,13 +120,6 @@ describe("HTTP User Data Router", () => {
     expect(mockUserDataService.getUserFills).not.toHaveBeenCalled();
   });
 
-  it("passes a valid wallet address through", async () => {
-    const response = await runRequest(`/api/user/fills?walletAddress=${WALLET}`, "valid-token");
-
-    expect(response.status).toBe(200);
-    expect(mockUserDataService.getUserFills).toHaveBeenCalledWith(WALLET);
-  });
-
   it("rejects a missing wallet address with a 400 naming the field", async () => {
     const response = await runRequest("/api/user/fills", "valid-token");
 

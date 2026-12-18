@@ -3,13 +3,7 @@ import { NotFoundError, ValidationError, type AppError } from "../../shared/erro
 import type { AggregatedMarket, Candle, CoverageResult } from "@0xsignal/shared";
 import { MarketCandleStore } from "./market-candle-store";
 import { MarketRemoteProvider } from "./market-remote-provider";
-import type {
-  CandleQuery,
-  MarketOrderBook,
-  MarketTicker,
-  MarketTradeAnnotation,
-  RecentCandleQuery,
-} from "./types";
+import type { CandleQuery, MarketTicker, MarketTradeAnnotation, RecentCandleQuery } from "./types";
 import { alignRangeToTimeframe } from "./range-alignment";
 import { getTimeframeMs } from "./timeframe";
 import { DEFAULT_RECENT_CANDLES, MAX_RANGE_CANDLES, MAX_RECENT_CANDLES } from "./policies";
@@ -32,10 +26,6 @@ export class MarketDataService extends Context.Service<
     >;
     readonly discoverMarkets: () => Effect.Effect<readonly AggregatedMarket[], AppError>;
     readonly getTicker: (symbol: string) => Effect.Effect<MarketTicker, AppError>;
-    readonly getOrderBook: (
-      symbol: string,
-      depth?: number | null,
-    ) => Effect.Effect<MarketOrderBook, AppError>;
     readonly getTradeAnnotation: (symbol: string) => Effect.Effect<MarketTradeAnnotation, AppError>;
   }
 >()("MarketDataService") {}
@@ -175,17 +165,6 @@ export const makeMarketDataService = () =>
           : Effect.fail(
               new NotFoundError({
                 message: "Ticker is not available in this runtime",
-              }),
-            ),
-
-      getOrderBook: (symbol, depth) =>
-        typeof remoteProvider.getOrderBook === "function"
-          ? remoteProvider
-              .getOrderBook(symbol, depth)
-              .pipe(Effect.mapError(mapMarketInfraError("Failed to get orderbook")))
-          : Effect.fail(
-              new NotFoundError({
-                message: "Orderbook is not available in this runtime",
               }),
             ),
 

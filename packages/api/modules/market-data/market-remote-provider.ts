@@ -2,7 +2,7 @@ import { Context, type Effect } from "effect";
 import type { AggregatedMarket, Candle } from "@0xsignal/shared";
 import type { MarketTimeframe } from "./timeframe";
 import type { MarketProviderError } from "./market-provider.error";
-import type { MarketOrderBook, MarketTicker, MarketTradeAnnotation } from "./types";
+import type { MarketTicker, MarketTradeAnnotation } from "./types";
 
 export interface MarketRemoteProviderPort {
   readonly getCandleSnapshot: (
@@ -17,12 +17,6 @@ export interface MarketRemoteProviderPort {
   >;
   readonly getTicker?:
     | ((symbol: string) => Effect.Effect<MarketTicker, MarketProviderError>)
-    | undefined;
-  readonly getOrderBook?:
-    | ((
-        symbol: string,
-        depth?: number | null,
-      ) => Effect.Effect<MarketOrderBook, MarketProviderError>)
     | undefined;
   readonly getTradeAnnotation?:
     | ((symbol: string) => Effect.Effect<MarketTradeAnnotation, MarketProviderError>)

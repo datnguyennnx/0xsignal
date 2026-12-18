@@ -1,12 +1,6 @@
 import type { MarketTimeframe } from "./timeframe";
 import type { MarketTicker } from "@0xsignal/shared";
 
-export type MarketOrderBook = {
-  readonly symbol: string;
-  readonly nSigFigs?: 2 | 3 | 4 | 5 | null;
-  readonly orderbook: unknown;
-};
-
 export type MarketTradeAnnotation = {
   readonly symbol: string;
   readonly annotation: unknown;

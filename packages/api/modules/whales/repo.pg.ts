@@ -12,6 +12,7 @@ import {
   WHALE_POSITIONS_LIMIT_MIN,
 } from "@0xsignal/shared";
 import { PostgresConnectionPool } from "@0xsignal/auth";
+import { toIsoString } from "../../shared/time";
 import {
   WhaleRepo,
   WhaleRepoError,
@@ -539,10 +540,6 @@ async function batchedUpsert(
 function bindParam(params: unknown[], value: unknown): string {
   params.push(value);
   return `$${params.length}`;
-}
-
-function toIsoString(value: Date | string): string {
-  return value instanceof Date ? value.toISOString() : value;
 }
 
 // pg returns numeric/decimal columns as strings; coerce before they reach the domain model.

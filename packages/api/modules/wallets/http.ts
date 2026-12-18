@@ -14,6 +14,7 @@ import {
   WalletChallengeRequestSchema,
   validateWalletAddress,
 } from "../../shared/credential-schema";
+import { readJsonBody } from "../../shared/http";
 
 type AccountRepoService = typeof ExchangeAccountRepo.Service;
 type AgentRegistrationRepoService = Context.Service.Shape<typeof AgentRegistrationRepo>;
@@ -63,12 +64,6 @@ const toItem = (registration: AgentRegistration, nowMillis: number): AgentRegist
     isVerified: registration.isVerified,
     createdAt: registration.createdAt,
     status: statusFor(registration.expiresAt, nowMillis),
-  });
-
-const readJsonBody = (request: Request): Effect.Effect<unknown, HttpError> =>
-  Effect.tryPromise({
-    try: () => request.json(),
-    catch: () => asHttpError(400, "Invalid request body"),
   });
 
 const isHex = (value: string): value is `0x${string}` => /^0x[a-fA-F0-9]+$/.test(value);

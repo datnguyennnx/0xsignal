@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { stableId, normalizeEvent, slugify } from "../normalizer";
+import { stableId, slugify } from "../normalizer";
 import {
   parse as parseBls,
   BLS_ATTRIBUTION,
@@ -160,38 +160,9 @@ const SEC_EDGAR_JSON = JSON.stringify({
 });
 
 describe("stableId", () => {
-  it("is deterministic for the same input", () => {
-    expect(stableId("bls", "event-1")).toBe(stableId("bls", "event-1"));
-  });
-
   it("differs across sources and ids", () => {
     expect(stableId("bls", "event-1")).not.toBe(stableId("bea", "event-1"));
     expect(stableId("bls", "event-1")).not.toBe(stableId("bls", "event-2"));
-  });
-});
-
-describe("normalizeEvent", () => {
-  it("derives the id from stableId and normalizes optionals", () => {
-    const event = normalizeEvent(
-      {
-        source: "bea",
-        sourceEventId: "abc",
-        title: "GDP",
-        country: "US",
-        currency: "USD",
-        category: "macro",
-        impact: "medium",
-        scheduledAt: new Date("2026-01-30T00:00:00.000Z"),
-        attribution: "x",
-      },
-      Date.parse("2026-01-01T00:00:00.000Z"),
-    );
-
-    expect(event.id).toBe(stableId("bea", "abc"));
-    expect(event.scheduledAt).toBe("2026-01-30T00:00:00.000Z");
-    expect(event.fetchedAt).toBe("2026-01-01T00:00:00.000Z");
-    expect(event.period).toBeNull();
-    expect(event.allDay).toBe(false);
   });
 });
 

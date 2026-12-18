@@ -3,6 +3,7 @@ import type { OrderIntentRequest, OrderIntentResultRequest } from "@0xsignal/sha
 import { asHttpError, type HttpError } from "../../platform/http/error-response";
 import type { RouteHandler } from "../../platform/http/route-handler";
 import { requireUserId } from "../../platform/http/require-user";
+import { readJsonBody } from "../../shared/http";
 import { DecimalAmountSchema, NonNegativeDecimalSchema } from "./decimal-schema";
 import type { OrderIntentService } from "./intent-service";
 
@@ -51,10 +52,7 @@ const OrderIntentResultRequestSchema: Schema.Decoder<OrderIntentResultRequest> =
 
 const decodeBody = <A>(schema: Schema.Decoder<A>, request: Request): Effect.Effect<A, HttpError> =>
   Effect.gen(function* () {
-    const raw: unknown = yield* Effect.tryPromise({
-      try: () => request.json(),
-      catch: () => asHttpError(400, "Invalid request body"),
-    });
+    const raw = yield* readJsonBody(request);
     return yield* Schema.decodeUnknownEffect(schema, { onExcessProperty: "error" })(raw).pipe(
       Effect.mapError((err) => asHttpError(400, `Invalid request body: ${err.message}`)),
     );

@@ -10,7 +10,6 @@ const makeRepoLayer = (cutoffs: number[]) =>
     CalendarRepo.of({
       upsertMany: () => Effect.die(new Error("upsertMany is not exercised by the prune test")),
       query: () => Effect.succeed([]),
-      upcoming: () => Effect.succeed([]),
       deleteOlderThan: (cutoffMillis) =>
         Effect.sync(() => {
           cutoffs.push(cutoffMillis);

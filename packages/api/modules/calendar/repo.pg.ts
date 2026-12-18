@@ -1,6 +1,7 @@
 import { Effect, Layer } from "effect";
 import type { EconomicEvent } from "@0xsignal/shared";
 import { PostgresConnectionPool } from "@0xsignal/auth";
+import { toIsoString } from "../../shared/time";
 import { CalendarRepo, CalendarRepoError, type CalendarRepoPort } from "./repo";
 
 const UPSERT_SQL = `
@@ -25,11 +26,6 @@ ON CONFLICT (source, source_event_id) DO UPDATE SET
   source_url = EXCLUDED.source_url,
   attribution = EXCLUDED.attribution,
   fetched_at = EXCLUDED.fetched_at`;
-
-const UPCOMING_SQL = `
-SELECT * FROM economic_events
-WHERE scheduled_at >= now() AND scheduled_at <= now() + make_interval(hours => $1::int)
-ORDER BY scheduled_at ASC`;
 
 const PRUNE_SQL = `DELETE FROM economic_events WHERE scheduled_at < to_timestamp($1::bigint / 1000.0)`;
 
@@ -103,16 +99,6 @@ function pgCalendarRepo(pg: NonNullable<import("pg").Pool>): CalendarRepoPort {
           new CalendarRepoError({ message: "Failed to query economic events", cause }),
       }),
 
-    upcoming: (hours) =>
-      Effect.tryPromise({
-        try: async () => {
-          const result = await pg.query<EconomicEventRow>(UPCOMING_SQL, [hours]);
-          return result.rows.map((row) => mapRow(row));
-        },
-        catch: (cause) =>
-          new CalendarRepoError({ message: "Failed to load upcoming economic events", cause }),
-      }),
-
     deleteOlderThan: (cutoffMillis) =>
       Effect.tryPromise({
         try: async () => (await pg.query(PRUNE_SQL, [cutoffMillis])).rowCount ?? 0,
@@ -165,10 +151,6 @@ function mapRow(row: EconomicEventRow): EconomicEvent {
     attribution: row.attribution,
     fetchedAt: toIsoString(row.fetched_at),
   };
-}
-
-function toIsoString(value: Date | string): string {
-  return value instanceof Date ? value.toISOString() : value;
 }
 
 export const CalendarRepoLayer: Layer.Layer<CalendarRepo, never, PostgresConnectionPool> =

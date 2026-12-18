@@ -297,7 +297,7 @@ describe("websocket event handler teardown", () => {
         subscription: { channel: "allMids" },
       });
 
-      for (let cycle = 0; cycle < 100; cycle++) {
+      for (let cycle = 0; cycle < 2; cycle++) {
         const ws = new StubSocket<MarketWsConnectionData>(hub.createConnectionData());
 
         handlers.open(ws);

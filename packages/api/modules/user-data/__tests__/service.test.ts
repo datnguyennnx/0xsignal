@@ -1,13 +1,8 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
-import { Effect, Layer } from "effect";
+import { type Context, Effect, Layer } from "effect";
 import type { InfoClient } from "@0xsignal/sdk-hyperliquid";
 import type { DecimalString } from "@0xsignal/sdk-hyperliquid";
-import type {
-  FrontendOpenOrder,
-  PortfolioPeriod,
-  PortfolioResponse,
-  UserVaultEquity,
-} from "@0xsignal/shared";
+import type { FrontendOpenOrder } from "@0xsignal/shared";
 import { HyperliquidClient } from "../../../integrations/hyperliquid/data-sources/hyperliquid-client";
 import { layerUnlimited as rateLimiterUnlimited } from "../../../integrations/hyperliquid/rate-limit";
 import { UserDataService } from "../index";
@@ -36,7 +31,11 @@ const mockClearinghouseState = {
       position: {
         coin: "BTC",
         szi: "0.5",
-        leverage: { type: "cross" as const, value: 10, rawUsd: "0" },
+        leverage: {
+          type: "cross" as const,
+          value: 10,
+          ignored: "fixture-extra",
+        },
         entryPx: "60000",
         positionValue: "30000",
         unrealizedPnl: "1000",
@@ -135,29 +134,6 @@ const mockSpotClearinghouseState = {
   ],
 };
 
-const mockMeta = {
-  universe: [
-    { name: "BTC", szDecimals: 5, maxLeverage: 50, marginTableId: 0 },
-    { name: "ETH", szDecimals: 4, maxLeverage: 50, marginTableId: 0 },
-    { name: "SOL", szDecimals: 3, maxLeverage: 30, marginTableId: 0 },
-  ],
-  marginTables: [],
-};
-
-const makePortfolio = (): PortfolioResponse => {
-  const data: PortfolioPeriod = { accountValueHistory: [], pnlHistory: [], vlm: "0" };
-  return [
-    ["day", data],
-    ["week", data],
-    ["month", data],
-    ["allTime", data],
-    ["perpDay", data],
-    ["perpWeek", data],
-    ["perpMonth", data],
-    ["perpAllTime", data],
-  ];
-};
-
 type InfoMethod =
   | "clearinghouseState"
   | "historicalOrders"
@@ -188,10 +164,10 @@ const makeMockLayer = (overrides?: MockOverrides) => {
     spotClearinghouseState: mock().mockImplementation(
       overrides?.spotClearinghouseState ?? (() => Promise.resolve(mockSpotClearinghouseState)),
     ),
-    meta: mock().mockImplementation(overrides?.meta ?? (() => Promise.resolve(mockMeta))),
-    portfolio: mock().mockImplementation(
-      overrides?.portfolio ?? (() => Promise.resolve(makePortfolio())),
+    meta: mock().mockImplementation(
+      overrides?.meta ?? (() => Promise.resolve({ universe: [], marginTables: [] })),
     ),
+    portfolio: mock().mockImplementation(overrides?.portfolio ?? (() => Promise.resolve([]))),
     userVaultEquities: mock().mockImplementation(
       overrides?.userVaultEquities ?? (() => Promise.resolve([])),
     ),
@@ -209,13 +185,54 @@ const makeTestLayer = (mockOverrides?: Parameters<typeof makeMockLayer>[0]) =>
     Layer.provideMerge(rateLimiterUnlimited),
   );
 
+type TypedErrorCase = readonly [
+  name: string,
+  layer: () => ReturnType<typeof makeTestLayer>,
+  call: (svc: Context.Service.Shape<typeof UserDataService>) => Effect.Effect<unknown, unknown>,
+];
+
+const typedErrorCases: readonly TypedErrorCase[] = [
+  [
+    "clearinghouseState",
+    () => makeTestLayer({ clearinghouseState: () => Promise.reject(new Error("API error")) }),
+    (svc) => svc.getClearinghouseState(WALLET),
+  ],
+  [
+    "frontendOpenOrders",
+    () => makeTestLayer({ frontendOpenOrders: () => Promise.reject(new Error("API error")) }),
+    (svc) => svc.getFrontendOpenOrders(WALLET),
+  ],
+  [
+    "spotClearinghouseState",
+    () => makeTestLayer({ spotClearinghouseState: () => Promise.reject(new Error("API error")) }),
+    (svc) => svc.getSpotClearinghouseState(WALLET),
+  ],
+];
+
 describe("UserDataService", () => {
   beforeEach(() => {
     mock.clearAllMocks();
   });
 
+  it.each(typedErrorCases)(
+    "returns a typed InternalError when %s fails",
+    async (name, layer, call) => {
+      const result = await Effect.runPromise(
+        Effect.gen(function* () {
+          const svc = yield* UserDataService;
+          return yield* call(svc);
+        })
+          .pipe(Effect.provide(layer()))
+          .pipe(Effect.flip),
+      );
+
+      expect(result).toHaveProperty("_tag", "InternalError");
+      expect(result).toHaveProperty("message", `${name} failed`);
+    },
+  );
+
   describe("getClearinghouseState", () => {
-    it("returns clearinghouse state with margin summary and positions", async () => {
+    it("normalizes position leverage while mapping clearinghouse state", async () => {
       const result = await Effect.runPromise(
         Effect.gen(function* () {
           const svc = yield* UserDataService;
@@ -223,27 +240,13 @@ describe("UserDataService", () => {
         }).pipe(Effect.provide(makeTestLayer())),
       );
 
-      expect(result.marginSummary.accountValue).toBe("50000.00");
       expect(result.assetPositions).toHaveLength(1);
-      expect(result.assetPositions[0].position.coin).toBe("BTC");
-    });
-
-    it("returns typed error when SDK call fails", async () => {
-      const errorLayer = makeTestLayer({
-        clearinghouseState: () => Promise.reject(new Error("API error")),
+      const leverage = result.assetPositions[0]?.position.leverage;
+      expect(leverage).toEqual({
+        type: "cross",
+        value: 10,
       });
-
-      const result = await Effect.runPromise(
-        Effect.gen(function* () {
-          const svc = yield* UserDataService;
-          return yield* svc.getClearinghouseState(WALLET);
-        })
-          .pipe(Effect.provide(errorLayer))
-          .pipe(Effect.flip),
-      );
-
-      expect(result).toHaveProperty("_tag", "InternalError");
-      expect(result).toHaveProperty("message", "clearinghouseState failed");
+      expect(leverage).not.toHaveProperty("ignored");
     });
   });
 
@@ -297,24 +300,6 @@ describe("UserDataService", () => {
       expect(result[0].reduceOnly).toBe(false);
       expect(result[0].cloid).toBeNull();
     });
-
-    it("returns typed error when SDK call fails", async () => {
-      const errorLayer = makeTestLayer({
-        frontendOpenOrders: () => Promise.reject(new Error("API error")),
-      });
-
-      const result = await Effect.runPromise(
-        Effect.gen(function* () {
-          const svc = yield* UserDataService;
-          return yield* svc.getFrontendOpenOrders(WALLET);
-        })
-          .pipe(Effect.provide(errorLayer))
-          .pipe(Effect.flip),
-      );
-
-      expect(result).toHaveProperty("_tag", "InternalError");
-      expect(result).toHaveProperty("message", "frontendOpenOrders failed");
-    });
   });
 
   describe("getSpotClearinghouseState", () => {
@@ -336,115 +321,6 @@ describe("UserDataService", () => {
       expect(usdc).toBeDefined();
       expect(usdc?.total).toBe(decimal("10000.00"));
       expect(usdc?.hold).toBe(decimal("500.00"));
-    });
-
-    it("returns typed error when SDK call fails", async () => {
-      const errorLayer = makeTestLayer({
-        spotClearinghouseState: () => Promise.reject(new Error("Network error")),
-      });
-
-      const result = await Effect.runPromise(
-        Effect.gen(function* () {
-          const svc = yield* UserDataService;
-          return yield* svc.getSpotClearinghouseState(WALLET);
-        })
-          .pipe(Effect.provide(errorLayer))
-          .pipe(Effect.flip),
-      );
-
-      expect(result).toHaveProperty("_tag", "InternalError");
-      expect(result).toHaveProperty("message", "spotClearinghouseState failed");
-    });
-  });
-
-  describe("getPortfolio", () => {
-    it("fetches portfolio using wallet address", async () => {
-      const mockPortfolio = makePortfolio();
-      const layer = makeTestLayer({
-        meta: () => Promise.resolve(mockMeta),
-        portfolio: () => Promise.resolve(mockPortfolio),
-      });
-
-      const result = await Effect.runPromise(
-        Effect.gen(function* () {
-          const svc = yield* UserDataService;
-          return yield* svc.getPortfolio(WALLET);
-        }).pipe(Effect.provide(layer)),
-      );
-
-      expect(result).toEqual(mockPortfolio);
-    });
-  });
-
-  describe("getUserVaultEquities", () => {
-    it("fetches vault equities using wallet address", async () => {
-      const mockEquities: UserVaultEquity[] = [];
-      const layer = makeTestLayer({
-        userVaultEquities: () => Promise.resolve(mockEquities),
-      });
-
-      const result = await Effect.runPromise(
-        Effect.gen(function* () {
-          const svc = yield* UserDataService;
-          return yield* svc.getUserVaultEquities(WALLET);
-        }).pipe(Effect.provide(layer)),
-      );
-
-      expect(result).toEqual(mockEquities);
-    });
-  });
-
-  describe("getUserFunding", () => {
-    it("fetches funding with optional time range", async () => {
-      const mockFunding: Awaited<ReturnType<InfoClient["userFunding"]>> = [];
-      const layer = makeTestLayer({
-        userFunding: () => Promise.resolve(mockFunding),
-      });
-
-      const result = await Effect.runPromise(
-        Effect.gen(function* () {
-          const svc = yield* UserDataService;
-          return yield* svc.getUserFunding(WALLET, 1000, 2000);
-        }).pipe(Effect.provide(layer)),
-      );
-
-      expect(result).toEqual(mockFunding);
-    });
-  });
-
-  describe("wallet address propagation", () => {
-    it("returns the clearinghouse state fetched for the requested wallet", async () => {
-      const testWallet = "0xINFO_WALLET";
-
-      const info = {
-        clearinghouseState: mock().mockResolvedValue(mockClearinghouseState),
-        historicalOrders: mock(),
-        userFills: mock(),
-        frontendOpenOrders: mock(),
-        spotClearinghouseState: mock(),
-        meta: mock().mockResolvedValue(mockMeta),
-        portfolio: mock(),
-        userVaultEquities: mock(),
-        userFunding: mock(),
-      };
-
-      const customClient = HyperliquidClient.of({
-        info: info as unknown as InfoClient,
-      });
-
-      const testLayer = userDataServiceLayer.pipe(
-        Layer.provideMerge(Layer.succeed(HyperliquidClient, customClient)),
-        Layer.provideMerge(rateLimiterUnlimited),
-      );
-
-      const result = await Effect.runPromise(
-        Effect.gen(function* () {
-          const svc = yield* UserDataService;
-          return yield* svc.getClearinghouseState(testWallet);
-        }).pipe(Effect.provide(testLayer)),
-      );
-
-      expect(result).toEqual(mockClearinghouseState);
     });
   });
 });

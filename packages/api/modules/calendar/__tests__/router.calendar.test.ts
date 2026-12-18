@@ -11,7 +11,6 @@ import { TestRouteEnvLayer } from "../../../app/__tests__/route-test-layer";
 const mockCalendarService = {
   ingest: mock<Context.Service.Shape<typeof CalendarService>["ingest"]>(),
   query: mock<Context.Service.Shape<typeof CalendarService>["query"]>(),
-  upcoming: mock<Context.Service.Shape<typeof CalendarService>["upcoming"]>(),
 };
 
 const TestCalendarLayer = Layer.succeed(CalendarService, mockCalendarService);
@@ -74,7 +73,6 @@ describe("HTTP Calendar Router", () => {
 
     mockCalendarService.ingest.mockReturnValue(Effect.succeed({ inserted: 0, sources: [] }));
     mockCalendarService.query.mockReturnValue(Effect.succeed([]));
-    mockCalendarService.upcoming.mockReturnValue(Effect.succeed([]));
   });
 
   it("returns 200 with the calendar envelope", async () => {

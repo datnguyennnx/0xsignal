@@ -46,11 +46,6 @@ export const marketRemoteProviderLayer = Layer.effect(
         typeof provider.getTicker === "function"
           ? (symbol) => provider.getTicker(symbol).pipe(Effect.mapError(mapHyperliquidError))
           : undefined,
-      getOrderBook:
-        typeof provider.getOrderBook === "function"
-          ? (symbol, depth) =>
-              provider.getOrderBook(symbol, depth).pipe(Effect.mapError(mapHyperliquidError))
-          : undefined,
       getTradeAnnotation:
         typeof provider.getTradeAnnotation === "function"
           ? (symbol) =>

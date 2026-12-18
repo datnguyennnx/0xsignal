@@ -14,7 +14,6 @@ const mockMarketDataService = {
   getRecentCandles: mock<Context.Service.Shape<typeof MarketDataService>["getRecentCandles"]>(),
   discoverMarkets: mock<Context.Service.Shape<typeof MarketDataService>["discoverMarkets"]>(),
   getTicker: mock<Context.Service.Shape<typeof MarketDataService>["getTicker"]>(),
-  getOrderBook: mock<Context.Service.Shape<typeof MarketDataService>["getOrderBook"]>(),
   getTradeAnnotation: mock<Context.Service.Shape<typeof MarketDataService>["getTradeAnnotation"]>(),
 };
 
@@ -78,7 +77,6 @@ const expectHttpFailure = async (
     return;
   }
 
-  // Fallback: check for thrown errors
   throw new Error(`Expected HTTP error but got: ${JSON.stringify(result)}`);
 };
 
