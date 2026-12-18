@@ -1,18 +1,40 @@
-import { readRootFontSizePx, remToPxAt, subscribeRootFontSize } from "@/core/utils/rem";
-
-/** `md` breakpoint in root rem: the panel is a complementary region above it, a sheet below. */
-const IS_SHEET_MIN_REM = 48;
+import { getRootFontSizePx, remToPxAt, subscribeRootFontSize } from "@/core/utils/rem";
+import { MEDIUM_MIN_WIDTH_REM } from "@/lib/form-factor/form-factor";
 
 function isSheetAtCurrentWidth(): boolean {
   if (typeof window === "undefined") return false;
-  return window.innerWidth < remToPxAt(IS_SHEET_MIN_REM, readRootFontSizePx());
+  return window.innerWidth < remToPxAt(MEDIUM_MIN_WIDTH_REM, getRootFontSizePx());
+}
+
+const subscribers = new Set<() => void>();
+let sheetSnapshot: boolean | null = null;
+let unsubscribeRoot: (() => void) | null = null;
+
+function refreshIsSheet(): void {
+  const next = isSheetAtCurrentWidth();
+  if (next === sheetSnapshot) return;
+  sheetSnapshot = next;
+  for (const notify of subscribers) notify();
 }
 
 export function subscribeIsSheet(onChange: () => void): () => void {
   if (typeof window === "undefined") return () => {};
-  return subscribeRootFontSize(onChange);
+  subscribers.add(onChange);
+  if (subscribers.size === 1) {
+    sheetSnapshot = isSheetAtCurrentWidth();
+    unsubscribeRoot = subscribeRootFontSize(refreshIsSheet);
+  }
+  return () => {
+    if (!subscribers.delete(onChange)) return;
+    if (subscribers.size > 0) return;
+    unsubscribeRoot?.();
+    unsubscribeRoot = null;
+    sheetSnapshot = null;
+  };
 }
 
 export function getIsSheetSnapshot(): boolean {
-  return isSheetAtCurrentWidth();
+  if (subscribers.size === 0) return isSheetAtCurrentWidth();
+  sheetSnapshot ??= isSheetAtCurrentWidth();
+  return sheetSnapshot;
 }

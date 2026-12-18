@@ -487,4 +487,23 @@ describe("mobile menu sheet", () => {
     expect(owner!.style.overflow).toBe("");
     expect(document.body.style.overflow).toBe(bodyOverflow);
   });
+
+  test("releases the scroll lock when closing even if exit frames are throttled", () => {
+    const frames = manualFrames();
+    try {
+      const view = mount();
+      const owner = view.container.querySelector<HTMLElement>("[data-mobile-scroll]");
+      expect(owner).not.toBeNull();
+
+      fireEvent.click(menuTrigger(view));
+      expect(owner!.style.overflow).toBe("hidden");
+
+      fireEvent.keyDown(document, { key: "Escape" });
+
+      expect(owner!.style.overflow).toBe("");
+      expect(view.queryByRole("dialog")).not.toBeNull();
+    } finally {
+      frames.restore();
+    }
+  });
 });

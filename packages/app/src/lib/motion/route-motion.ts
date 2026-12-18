@@ -1,3 +1,11 @@
+import { readRootStyle } from "@/lib/css-tokens";
+import {
+  DUR_FAST_FALLBACK_MS,
+  DUR_SLOW_FALLBACK_MS,
+  parseDurationMs,
+  prefersReducedMotion,
+} from "@/lib/timing";
+
 /**
  * One route-motion vocabulary for the app.
  *
@@ -15,8 +23,6 @@ export type RouteMotionKind = "push" | "pop";
 
 const TRAVEL = "1.5rem";
 const FALLBACK_EASING = "cubic-bezier(0.2, 0, 0, 1)";
-const FALLBACK_TRAVEL_MS = 320;
-const FALLBACK_FADE_MS = 120;
 const REST: Keyframe = { opacity: 1, transform: "none" };
 
 const inFlight = new WeakMap<Element, Animation>();
@@ -35,40 +41,24 @@ export function routeMotionKind(navigationType: string): RouteMotionKind | null 
   return null;
 }
 
-function prefersReducedMotion(): boolean {
-  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
-  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-}
-
-function rootStyle(): CSSStyleDeclaration | null {
-  if (typeof document === "undefined") return null;
-  return getComputedStyle(document.documentElement);
-}
-
-function parseDurationMs(raw: string, fallback: number): number {
-  if (raw === "") return fallback;
-  const milliseconds = raw.endsWith("ms")
-    ? Number(raw.slice(0, -2))
-    : Number(raw.slice(0, -1)) * 1000;
-  if (!Number.isFinite(milliseconds) || milliseconds <= 0) return fallback;
-  return Math.round(milliseconds);
-}
-
 function resolveTokens(reduced: boolean): { duration: number; easing: string } {
   if (durations === null) {
-    const style = rootStyle();
+    const style = readRootStyle();
     durations = {
-      fastMs: parseDurationMs(style?.getPropertyValue("--dur-fast").trim() ?? "", FALLBACK_FADE_MS),
+      fastMs: parseDurationMs(
+        style?.getPropertyValue("--dur-fast").trim() ?? "",
+        DUR_FAST_FALLBACK_MS,
+      ),
       slowMs: parseDurationMs(
         style?.getPropertyValue("--dur-slow").trim() ?? "",
-        FALLBACK_TRAVEL_MS,
+        DUR_SLOW_FALLBACK_MS,
       ),
     };
     const spring = style?.getPropertyValue("--spring-damped").trim() ?? "";
     if (spring === "") easing = FALLBACK_EASING;
     else if (!reduced) easing = spring;
   } else if (!reduced && easing === null) {
-    const spring = rootStyle()?.getPropertyValue("--spring-damped").trim() ?? "";
+    const spring = readRootStyle()?.getPropertyValue("--spring-damped").trim() ?? "";
     easing = spring === "" ? FALLBACK_EASING : spring;
   }
   return {

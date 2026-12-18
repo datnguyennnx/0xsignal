@@ -2,6 +2,7 @@ import { createContext, useContext, useMemo, useState, type ReactNode } from "re
 
 import { MobileBottomNav } from "./mobile-bottom-nav";
 
+// MainLayout owns the `data-shell="mobile"` wrapper and main class; this module supplies the chrome state and nav slot.
 export const MOBILE_MAIN_CLASS =
   "flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overscroll-contain px-(--app-page-pad) pt-[max(0.75rem,env(safe-area-inset-top))] pb-(--mobile-nav-h)";
 
@@ -32,22 +33,4 @@ export function useMobileChrome(): MobileChrome {
 export function MobileNavSlot() {
   const { hidden } = useMobileChrome();
   return <MobileBottomNav hidden={hidden} />;
-}
-
-function MobileShellBody({ children }: { readonly children?: ReactNode }) {
-  const { hidden } = useMobileChrome();
-  return (
-    <div data-shell="mobile" className="flex h-dvh w-full flex-col overflow-hidden">
-      <main className={hidden ? MOBILE_MAIN_FULLSCREEN_CLASS : MOBILE_MAIN_CLASS}>{children}</main>
-      <MobileBottomNav hidden={hidden} />
-    </div>
-  );
-}
-
-export function MobileShell({ children }: { readonly children?: ReactNode }) {
-  return (
-    <MobileChromeProvider>
-      <MobileShellBody>{children}</MobileShellBody>
-    </MobileChromeProvider>
-  );
 }

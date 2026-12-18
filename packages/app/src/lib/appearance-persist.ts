@@ -9,33 +9,12 @@ import type { PersistedAppearance, ResolvedAppearance } from "@/lib/appearance-s
 
 const APPEARANCE_WRITE_DELAY_MS = 150;
 
-export type AppearancePersistOperation = "write" | "remove";
-
-export type AppearancePersistFailureReporter = (
-  operation: AppearancePersistOperation,
-  error: unknown,
-) => void;
-
-let failureReporter: AppearancePersistFailureReporter | null = null;
-let failureReported = false;
-
-export function setAppearancePersistFailureReporter(
-  reporter: AppearancePersistFailureReporter | null,
-): void {
-  failureReporter = reporter;
-}
-
-function attemptStorage(operation: AppearancePersistOperation, run: () => void): void {
+function attemptStorage(run: () => void): void {
   try {
     run();
-  } catch (error) {
-    if (!failureReported) {
-      failureReported = true;
-      failureReporter?.(operation, error);
-    }
-    return;
+  } catch {
+    // Storage may be unavailable or quota-exceeded; persistence is best-effort.
   }
-  failureReported = false;
 }
 
 let pendingWrite: string | null = null;
@@ -49,7 +28,7 @@ export function flushAppearanceStorage(): void {
   const write = pendingWrite;
   pendingWrite = null;
   if (write === null) return;
-  attemptStorage("write", () => {
+  attemptStorage(() => {
     localStorage.setItem(APPEARANCE_STORAGE_KEY, write);
   });
 }
@@ -80,7 +59,7 @@ export const appearanceStorage: PersistStorage<PersistedAppearance> = {
   },
   removeItem: () => {
     cancelAppearanceWrite();
-    attemptStorage("remove", () => {
+    attemptStorage(() => {
       localStorage.removeItem(APPEARANCE_STORAGE_KEY);
     });
   },

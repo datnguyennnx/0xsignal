@@ -37,3 +37,26 @@ export const CANDLE_LOAD_MORE_COOLDOWN_MS = 1_000;
 export const CANDLE_SPINNER_MIN_MS = 280;
 
 export const LIGHT_FRAME_MS = 1_000 / 30;
+
+export const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
+
+/** Mirrors `--dur-fast`; used when the token is missing or unreadable. */
+export const DUR_FAST_FALLBACK_MS = 120;
+
+/** Mirrors `--dur-slow`; used when the token is missing or unreadable. */
+export const DUR_SLOW_FALLBACK_MS = 320;
+
+export function parseDurationMs(raw: string, fallback: number): number {
+  const token = raw.trim();
+  if (token === "") return fallback;
+  const milliseconds = token.endsWith("ms")
+    ? Number(token.slice(0, -2))
+    : Number(token.slice(0, -1)) * 1000;
+  if (!Number.isFinite(milliseconds) || milliseconds <= 0) return fallback;
+  return Math.round(milliseconds);
+}
+
+export function prefersReducedMotion(): boolean {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
+  return window.matchMedia(REDUCED_MOTION_QUERY).matches;
+}

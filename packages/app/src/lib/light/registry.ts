@@ -38,6 +38,8 @@ interface Entry {
   node: HTMLElement;
   role: SunRole;
   height: number | null;
+  heightKey: string | null;
+  heightResolved: boolean;
   sample: LightSample | null;
   rect: Rect | null;
   visible: boolean;
@@ -58,6 +60,7 @@ let pending: "layout" | "sun" | null = null;
 let sunFrameAt = 0;
 let lastTick = 0;
 let listening = false;
+let overlayOpen = false;
 let focused = true;
 let dialDirty = true;
 let scrolling = false;
@@ -116,13 +119,24 @@ function readHeight(node: HTMLElement): number | null {
 }
 
 const HEIGHT_CACHE = new Map<string, number | null>();
+const HEIGHT_CACHE_LIMIT = 128;
 const HEIGHT_CONTEXT_DEPTH = 3;
+const HEIGHT_ATTRIBUTES = [
+  "role",
+  "material",
+  "stack",
+  "slot",
+  "glass",
+  "layout",
+  "shell",
+] as const;
 
-function attributeKey(node: HTMLElement): string {
-  return Object.keys(node.dataset)
-    .toSorted()
-    .map((name) => `${name}=${node.dataset[name] ?? ""}`)
-    .join(",");
+function attributeKey(element: HTMLElement): string {
+  const { dataset } = element;
+  return HEIGHT_ATTRIBUTES.map((name): string => {
+    const value = dataset[name];
+    return value === undefined ? "" : `${name}=${value}`;
+  }).join(";");
 }
 
 function ancestryKey(node: HTMLElement): string {
@@ -132,41 +146,68 @@ function ancestryKey(node: HTMLElement): string {
     parent !== null && ancestors.length < HEIGHT_CONTEXT_DEPTH;
     parent = parent.parentElement
   ) {
-    const { role, material, stack, shell } = parent.dataset;
-    if (
-      role === undefined &&
-      material === undefined &&
-      stack === undefined &&
-      shell === undefined
-    ) {
-      continue;
-    }
-    ancestors.push(`${role ?? ""}:${material ?? ""}:${stack ?? ""}:${shell ?? ""}`);
+    const key = attributeKey(parent);
+    if (key === "") continue;
+    ancestors.push(key);
   }
   return ancestors.join(">");
 }
 
 function heightKey(node: HTMLElement): string {
-  return `${node.tagName}/${attributeKey(node)}/${ancestryKey(node)}`;
+  const inline = `${node.style.getPropertyValue("--surface-light")}|${node.style.getPropertyValue("--l-h0")}`;
+  return `${node.tagName}/${attributeKey(node)}/${ancestryKey(node)}/${inline}`;
 }
 
-function heightOf(node: HTMLElement): number | null {
-  const key = heightKey(node);
-  const cached = HEIGHT_CACHE.get(key);
-  if (cached !== undefined) return cached;
-  const height = readHeight(node);
+function rememberHeight(key: string, height: number | null): void {
+  HEIGHT_CACHE.delete(key);
   HEIGHT_CACHE.set(key, height);
+  while (HEIGHT_CACHE.size > HEIGHT_CACHE_LIMIT) {
+    const oldest = HEIGHT_CACHE.keys().next().value;
+    if (oldest === undefined) break;
+    HEIGHT_CACHE.delete(oldest);
+  }
+}
+
+function heightOf(key: string, node: HTMLElement): number | null {
+  const cached = HEIGHT_CACHE.get(key);
+  if (cached !== undefined) {
+    HEIGHT_CACHE.delete(key);
+    HEIGHT_CACHE.set(key, cached);
+    return cached;
+  }
+  const height = readHeight(node);
+  rememberHeight(key, height);
   return height;
 }
 
 function resolveHeight(entry: Entry): number | null {
-  entry.height ??= heightOf(entry.node);
+  if (entry.heightResolved) return entry.height;
+  const key = heightKey(entry.node);
+  entry.heightKey = key;
+  entry.height = heightOf(key, entry.node);
+  entry.heightResolved = true;
   return entry.height;
+}
+
+function releaseHeight(entry: Entry): void {
+  const key = entry.heightKey;
+  entry.heightKey = null;
+  entry.height = null;
+  entry.heightResolved = false;
+  if (key === null) return;
+  for (const other of entries.values()) {
+    if (other !== entry && other.heightKey === key) return;
+  }
+  HEIGHT_CACHE.delete(key);
 }
 
 function invalidateHeights(): void {
   HEIGHT_CACHE.clear();
-  for (const entry of entries.values()) entry.height = null;
+  for (const entry of entries.values()) {
+    entry.height = null;
+    entry.heightKey = null;
+    entry.heightResolved = false;
+  }
 }
 
 function sameSample(a: LightSample, b: LightSample): boolean {
@@ -295,11 +336,28 @@ function syncRect(entry: Entry, box: Rect): Rect {
   return rect;
 }
 
+function offscreen(rect: Rect, viewport: Viewport): boolean {
+  return (
+    rect.top + rect.height < -MARGIN ||
+    rect.top > viewport.height + MARGIN ||
+    rect.left + rect.width < -MARGIN ||
+    rect.left > viewport.width + MARGIN
+  );
+}
+
 function schedule(kind: "layout" | "sun" = "sun"): void {
   if (entries.size === 0) return;
+  if (kind === "sun" && overlayOpen) return;
   if (pending !== "layout") pending = kind;
   if (frame !== 0) return;
   frame = requestAnimationFrame(pass);
+}
+
+export function setOverlayOpen(open: boolean): void {
+  if (overlayOpen === open) return;
+  overlayOpen = open;
+  if (open) return;
+  if (entries.size > 0 && pointer !== null) schedule("sun");
 }
 
 function layoutPass(): void {
@@ -315,18 +373,11 @@ function layoutPass(): void {
       continue;
     }
     if (!entry.visible) continue;
-    const height = resolveHeight(entry);
-    if (height === null) continue;
     const box = entry.node.getBoundingClientRect();
     if (box.width === 0 || box.height === 0) continue;
-    if (
-      box.bottom < -MARGIN ||
-      box.top > viewport.height + MARGIN ||
-      box.right < -MARGIN ||
-      box.left > viewport.width + MARGIN
-    ) {
-      continue;
-    }
+    if (offscreen(box, viewport)) continue;
+    const height = resolveHeight(entry);
+    if (height === null) continue;
     const rect = syncRect(entry, box);
     entry.rect = rect;
     lit.push({ entry, rect, height });
@@ -342,6 +393,7 @@ function layoutPass(): void {
 }
 
 function sunPass(now: number): void {
+  if (overlayOpen) return;
   if (sun === null || pointer === null || (amp.az === 0 && amp.el === 0)) return;
   if (now - sunFrameAt < LIGHT_FRAME_MS) {
     schedule("sun");
@@ -366,6 +418,7 @@ function sunPass(now: number): void {
       if (!entry.visible || entry.rect === null || height === null || gains[entry.role] === 0) {
         continue;
       }
+      if (offscreen(entry.rect, viewport)) continue;
       write(entry, entrySample(entry, entry.rect, cache, baseSun, viewport, height));
     }
   }
@@ -396,7 +449,7 @@ const onIntersect = (records: IntersectionObserverEntry[]): void => {
     const box = record.boundingClientRect;
     const shown = record.isIntersecting && box.width > 0 && box.height > 0;
     if (box.width > 0 && box.height > 0) {
-      entry.rect = { left: box.left, top: box.top, width: box.width, height: box.height };
+      entry.rect = syncRect(entry, box);
     }
     if (shown === entry.visible) continue;
     entry.visible = shown;
@@ -452,7 +505,7 @@ function lightStyleKey(): string {
 }
 
 const onLayout = (): void => {
-  if (scrolling) return;
+  if (entries.size === 0 || scrolling) return;
   schedule("layout");
 };
 
@@ -467,6 +520,7 @@ const onScrollEnd = (): void => {
 };
 
 const onScroll = (): void => {
+  if (entries.size === 0) return;
   scrolling = true;
   if (scrollTimer !== 0) window.clearTimeout(scrollTimer);
   scrollTimer = window.setTimeout(onScrollEnd, SCROLL_SETTLE_MS);
@@ -495,7 +549,7 @@ function trackSize(node: HTMLElement): () => void {
 }
 
 const onPointerMove = (event: PointerEvent): void => {
-  if (amp.az === 0 && amp.el === 0) return;
+  if (entries.size === 0 || (amp.az === 0 && amp.el === 0)) return;
   const width = window.innerWidth;
   const height = window.innerHeight;
   if (width === 0 || height === 0) return;
@@ -570,6 +624,9 @@ function unlisten(): void {
   reduced?.removeEventListener("change", onDial);
   transparency?.removeEventListener("change", onDial);
   coarse?.removeEventListener("change", onDial);
+  reduced = null;
+  transparency = null;
+  coarse = null;
   themeObserver?.disconnect();
   themeObserver = null;
   visibility?.disconnect();
@@ -593,24 +650,6 @@ function unlisten(): void {
   invalidateHeights();
 }
 
-export interface LightOptions {
-  /** Writes the first sample before paint: a freshly portalled surface never shows the CSS fallback. */
-  prime?: boolean;
-}
-
-function prime(entry: Entry): void {
-  refresh();
-  if (gains[entry.role] === 0) return;
-  const height = resolveHeight(entry);
-  if (height === null) return;
-  const viewport = { width: window.innerWidth, height: window.innerHeight };
-  const box = entry.node.getBoundingClientRect();
-  if (box.width === 0 || box.height === 0) return;
-  const rect = syncRect(entry, box);
-  entry.rect = rect;
-  write(entry, quantizeSample(sampleLight(resolveSun(tokens, viewport), rect, height)));
-}
-
 export function resetLightRegistry(): void {
   for (const entry of entries.values()) {
     entry.stopResize();
@@ -622,24 +661,15 @@ export function resetLightRegistry(): void {
     frame = 0;
   }
   pending = null;
+  overlayOpen = false;
   unlisten();
-  visibility?.disconnect();
-  visibility = null;
-  visibilityCtor = null;
-  sizeObserver?.disconnect();
-  sizeObserver = null;
-  if (scrollTimer !== 0) {
-    window.clearTimeout(scrollTimer);
-    scrollTimer = 0;
-  }
-  scrolling = false;
   dialDirty = true;
   sun = null;
   signature = "";
   invalidateHeights();
 }
 
-export function registerLight(node: HTMLElement, options: LightOptions = {}): () => void {
+export function registerLight(node: HTMLElement): () => void {
   if (entries.has(node)) return () => {};
   if (!node.matches("[data-light], [data-material]")) return () => {};
 
@@ -648,6 +678,8 @@ export function registerLight(node: HTMLElement, options: LightOptions = {}): ()
     node,
     role: roleOf(node),
     height: null,
+    heightKey: null,
+    heightResolved: false,
     sample: null,
     rect: null,
     visible: !observing,
@@ -656,7 +688,6 @@ export function registerLight(node: HTMLElement, options: LightOptions = {}): ()
   };
   entry.stopVisible = trackVisibility(entry);
   entries.set(node, entry);
-  if (options.prime === true) prime(entry);
   listen();
   if (!observing) schedule("layout");
 
@@ -664,12 +695,12 @@ export function registerLight(node: HTMLElement, options: LightOptions = {}): ()
     entry.stopResize();
     entry.stopVisible();
     entries.delete(node);
+    releaseHeight(entry);
     if (entries.size > 0) return;
     if (frame !== 0) {
       cancelAnimationFrame(frame);
       frame = 0;
     }
     pending = null;
-    unlisten();
   };
 }

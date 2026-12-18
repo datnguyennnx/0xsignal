@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 
 import "../../../test/setup";
-import { registerLight, resetLightRegistry } from "./registry";
+import { registerLight, resetLightRegistry, setOverlayOpen } from "./registry";
 
 const ROLES = ["control", "well", "overlay"] as const;
 const ZERO_GAIN_ROLES = ["pane", "card"] as const;
@@ -94,6 +94,12 @@ function trackRects(): { reads: () => number; reset: () => void } {
   };
 }
 
+function stubPositiveRects(): void {
+  for (const node of mounted) {
+    node.getBoundingClientRect = (): DOMRect => new DOMRect(10, 20, 100, 40);
+  }
+}
+
 function trackStyle(): () => number {
   const style = spyOn(globalThis, "getComputedStyle");
   restores.push(() => style.mockRestore());
@@ -107,6 +113,12 @@ async function flushFrames(count = 2): Promise<void> {
       requestAnimationFrame(() => resolve());
     });
   }
+}
+
+function wait(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
 }
 
 describe("light registry reads", () => {
@@ -128,9 +140,10 @@ describe("light registry reads", () => {
     else Object.defineProperty(globalThis, "IntersectionObserver", IO_DESCRIPTOR);
   });
 
-  test("mounting many surfaces reads no style and no geometry", () => {
+  test("mounting many surfaces defers style and geometry reads to a frame", async () => {
     batch += 1;
     mount(SURFACE_COUNT);
+    stubPositiveRects();
     const rects = trackRects();
     const reads = trackStyle();
 
@@ -138,25 +151,68 @@ describe("light registry reads", () => {
 
     expect(reads()).toBe(0);
     expect(rects.reads()).toBe(0);
+    expect(mounted[0]?.style.getPropertyValue("--l-x")).toBe("");
+
+    await flushFrames();
+
+    expect(reads()).toBe(ROLES.length);
+    expect(rects.reads()).toBe(SURFACE_COUNT);
+    expect(mounted[0]?.style.getPropertyValue("--l-x")).not.toBe("");
   });
 
-  test("heights resolve once per signature, not once per surface", () => {
+  test("heights resolve once per signature, not once per surface", async () => {
     batch += 1;
     mount(SURFACE_COUNT);
+    stubPositiveRects();
     const reads = trackStyle();
 
-    for (const node of mounted) stops.push(registerLight(node, { prime: true }));
+    for (const node of mounted) stops.push(registerLight(node));
+    await flushFrames();
 
     expect(reads()).toBe(ROLES.length);
     expect(reads()).toBeLessThan(SURFACE_COUNT);
   });
 
+  test("unrelated data attributes share a height entry and unregister releases it", async () => {
+    const make = (id: string, role: string): HTMLElement => {
+      const node = document.createElement("div");
+      node.dataset.role = role;
+      node.dataset.light = "true";
+      node.dataset.id = id;
+      node.style.setProperty("--surface-light", "panel");
+      node.style.setProperty("--l-h0", "6px");
+      node.getBoundingClientRect = (): DOMRect => new DOMRect(10, 20, 100, 40);
+      document.body.append(node);
+      mounted.push(node);
+      return node;
+    };
+    const control = make("control-a", "control");
+    const keeper = make("keeper", "well");
+    const reads = trackStyle();
+
+    const stopControl = registerLight(control);
+    const stopKeeper = registerLight(keeper);
+    await flushFrames();
+    expect(reads()).toBe(2);
+
+    stopControl();
+    const controlAgain = make("control-b", "control");
+    const stopAgain = registerLight(controlAgain);
+    await flushFrames();
+    expect(reads()).toBe(3);
+
+    stopAgain();
+    stopKeeper();
+  });
+
   test("a theme change drops the cached heights", async () => {
     batch += 1;
     mount(SURFACE_COUNT);
+    stubPositiveRects();
     const reads = trackStyle();
 
-    for (const node of mounted) stops.push(registerLight(node, { prime: true }));
+    for (const node of mounted) stops.push(registerLight(node));
+    await flushFrames();
     expect(reads()).toBe(ROLES.length);
 
     document.documentElement.className = "dark";
@@ -165,9 +221,11 @@ describe("light registry reads", () => {
     });
 
     mount(SURFACE_COUNT);
+    stubPositiveRects();
     for (const node of mounted.slice(SURFACE_COUNT)) {
-      stops.push(registerLight(node, { prime: true }));
+      stops.push(registerLight(node));
     }
+    await flushFrames();
 
     expect(reads()).toBe(ROLES.length * 2);
   });
@@ -287,8 +345,8 @@ describe("light registry reads", () => {
     const rects = trackRects();
     const reads = trackStyle();
 
-    for (const [index, node] of mounted.entries()) {
-      stops.push(registerLight(node, { prime: index === 0 }));
+    for (const node of mounted) {
+      stops.push(registerLight(node));
     }
     Fake.instances[0]?.emit(
       mounted.map((node) => ({
@@ -302,5 +360,74 @@ describe("light registry reads", () => {
     expect(reads()).toBe(0);
     expect(rects.reads()).toBe(0);
     for (const node of mounted) expect(node.style.getPropertyValue("--l-x")).toBe("");
+  });
+
+  test("mounting and unmounting keeps global listeners and observers alive", () => {
+    const Fake = installIntersection();
+    const add = spyOn(window, "addEventListener");
+    const remove = spyOn(window, "removeEventListener");
+    restores.push(
+      () => add.mockRestore(),
+      () => remove.mockRestore(),
+    );
+    batch += 1;
+    mount(1, ["control"]);
+    const first = mounted[0];
+    if (first === undefined) throw new Error("missing mounted surface");
+
+    const stopFirst = registerLight(first);
+    const adds = add.mock.calls.length;
+    const observer = Fake.instances[0];
+    stopFirst();
+
+    batch += 1;
+    mount(1, ["control"]);
+    const second = mounted[1];
+    if (second === undefined) throw new Error("missing mounted surface");
+    const stopSecond = registerLight(second);
+    stops.push(stopSecond);
+
+    expect(remove).not.toHaveBeenCalled();
+    expect(add).toHaveBeenCalledTimes(adds);
+    expect(Fake.instances).toHaveLength(1);
+    expect(Fake.instances[0]).toBe(observer);
+    expect(observer?.targets.has(second)).toBe(true);
+  });
+
+  test("pointer sun writes pause while an overlay is open", async () => {
+    const media = Object.getOwnPropertyDescriptor(window, "matchMedia");
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      writable: true,
+      value: () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }),
+    });
+    restores.push(() => {
+      if (media === undefined) Reflect.deleteProperty(window, "matchMedia");
+      else Object.defineProperty(window, "matchMedia", media);
+    });
+    batch += 1;
+    mount(1, ["control"]);
+    stubPositiveRects();
+    const node = mounted[0];
+    if (node === undefined) throw new Error("missing mounted surface");
+    stops.push(registerLight(node));
+    await flushFrames(4);
+
+    window.dispatchEvent(new MouseEvent("pointermove", { clientX: 900, clientY: 700 }));
+    await wait(40);
+    await flushFrames(4);
+    const moved = node.style.getPropertyValue("--l-x");
+    expect(moved).not.toBe("");
+
+    setOverlayOpen(true);
+    window.dispatchEvent(new MouseEvent("pointermove", { clientX: 100, clientY: 100 }));
+    await wait(40);
+    await flushFrames(4);
+    expect(node.style.getPropertyValue("--l-x")).toBe(moved);
+
+    setOverlayOpen(false);
+    await wait(40);
+    await flushFrames(4);
+    expect(node.style.getPropertyValue("--l-x")).not.toBe(moved);
   });
 });

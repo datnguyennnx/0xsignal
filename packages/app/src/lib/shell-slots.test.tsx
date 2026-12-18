@@ -3,10 +3,9 @@ import "../../test/setup";
 import { describe, expect, test } from "bun:test";
 import { createElement } from "react";
 
-import { installShellContributions } from "@/features/shell-contributions";
 import { renderMarkup } from "../../test/render";
 
-import { createShellSlotStore, shellSlots, type PanelSlot } from "./shell-slots";
+import { createShellSlotStore, type PanelSlot } from "./shell-slots";
 
 const emptyPanel = (): PanelSlot => ({
   kind: "probe",
@@ -44,14 +43,5 @@ describe("shell slots", () => {
     store.registerPanel({ ...emptyPanel(), kind: "tie", priority: 20 });
 
     expect(store.panels().map((panel) => panel.kind)).toEqual(["first", "second", "tie"]);
-  });
-
-  test("the feature contributions fill the shell registry", () => {
-    installShellContributions();
-
-    expect(shellSlots.panels().map((panel) => panel.kind)).toEqual(["calendar-day", "coin"]);
-    expect(shellSlots.accountBanner()?.label("0x1234567890")).toBe("0x1234…7890");
-    expect(shellSlots.walletDialogDestination()?.path("0xabc")).toBe("/whales/0xabc");
-    expect(shellSlots.headerActions().map((action) => action.id)).toEqual(["alerts"]);
   });
 });

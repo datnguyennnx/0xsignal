@@ -1,4 +1,4 @@
-import { registerLight } from "@/lib/light/registry";
+import { registerLight, setOverlayOpen } from "@/lib/light/registry";
 
 const DEPTH_STEP = 10;
 
@@ -45,12 +45,13 @@ const stackNodes = new Set<HTMLElement>();
 const staticStackNodes = new Set<HTMLElement>();
 const stackRects = new Map<HTMLElement, string>();
 let stackFrame: number | null = null;
+let stackPaint: number | null = null;
 let stackFull = false;
 let stackListening = false;
 
 function trackLight(node: HTMLElement): void {
   if (trackedLight.has(node)) return;
-  trackedLight.set(node, registerLight(node, { prime: true }));
+  trackedLight.set(node, registerLight(node));
 }
 
 function releaseLight(node: HTMLElement): void {
@@ -109,44 +110,113 @@ function forgetStack(node: HTMLElement): void {
   stackRects.delete(node);
 }
 
-function paintStackMode(node: HTMLElement, cache: Map<string, Element[]>, force: boolean): void {
+interface StackWrite {
+  readonly node: HTMLElement;
+  readonly key: string | null;
+  readonly mode: "forget" | "clear" | "material";
+}
+
+function measureStackMode(
+  node: HTMLElement,
+  cache: Map<string, Element[]>,
+  force: boolean,
+  writes: StackWrite[],
+): void {
   if (!node.isConnected) {
-    forgetStack(node);
+    writes.push({ node, key: null, mode: "forget" });
     return;
   }
 
   const rect = node.getBoundingClientRect();
   if (rect.width <= 0 || rect.height <= 0) {
-    delete node.dataset.stack;
-    stackRects.delete(node);
+    writes.push({ node, key: null, mode: "clear" });
     return;
   }
 
   const key = rectKey(rect);
   if (!force && stackRects.get(node) === key) return;
-  stackRects.set(node, key);
+  const material = stackSamples(rect).some(([x, y]) => overMaterial(node, x, y, cache));
+  writes.push({ node, key, mode: material ? "material" : "clear" });
+}
 
-  if (stackSamples(rect).some(([x, y]) => overMaterial(node, x, y, cache))) {
-    node.dataset.stack = "material";
-  } else {
-    delete node.dataset.stack;
+function applyStackWrites(writes: readonly StackWrite[]): void {
+  for (const { node, key, mode } of writes) {
+    if (mode === "forget") {
+      forgetStack(node);
+      continue;
+    }
+    if (key !== null) stackRects.set(node, key);
+    if (mode === "material") {
+      if (node.dataset.stack !== "material") node.dataset.stack = "material";
+      continue;
+    }
+    if (node.dataset.stack !== undefined) delete node.dataset.stack;
+    if (key === null) stackRects.delete(node);
   }
+}
+
+function pruneDisconnectedStack(): boolean {
+  let changed = false;
+  for (const node of stackNodes) {
+    if (node.isConnected) continue;
+    forgetStack(node);
+    changed = true;
+  }
+  for (const node of staticStackNodes) {
+    if (node.isConnected) continue;
+    forgetStack(node);
+    changed = true;
+  }
+  return changed;
+}
+
+function topScrollNode(): HTMLElement | null {
+  let top: HTMLElement | null = null;
+  for (const node of stackNodes) {
+    if (node.isConnected) top = node;
+  }
+  return top;
 }
 
 function flushStackModes(): void {
   stackFrame = null;
   const full = stackFull;
   stackFull = false;
+  if (pruneDisconnectedStack()) syncStackRuntime();
   const cache = new Map<string, Element[]>();
-  for (const node of stackNodes) paintStackMode(node, cache, false);
-  if (!full) return;
-  for (const node of staticStackNodes) paintStackMode(node, cache, true);
+  const writes: StackWrite[] = [];
+  const top = topScrollNode();
+  if (top !== null) measureStackMode(top, cache, full, writes);
+  if (full) {
+    for (const node of staticStackNodes) measureStackMode(node, cache, true, writes);
+  }
+  applyStackWrites(writes);
 }
 
-function scheduleStackMode(full = false): void {
+function scheduleStackMode(full = false, postPaint = false): void {
   if (full) stackFull = true;
-  if (stackFrame !== null || (stackNodes.size === 0 && staticStackNodes.size === 0)) return;
+  if (stackNodes.size === 0 && staticStackNodes.size === 0) return;
+  if (stackFrame !== null || stackPaint !== null) return;
+  if (postPaint) {
+    stackPaint = requestAnimationFrame(() => {
+      stackPaint = null;
+      stackFrame = requestAnimationFrame(flushStackModes);
+    });
+    return;
+  }
   stackFrame = requestAnimationFrame(flushStackModes);
+}
+
+function cancelStackFrame(): void {
+  if (stackPaint !== null) {
+    cancelAnimationFrame(stackPaint);
+    stackPaint = null;
+  }
+  if (stackFrame !== null) {
+    cancelAnimationFrame(stackFrame);
+    stackFrame = null;
+  }
+  stackFull = false;
 }
 
 const onStackScroll = (): void => {
@@ -155,6 +225,7 @@ const onStackScroll = (): void => {
 };
 
 const onStackResize = (): void => {
+  if (stackNodes.size === 0 && staticStackNodes.size === 0) return;
   scheduleStackMode(true);
 };
 
@@ -165,30 +236,58 @@ function listenStack(): void {
   window.addEventListener("resize", onStackResize, { passive: true });
 }
 
+function unlistenStack(): void {
+  if (!stackListening || typeof window === "undefined") return;
+  stackListening = false;
+  window.removeEventListener("scroll", onStackScroll, { capture: true });
+  window.removeEventListener("resize", onStackResize);
+  cancelStackFrame();
+}
+
+function syncStackRuntime(): void {
+  if (stackNodes.size > 0 || staticStackNodes.size > 0) listenStack();
+  else unlistenStack();
+  setOverlayOpen(stackNodes.size > 0);
+}
+
 function trackStack(node: HTMLElement): void {
   if (node.matches(STACK_STATIC_TARGET)) {
     if (staticStackNodes.has(node)) return;
     staticStackNodes.add(node);
-    listenStack();
-    scheduleStackMode(true);
+    syncStackRuntime();
+    scheduleStackMode(true, true);
     return;
   }
   if (stackNodes.has(node)) return;
   stackNodes.add(node);
-  listenStack();
-  scheduleStackMode();
+  syncStackRuntime();
+  scheduleStackMode(false, true);
 }
 
 function releaseStack(node: HTMLElement): void {
+  let changed = false;
   for (const candidate of [...stackNodes, ...staticStackNodes]) {
     if (candidate !== node && !node.contains(candidate)) continue;
     forgetStack(candidate);
+    changed = true;
   }
+  if (!changed) return;
+  syncStackRuntime();
+  if (stackNodes.size > 0 || staticStackNodes.size > 0) scheduleStackMode();
 }
 
 function scanStack(root: HTMLElement): void {
   if (root.matches(STACK_TARGET)) trackStack(root);
   for (const node of root.querySelectorAll<HTMLElement>(STACK_TARGET)) trackStack(node);
+}
+
+function isStructuralTarget(target: Node, host: HTMLElement): boolean {
+  if (target === host) return true;
+  return (
+    target instanceof Element &&
+    host.contains(target) &&
+    target.closest("[data-slot]:not([data-base-ui-portal])") === null
+  );
 }
 
 /** A portal mounts outside the surface tree, so the host itself signs every overlay up for light. */
@@ -197,6 +296,7 @@ function watchLight(host: HTMLElement): void {
   lightObserver?.disconnect();
   for (const release of trackedLight.values()) release();
   trackedLight.clear();
+  cancelStackFrame();
   for (const node of [...stackNodes, ...staticStackNodes]) delete node.dataset.stack;
   stackNodes.clear();
   staticStackNodes.clear();
@@ -204,9 +304,12 @@ function watchLight(host: HTMLElement): void {
 
   scanLight(host);
   scanStack(host);
+  syncStackRuntime();
   lightHost = host;
   lightObserver = new MutationObserver((records) => {
     for (const record of records) {
+      /* Content churn inside a popup must not rescan; only structural layers may add overlays. */
+      if (!isStructuralTarget(record.target, host)) continue;
       for (const node of record.addedNodes) {
         if (node instanceof HTMLElement) {
           scanLight(node);

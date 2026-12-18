@@ -3,19 +3,18 @@ import "../../../test/setup";
 import { afterEach, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 
+import { getIsSheetSnapshot, subscribeIsSheet } from "../side-panel-sheet-store";
 import {
+  focusableElements,
   isTopSheetLayer,
   lockScroll,
   registerSheetLayer,
   SHEET_IDS,
+  trapTabFocus,
   type SheetId,
 } from "./sheet-contract";
 
-const SHEET_SOURCE = readFileSync(new URL("../ui/sheet.tsx", import.meta.url), "utf8");
-const MENU_SOURCE = readFileSync(
-  new URL("../../layouts/mobile/mobile-menu-sheet.tsx", import.meta.url),
-  "utf8",
-);
+const SIDE_PANEL_SOURCE = readFileSync(new URL("../side-panel.tsx", import.meta.url), "utf8");
 
 const CONTRACT_IDS = [
   "menu",
@@ -72,6 +71,72 @@ describe("sheet contract", () => {
     expect(owner.style.overflow).toBe("auto");
   });
 
+  test("a body lock captured over a foreign hidden owner never restores hidden", () => {
+    document.body.style.overflow = "hidden";
+    const releaseSheet = lockScroll({ body: true });
+    document.body.style.overflow = "";
+    releaseSheet();
+    expect(document.body.style.overflow).toBe("");
+  });
+
+  test("leaves a foreign body overflow change alone when releasing", () => {
+    document.body.style.overflow = "scroll";
+    const release = lockScroll({ body: true });
+    document.body.style.overflow = "clip";
+    release();
+    expect(document.body.style.overflow).toBe("clip");
+  });
+
+  test("nested body leases restore the original value once", () => {
+    document.body.style.overflow = "clip";
+    const releaseOuter = lockScroll({ body: true });
+    const releaseInner = lockScroll({ body: true });
+    expect(document.body.style.overflow).toBe("hidden");
+    releaseInner();
+    expect(document.body.style.overflow).toBe("hidden");
+    releaseOuter();
+    expect(document.body.style.overflow).toBe("clip");
+  });
+
+  test("restores an owner only when the lock still owns its overflow", () => {
+    const owner = document.createElement("div");
+    owner.dataset.mobileScroll = "";
+    owner.style.overflow = "auto";
+    document.body.append(owner);
+    const release = lockScroll();
+    expect(owner.style.overflow).toBe("hidden");
+    owner.style.overflow = "scroll";
+    release();
+    expect(owner.style.overflow).toBe("scroll");
+    owner.remove();
+  });
+
+  test("snapshots owners matched by a later nested lease", () => {
+    const first = document.createElement("div");
+    first.dataset.mobileScroll = "";
+    first.style.overflow = "auto";
+    document.body.append(first);
+    const releaseFirst = lockScroll();
+    expect(first.style.overflow).toBe("hidden");
+
+    const second = document.createElement("div");
+    second.dataset.mobileScrollPushed = "";
+    second.style.overflow = "scroll";
+    document.body.append(second);
+    const releaseSecond = lockScroll();
+    expect(second.style.overflow).toBe("hidden");
+
+    releaseSecond();
+    expect(first.style.overflow).toBe("hidden");
+    expect(second.style.overflow).toBe("hidden");
+
+    releaseFirst();
+    expect(first.style.overflow).toBe("auto");
+    expect(second.style.overflow).toBe("scroll");
+    first.remove();
+    second.remove();
+  });
+
   test("only the last registered layer is dismissible", () => {
     const first = document.createElement("div");
     const second = document.createElement("div");
@@ -88,13 +153,109 @@ describe("sheet contract", () => {
     expect(isTopSheetLayer(first)).toBe(false);
   });
 
-  test("every surface routes scroll locking and dismissal through the contract", () => {
-    expect(SHEET_SOURCE).toContain("@/components/overlays/sheet-contract");
-    expect(MENU_SOURCE).toContain("@/components/overlays/sheet-contract");
-    expect(SHEET_SOURCE).not.toMatch(/scrollLockCount|bodyLockCount|bodyOverflowBeforeLock/);
-    expect(MENU_SOURCE).not.toContain("lockScrollOwners");
-    expect(MENU_SOURCE).not.toContain("EXIT_MS");
-    expect(MENU_SOURCE).not.toContain("document.addEventListener");
+  test("the side panel shares the contract focus selector and trap", () => {
+    expect(SIDE_PANEL_SOURCE).toContain("@/components/overlays/sheet-contract");
+    expect(SIDE_PANEL_SOURCE).not.toContain("FOCUSABLE_SELECTOR =");
+    expect(SIDE_PANEL_SOURCE).not.toContain("prefers-reduced-motion");
+  });
+
+  test("shared focus helpers select and cycle the contract's focusables", () => {
+    const root = document.createElement("div");
+    root.innerHTML =
+      '<button type="button">First</button><input type="text" /><button type="button" disabled>Disabled</button>';
+    document.body.append(root);
+    try {
+      const focusables = focusableElements(root);
+      expect(focusables).toHaveLength(2);
+      const first = focusables[0]!;
+      const last = focusables[1]!;
+
+      last.focus();
+      let forwardPrevented = false;
+      trapTabFocus(root, {
+        shiftKey: false,
+        preventDefault: () => {
+          forwardPrevented = true;
+        },
+      } as unknown as KeyboardEvent);
+      expect(forwardPrevented).toBe(true);
+      expect(document.activeElement).toBe(first);
+
+      first.focus();
+      let backwardPrevented = false;
+      trapTabFocus(root, {
+        shiftKey: true,
+        preventDefault: () => {
+          backwardPrevented = true;
+        },
+      } as unknown as KeyboardEvent);
+      expect(backwardPrevented).toBe(true);
+      expect(document.activeElement).toBe(last);
+    } finally {
+      root.remove();
+    }
+  });
+
+  test("trapTabFocus cycles a caller-supplied cached focusable list", () => {
+    const root = document.createElement("div");
+    const first = document.createElement("button");
+    const last = document.createElement("button");
+    root.append(first, last);
+    document.body.append(root);
+    try {
+      last.focus();
+      let prevented = false;
+      trapTabFocus(
+        root,
+        {
+          shiftKey: false,
+          preventDefault: () => {
+            prevented = true;
+          },
+        } as unknown as KeyboardEvent,
+        [first, last],
+      );
+      expect(prevented).toBe(true);
+      expect(document.activeElement).toBe(first);
+    } finally {
+      root.remove();
+    }
+  });
+
+  test("cached side-panel sheet snapshot notifies only when width changes class", () => {
+    const widthDescriptor = Object.getOwnPropertyDescriptor(window, "innerWidth");
+    const setWidth = (width: number): void => {
+      Object.defineProperty(window, "innerWidth", {
+        configurable: true,
+        writable: true,
+        value: width,
+      });
+    };
+    const restore = (): void => {
+      if (widthDescriptor === undefined) Reflect.deleteProperty(window, "innerWidth");
+      else Object.defineProperty(window, "innerWidth", widthDescriptor);
+    };
+    let notifications = 0;
+    const unsubscribe = subscribeIsSheet(() => {
+      notifications += 1;
+    });
+    try {
+      setWidth(390);
+      window.dispatchEvent(new window.Event("resize"));
+      expect(getIsSheetSnapshot()).toBe(true);
+      const settled = notifications;
+
+      window.dispatchEvent(new window.Event("resize"));
+      expect(notifications).toBe(settled);
+
+      setWidth(1280);
+      window.dispatchEvent(new window.Event("resize"));
+      expect(getIsSheetSnapshot()).toBe(false);
+      expect(notifications).toBe(settled + 1);
+    } finally {
+      unsubscribe();
+      restore();
+    }
   });
 
   const flushHistory = async (): Promise<void> => {

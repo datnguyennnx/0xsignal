@@ -40,24 +40,39 @@ const HEADING_CLASS = "type-title font-semibold text-balance";
 const BODY_CLASS = "type-body text-pretty text-muted-foreground";
 const VERIFY_TIMEOUT_MS = 10_000;
 
-function waitForAuthentication(timeoutMs: number): Promise<boolean> {
+function waitForAuthentication(timeoutMs: number, signal?: AbortSignal): Promise<boolean> {
   if (useAuthStore.getState().isAuthenticated) return Promise.resolve(true);
+  if (signal?.aborted === true) return Promise.resolve(false);
 
   return new Promise<boolean>((resolve) => {
-    const timer = window.setTimeout(() => {
-      unsubscribe();
-      resolve(false);
+    let settled = false;
+    let timer: number | undefined;
+    let unsubscribe: (() => void) | undefined;
+
+    function finish(authenticated: boolean): void {
+      if (settled) return;
+      settled = true;
+      if (timer !== undefined) window.clearTimeout(timer);
+      unsubscribe?.();
+      signal?.removeEventListener("abort", onAbort);
+      resolve(authenticated);
+    }
+
+    function onAbort(): void {
+      finish(false);
+    }
+
+    timer = window.setTimeout(() => {
+      finish(false);
     }, timeoutMs);
 
-    const unsubscribe = useAuthStore.subscribe(
+    unsubscribe = useAuthStore.subscribe(
       (state) => state.isAuthenticated,
       (authenticated) => {
-        if (!authenticated) return;
-        window.clearTimeout(timer);
-        unsubscribe();
-        resolve(true);
+        if (authenticated) finish(true);
       },
     );
+    signal?.addEventListener("abort", onAbort, { once: true });
   });
 }
 
@@ -95,7 +110,7 @@ export function useSignInPanel(): SignInPanel {
       if (result.kind === "ok") {
         setState({ kind: "verifying", provider });
         useAuthStore.getState().initialize();
-        const authenticated = await waitForAuthentication(VERIFY_TIMEOUT_MS);
+        const authenticated = await waitForAuthentication(VERIFY_TIMEOUT_MS, controller.signal);
         if (controller.signal.aborted) return;
         if (!authenticated) {
           setState({
@@ -145,7 +160,9 @@ export function useSignInPanel(): SignInPanel {
       }
 
       setState({ kind: "idle" });
-    })();
+    })().finally(() => {
+      if (controllerRef.current === controller) controllerRef.current = null;
+    });
   };
 
   const cancel = (): void => {

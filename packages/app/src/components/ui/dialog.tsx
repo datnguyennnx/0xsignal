@@ -4,7 +4,6 @@ import { cn } from "cn";
 
 import { surfaceAttrs } from "@/components/surface/surface-attrs";
 import { useLightRef } from "@/lib/light/use-light-ref";
-import { withViewTransition } from "@/lib/view-transition";
 import { overlayHost, overlayZ } from "./overlay-layer";
 
 type DialogOpenChange = NonNullable<DialogPrimitive.Root.Props["onOpenChange"]>;
@@ -12,11 +11,13 @@ type DialogOpenChange = NonNullable<DialogPrimitive.Root.Props["onOpenChange"]>;
 /** The frame's width ladder, sized by the shape of the content. */
 type DialogLayoutName = "form" | "dialog" | "split" | "workspace";
 
+type OriginPoint = { readonly x: number; readonly y: number };
+
 type DialogRuntime = {
   /** 0 for the page's dialog, +1 per nested modal: it drives both layer and morph. */
   depth: number;
-  /** The element the dialog was opened from: the surface grows out of, and back into, it. */
-  origin: React.RefObject<Element | null>;
+  /** Centre of the opening trigger, captured before commit so only the popup frame is read. */
+  origin: React.RefObject<OriginPoint | null>;
 };
 
 const DialogRuntimeContext = React.createContext<DialogRuntime | null>(null);
@@ -37,8 +38,24 @@ function withLayer<S>(style: LayeredStyle<S>, zIndex: number | string) {
 
 /** The trigger of a change, or the focused control when the change came from code. */
 function triggerOf(eventDetails: DialogPrimitive.Root.ChangeEventDetails): Element | null {
-  if (eventDetails.trigger !== undefined) return eventDetails.trigger;
-  return typeof document === "undefined" ? null : document.activeElement;
+  if (eventDetails.trigger !== undefined && eventDetails.trigger !== null) {
+    return eventDetails.trigger;
+  }
+  if (typeof document === "undefined") return null;
+  const active = document.activeElement;
+  if (!(active instanceof Element)) return null;
+  if (active === document.body || active === document.documentElement) return null;
+  return active;
+}
+
+function originOf(eventDetails: DialogPrimitive.Root.ChangeEventDetails): OriginPoint | null {
+  const trigger = triggerOf(eventDetails);
+  if (trigger === null) return null;
+  const rect = trigger.getBoundingClientRect();
+  return {
+    x: Math.round(rect.left + rect.width / 2),
+    y: Math.round(rect.top + rect.height / 2),
+  };
 }
 
 function Dialog({
@@ -50,19 +67,14 @@ function Dialog({
 }: DialogPrimitive.Root.Props) {
   const parent = React.useContext(DialogRuntimeContext);
   const depth = parent === null ? 0 : parent.depth + 1;
-  const origin = React.useRef<Element | null>(null);
+  const origin = React.useRef<OriginPoint | null>(null);
 
   const handleOpenChange = React.useCallback<DialogOpenChange>(
     (next, eventDetails) => {
-      const apply = () => onOpenChange?.(next, eventDetails);
-      if (depth > 0) {
-        apply();
-        return;
-      }
       // The opening trigger is remembered for the whole cycle: the close must
       // return to the same point, and the trigger may be gone by then.
-      if (next) origin.current = triggerOf(eventDetails);
-      withViewTransition(apply, { scope: "surface" });
+      if (next && depth === 0) origin.current = originOf(eventDetails);
+      onOpenChange?.(next, eventDetails);
     },
     [depth, onOpenChange],
   );
@@ -173,8 +185,6 @@ function DialogContent({
 }) {
   const runtime = React.useContext(DialogRuntimeContext);
   const depth = runtime?.depth ?? 0;
-  // A nested modal must not reuse the `dialog` snapshot name: both would be captured into the top layer.
-  const isNested = depth > 0;
   const lightRef = useLightRef();
   const popupRef = React.useRef<HTMLDivElement | null>(null);
   const attachPopup = React.useCallback(
@@ -192,15 +202,14 @@ function DialogContent({
   React.useLayoutEffect(() => {
     const popup = popupRef.current;
     if (popup === null) return;
-    const trigger = origin?.current ?? null;
-    if (trigger === null || !trigger.isConnected) {
+    const point = origin?.current ?? null;
+    if (point === null) {
       popup.style.removeProperty("--transform-origin");
       return;
     }
     const frame = popup.getBoundingClientRect();
-    const source = trigger.getBoundingClientRect();
-    const x = Math.round(source.left + source.width / 2 - frame.left);
-    const y = Math.round(source.top + source.height / 2 - frame.top);
+    const x = Math.round(point.x - frame.left);
+    const y = Math.round(point.y - frame.top);
     popup.style.setProperty("--transform-origin", `${x}px ${y}px`);
   }, [origin]);
 
@@ -221,7 +230,6 @@ function DialogContent({
           "pointer-fine:data-starting-style:transform-none! pointer-fine:data-ending-style:transform-none!",
           "[&_h1]:m-0 [&_h2]:m-0 [&_h3]:m-0",
           layout === "workspace" ? "h-(--workspace-h)" : "h-fit",
-          !isNested && "[view-transition-name:dialog]",
           className,
         )}
         style={withLayer(style, overlayZ("modal", depth))}

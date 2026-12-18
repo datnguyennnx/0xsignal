@@ -87,7 +87,7 @@ export function createShellSlotStore(): ShellSlotStore {
   };
 }
 
-export const shellSlots = createShellSlotStore();
+const shellSlots = createShellSlotStore();
 
 export function registerPanel(contribution: PanelSlot): PanelSlot {
   shellSlots.registerPanel(contribution);

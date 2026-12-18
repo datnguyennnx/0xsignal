@@ -1,14 +1,20 @@
 import * as React from "react";
 import { cn } from "cn";
 
+import {
+  focusableElements,
+  focusedElement,
+  isOverlayOpen,
+  trapTabFocus,
+} from "@/components/overlays/sheet-contract";
 import { getIsSheetSnapshot, subscribeIsSheet } from "@/components/side-panel-sheet-store";
-import { isOverlayOpen } from "@/components/ui/dialog-state";
 import {
   SidePanelScrim,
   SidePanelSheet,
   SidePanelSurface,
 } from "@/components/side-panel-region-parts";
 import { readRootToken } from "@/lib/css-tokens";
+import { DUR_FAST_FALLBACK_MS, parseDurationMs } from "@/lib/timing";
 import type {
   PanelComponentProps,
   PanelHeader,
@@ -49,9 +55,6 @@ const PanelHeaderContext = React.createContext<((header: PanelHeader | null) => 
 const DEFAULT_REGION_ID = "side-panel-region";
 const DEFAULT_PANEL_LABEL = "Side panel";
 
-const FOCUSABLE_SELECTOR =
-  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-
 const CLOSE_CONTROL_SELECTOR = "[data-side-panel-close]";
 
 interface FocusContainmentOptions {
@@ -60,7 +63,6 @@ interface FocusContainmentOptions {
   onDismiss: () => void;
 }
 
-/** Focus trap, inert shell, Escape and opener restore: the panel's only accessibility stack. */
 function useFocusContainment<T extends HTMLElement>(
   regionRef: React.RefObject<T | null>,
   { active, trapFocus, onDismiss }: FocusContainmentOptions,
@@ -73,15 +75,11 @@ function useFocusContainment<T extends HTMLElement>(
   React.useEffect(() => {
     if (!active) return () => {};
     const region = regionRef.current;
-    const opener =
-      document.activeElement instanceof HTMLElement && document.activeElement !== document.body
-        ? document.activeElement
-        : null;
+    const opener = focusedElement();
     const shell = trapFocus ? document.querySelector<HTMLElement>("[data-shell-content]") : null;
     shell?.setAttribute("inert", "");
 
-    const focusable = () =>
-      region === null ? [] : Array.from(region.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR));
+    const focusable = () => focusableElements(region);
 
     const nonCloseFocusable = () =>
       focusable().find((item) => !item.matches(CLOSE_CONTROL_SELECTOR));
@@ -110,20 +108,7 @@ function useFocusContainment<T extends HTMLElement>(
         return;
       }
       if (!trapFocus || event.key !== "Tab") return;
-      const items = focusable();
-      const first = items[0];
-      const last = items.at(-1);
-      if (first === undefined || last === undefined) {
-        event.preventDefault();
-        return;
-      }
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
+      trapTabFocus(region, event);
     };
 
     document.addEventListener("keydown", handleKeyDown, true);
@@ -152,12 +137,8 @@ function useIsSheet() {
   return React.useSyncExternalStore(subscribeIsSheet, getIsSheetSnapshot, () => false);
 }
 
-const FALLBACK_PANEL_EXIT_MS = 120;
-
 function panelExitMs(): number {
-  const token = readRootToken("--dur-fast");
-  const parsed = token.endsWith("ms") ? Number(token.slice(0, -2)) : Number.NaN;
-  return Number.isFinite(parsed) ? parsed : FALLBACK_PANEL_EXIT_MS;
+  return parseDurationMs(readRootToken("--dur-fast"), DUR_FAST_FALLBACK_MS);
 }
 
 function usePanelPresence(open: boolean): boolean {

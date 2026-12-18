@@ -483,6 +483,28 @@ describe("MobileSheet", () => {
     view.unmount();
   });
 
+  test("Tab wraps between the sheet controls and fails closed on an empty sheet", () => {
+    const view = renderDom(
+      <MobileSheet open title="Tab title">
+        <button type="button">First action</button>
+        <button type="button">Second action</button>
+      </MobileSheet>,
+    );
+    const sheet = presentationRoot("sheet");
+    const first = within(sheet).getByRole("button", { name: "First action" });
+    const second = within(sheet).getByRole("button", { name: "Second action" });
+
+    expect(document.activeElement).toBe(first);
+    second.focus();
+    fireEvent.keyDown(document, { key: "Tab" });
+    expect(document.activeElement).toBe(first);
+    first.focus();
+    fireEvent.keyDown(document, { key: "Tab", shiftKey: true });
+    expect(document.activeElement).toBe(second);
+
+    view.unmount();
+  });
+
   test("dismissible={false} ignores Escape and the backdrop and shows no close control", () => {
     const onOpenChange = mock((_open: boolean) => {});
     const view = renderDom(<MobileSheetHarness dismissible={false} onOpenChange={onOpenChange} />);
@@ -1151,6 +1173,7 @@ describe("overlay motion", () => {
 
     motion.exit();
     expect(node.style.transitionProperty).toBe("opacity");
+    expect(node.style.transitionDuration).toBe("120ms");
     expect(node.style.opacity).toBe("0");
     expect(node.style.transform).toBe("");
 

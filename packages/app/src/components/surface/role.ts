@@ -1,6 +1,6 @@
 export const SURFACE_ROLES = ["page", "pane", "card", "control", "well", "overlay"] as const;
 
-export const GLASS_SURFACE_ROLES = ["chrome", "pill"] as const;
+const GLASS_SURFACE_ROLES = ["chrome", "pill"] as const;
 
 export const ALL_SURFACE_ROLES = [...SURFACE_ROLES, ...GLASS_SURFACE_ROLES] as const;
 

@@ -141,4 +141,38 @@ describe("side panel close control", () => {
     expect(view.queryByRole("button", { name: "Close panel" })).toBeNull();
     expect(view.queryByTestId("panel-content")).not.toBeNull();
   });
+
+  test("mobile pane traps Tab across the panel's focusables", () => {
+    setViewportWidth(390);
+    const registry: SidePanelRegistry = {
+      trap: {
+        title: "Trap panel",
+        component: () => (
+          <div>
+            <button type="button">First action</button>
+            <button type="button">Second action</button>
+          </div>
+        ),
+      },
+    };
+    const view = renderDom(
+      <SidePanelProvider
+        registry={registry}
+        descriptor={{ kind: "trap", id: "trap-1" }}
+        onClose={() => {}}
+      >
+        <SidePanelRegion />
+      </SidePanelProvider>,
+    );
+    const first = view.getByRole("button", { name: "First action" });
+    const second = view.getByRole("button", { name: "Second action" });
+
+    second.focus();
+    fireEvent.keyDown(document, { key: "Tab" });
+    expect(document.activeElement).toBe(first);
+
+    first.focus();
+    fireEvent.keyDown(document, { key: "Tab", shiftKey: true });
+    expect(document.activeElement).toBe(second);
+  });
 });

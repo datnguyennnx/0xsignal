@@ -1,3 +1,5 @@
+import { prefersReducedMotion } from "@/lib/timing";
+
 /** Local subset of the View Transitions API; avoids depending on the TS lib. */
 export type ViewTransitionLike = { finished: Promise<unknown> };
 
@@ -21,11 +23,6 @@ function viewTransitionStarter(): ((update: () => void) => ViewTransitionLike) |
     const transition: unknown = Reflect.apply(start, document, [update]);
     return isViewTransition(transition) ? transition : { finished: Promise.resolve() };
   };
-}
-
-function prefersReducedMotion(): boolean {
-  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
-  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
 export type ViewTransitionScope = "page" | "surface";

@@ -13,6 +13,7 @@ import {
   useScrollLock,
   useSheetDismissal,
   useSheetFocusReturn,
+  type SheetFocusReturn,
   type SheetId,
 } from "@/components/overlays/sheet-contract";
 import {
@@ -134,6 +135,36 @@ function SheetTrigger({ ...props }: SheetPrimitive.Trigger.Props) {
 
 function SheetClose({ ...props }: SheetPrimitive.Close.Props) {
   return <SheetPrimitive.Close data-slot="sheet-close" {...props} />;
+}
+
+interface SheetOpenEffectProps {
+  readonly popupRef: React.RefObject<HTMLDivElement | null>;
+  readonly depth: number;
+  readonly requestClose: () => boolean;
+  readonly focusReturn: SheetFocusReturn;
+}
+
+/* The portal mounts after the runtime commit, so registration waits for this child's effect. */
+function SheetOpenEffect({ popupRef, depth, requestClose, focusReturn }: SheetOpenEffectProps) {
+  React.useEffect(() => {
+    const node = popupRef.current;
+    if (node === null) return () => {};
+    const releaseLayer = registerSheetLayer(node, depth, requestClose);
+    if (isTopSheetLayer(node)) {
+      focusReturn.capture();
+      /* Body controls lead focus; the popup itself is only the fallback. */
+      const target =
+        node.querySelector<HTMLElement>(
+          `[data-sheet-body] ${FOCUSABLE_SELECTOR}, [data-sheet-footer] ${FOCUSABLE_SELECTOR}`,
+        ) ?? node;
+      target.focus();
+    }
+    return () => {
+      releaseLayer();
+      focusReturn.release();
+    };
+  }, [depth, focusReturn, popupRef, requestClose]);
+  return null;
 }
 
 function SheetPortal({ container, ...props }: SheetPrimitive.Portal.Props) {
@@ -331,24 +362,14 @@ function MobileSheetRuntime({
       dragRef.current = null;
       const releaseLight = lightRef(node);
       if (node === null) return releaseLight;
-      const releaseLayer = registerSheetLayer(node, depth, requestClose);
-      const releaseFocus = focusReturn.attach(node);
-      /* Body controls lead focus; the popup itself is only the fallback. */
-      const target =
-        node.querySelector<HTMLElement>(`[data-sheet-body] ${FOCUSABLE_SELECTOR}`) ??
-        node.querySelector<HTMLElement>(`[data-sheet-footer] ${FOCUSABLE_SELECTOR}`) ??
-        node;
-      target.focus();
       return () => {
-        releaseFocus();
-        releaseLayer();
         releaseLight();
         popupRef.current = null;
         motionRef.current = null;
         dragRef.current = null;
       };
     },
-    [depth, focusReturn, lightRef, requestClose],
+    [lightRef],
   );
 
   const handleOpenChange = React.useCallback<SheetOpenChange>(
@@ -512,6 +533,12 @@ function MobileSheetRuntime({
           onLostPointerCapture={handleLostPointerCapture}
           onTransitionEnd={handleMotionEnd}
         >
+          <SheetOpenEffect
+            popupRef={popupRef}
+            depth={depth}
+            requestClose={requestClose}
+            focusReturn={focusReturn}
+          />
           <SheetHeaderProvider value={sheetContext}>
             <SheetLayerDepthContext.Provider value={depth + 1}>
               <div data-sheet-drag-handle="" className={DRAG_HANDLE_CLASS}>

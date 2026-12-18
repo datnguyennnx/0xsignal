@@ -110,7 +110,7 @@ function MobileMenuSheetState() {
     focusReturn.release();
   }, [mounted, focusReturn]);
 
-  useScrollLock(mounted);
+  useScrollLock(open);
   useSheetDismissal({
     active: open,
     rootRef: panelRef,

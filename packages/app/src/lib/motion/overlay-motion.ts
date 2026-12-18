@@ -1,3 +1,5 @@
+import { DUR_FAST_FALLBACK_MS } from "@/lib/timing";
+
 const MATRIX = /^matrix(3d)?\(([^)]+)\)$/;
 const TRANSLATE_Y = /translateY\(\s*(-?[\d.]+)px\s*\)/;
 const TRANSLATE_3D = /translate3d\(\s*[^,]+,\s*(-?[\d.]+)px/;
@@ -6,7 +8,47 @@ const SPRING = "var(--spring-damped)";
 const EASE = "var(--ease-out)";
 const SETTLE_MIN_MS = 180;
 const SETTLE_MAX_MS = 420;
-const REDUCED_FADE_MS = 120;
+const REDUCED_FADE_MS = DUR_FAST_FALLBACK_MS;
+
+/** One spring drives both directions: retargeting mid-flight reverses from the value on screen. */
+export const PRESENCE_SPRING = {
+  response: 0.13,
+  reducedResponse: 0.12,
+  restDistance: 0.02,
+  restVelocity: 0.25,
+  maxStep: 1 / 30,
+  substep: 1 / 240,
+} as const;
+
+export interface SpringState {
+  value: number;
+  velocity: number;
+}
+
+export function stepPresenceSpring(
+  motion: SpringState,
+  target: number,
+  travel: boolean,
+  elapsed: number,
+): void {
+  const omega =
+    (2 * Math.PI) / (travel ? PRESENCE_SPRING.response : PRESENCE_SPRING.reducedResponse);
+  const stiffness = omega * omega;
+  const damping = 2 * omega;
+  let remaining = elapsed;
+  while (remaining > 0) {
+    const delta = Math.min(remaining, PRESENCE_SPRING.substep);
+    remaining -= delta;
+    motion.velocity += (-stiffness * (motion.value - target) - damping * motion.velocity) * delta;
+    const next = motion.value + motion.velocity * delta;
+    if (next <= 0 || next >= 1) {
+      motion.value = next <= 0 ? 0 : 1;
+      motion.velocity = 0;
+    } else {
+      motion.value = next;
+    }
+  }
+}
 
 export interface OverlayMotionOptions {
   readonly reduced: boolean;

@@ -1,5 +1,9 @@
 import * as React from "react";
 
+import { isRecord } from "@/core/utils/identity";
+import { PRESENCE_SPRING, stepPresenceSpring } from "@/lib/motion/overlay-motion";
+import { prefersReducedMotion, REDUCED_MOTION_QUERY } from "@/lib/timing";
+
 export const SHEET_IDS = [
   "menu",
   "nav",
@@ -28,6 +32,30 @@ export type SheetId = (typeof SHEET_IDS)[number];
 export const FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+export function focusableElements(root: ParentNode | null): HTMLElement[] {
+  return root === null ? [] : Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR));
+}
+
+export function trapTabFocus(
+  root: ParentNode | null,
+  event: KeyboardEvent,
+  focusables: readonly HTMLElement[] = focusableElements(root),
+): void {
+  const first = focusables[0];
+  const last = focusables.at(-1);
+  if (first === undefined || last === undefined) {
+    event.preventDefault();
+    return;
+  }
+  if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault();
+    first.focus();
+  }
+}
+
 const OVERLAY_SELECTOR = [
   "dialog-content",
   "dropdown-menu-content",
@@ -44,7 +72,7 @@ export function isOverlayOpen(): boolean {
 
 const MAIN_SCROLL_ID = "main-content";
 
-function focusedElement(): HTMLElement | null {
+export function focusedElement(): HTMLElement | null {
   if (typeof document === "undefined") return null;
   const active = document.activeElement;
   return active instanceof HTMLElement && active !== document.body ? active : null;
@@ -59,6 +87,7 @@ let ownerLeases = 0;
 let bodyLeases = 0;
 let ownerSnapshots: ScrollSnapshot[] = [];
 let bodyOverflow = "";
+let bodyChanged = false;
 
 function scrollOwners(): HTMLElement[] {
   if (typeof document === "undefined") return [];
@@ -80,11 +109,16 @@ function lockOwners(): void {
   }
 }
 
+function restoreOverflow(node: HTMLElement, overflow: string): void {
+  if (overflow === "hidden" || node.style.overflow !== "hidden") return;
+  node.style.overflow = overflow;
+}
+
 function unlockOwners(): void {
   const snapshots = ownerSnapshots;
   ownerSnapshots = [];
   for (const snapshot of snapshots) {
-    if (snapshot.node.isConnected) snapshot.node.style.overflow = snapshot.overflow;
+    if (snapshot.node.isConnected) restoreOverflow(snapshot.node, snapshot.overflow);
   }
 }
 
@@ -99,6 +133,7 @@ export function lockScroll({ body = false }: ScrollLockOptions = {}): () => void
   if (body) {
     if (bodyLeases === 0) {
       bodyOverflow = document.body.style.overflow;
+      bodyChanged = bodyOverflow !== "hidden";
       document.body.style.overflow = "hidden";
     }
     bodyLeases += 1;
@@ -112,12 +147,17 @@ export function lockScroll({ body = false }: ScrollLockOptions = {}): () => void
     if (ownerLeases === 0) unlockOwners();
     if (!body) return;
     bodyLeases = Math.max(0, bodyLeases - 1);
-    if (bodyLeases === 0) document.body.style.overflow = bodyOverflow;
+    if (bodyLeases === 0) {
+      if (bodyChanged && document.body.style.overflow === "hidden") {
+        document.body.style.overflow = bodyOverflow;
+      }
+      bodyChanged = false;
+    }
   };
 }
 
 export function useScrollLock(locked: boolean, { body = false }: ScrollLockOptions = {}): void {
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     if (!locked) return () => {};
     return lockScroll({ body });
   }, [locked, body]);
@@ -142,10 +182,6 @@ let historyReconcileQueued = false;
 
 function hasHistoryApi(): boolean {
   return typeof window !== "undefined" && window.history !== undefined;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
 }
 
 function pushHistoryToken(token: number): void {
@@ -331,6 +367,16 @@ export function useSheetDismissal({
 
   React.useEffect(() => {
     if (!active) return () => {};
+    let focusables: readonly HTMLElement[] | null = null;
+    let cachedRoot: HTMLElement | null = null;
+    let observer: MutationObserver | null = null;
+    const observedRoot = rootRef.current;
+    if (observedRoot !== null && typeof MutationObserver === "function") {
+      observer = new MutationObserver(() => {
+        focusables = null;
+      });
+      observer.observe(observedRoot, { childList: true, subtree: true, attributes: true });
+    }
     const handleKeyDown = (event: KeyboardEvent): void => {
       const root = rootRef.current;
       if (root === null || event.defaultPrevented) return;
@@ -343,21 +389,15 @@ export function useSheetDismissal({
         return;
       }
       if (event.key !== "Tab" || !options.trapFocus || !isTopSheetLayer(root)) return;
-      const focusables = Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR));
-      const first = focusables[0];
-      const last = focusables.at(-1);
-      if (first === undefined || last === undefined) {
-        event.preventDefault();
-      } else if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
+      if (focusables === null || cachedRoot !== root) {
+        cachedRoot = root;
+        focusables = focusableElements(root);
       }
+      trapTabFocus(root, event, focusables);
     };
     document.addEventListener("keydown", handleKeyDown, true);
     return () => {
+      observer?.disconnect();
       document.removeEventListener("keydown", handleKeyDown, true);
     };
   }, [active, rootRef]);
@@ -394,16 +434,6 @@ export function useSheetFocusReturn(): SheetFocusReturn {
   return React.useMemo(() => ({ attach, capture, release }), [attach, capture, release]);
 }
 
-/** One spring drives both directions: retargeting mid-flight reverses from the value on screen. */
-const SHEET_SPRING = {
-  response: 0.13,
-  reducedResponse: 0.12,
-  restDistance: 0.02,
-  restVelocity: 0.25,
-  maxStep: 1 / 30,
-  substep: 1 / 240,
-} as const;
-
 interface SheetSpring {
   value: number;
   velocity: number;
@@ -420,19 +450,12 @@ export interface SheetPresence {
   readonly attachScrim: (node: HTMLElement | null) => void;
 }
 
-const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
-
 let reducedMotionMatches = false;
 let reducedMotionQuery: MediaQueryList | null = null;
 const reducedMotionSubscribers = new Set<() => void>();
 
-function readReducedMotion(): boolean {
-  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
-  return window.matchMedia(REDUCED_MOTION_QUERY).matches;
-}
-
 function syncReducedMotion(): void {
-  const next = reducedMotionQuery === null ? readReducedMotion() : reducedMotionQuery.matches;
+  const next = reducedMotionQuery === null ? prefersReducedMotion() : reducedMotionQuery.matches;
   if (next === reducedMotionMatches) return;
   reducedMotionMatches = next;
   for (const notify of reducedMotionSubscribers) notify();
@@ -460,15 +483,11 @@ function subscribeReducedMotion(onStoreChange: () => void): () => void {
 }
 
 function reducedMotionSnapshot(): boolean {
-  return reducedMotionSubscribers.size > 0 ? reducedMotionMatches : readReducedMotion();
+  return reducedMotionSubscribers.size > 0 ? reducedMotionMatches : prefersReducedMotion();
 }
 
 export function usePrefersReducedMotion(): boolean {
   return React.useSyncExternalStore(subscribeReducedMotion, reducedMotionSnapshot, () => false);
-}
-
-function prefersReducedMotion(): boolean {
-  return readReducedMotion();
 }
 
 function paintSheetFade(sheet: HTMLElement | null, motion: SheetSpring): void {
@@ -477,7 +496,7 @@ function paintSheetFade(sheet: HTMLElement | null, motion: SheetSpring): void {
   if (motion.fade === visible) return;
   motion.fade = visible;
   const millis = Math.round(
-    (motion.travel ? SHEET_SPRING.response : SHEET_SPRING.reducedResponse) * 1000,
+    (motion.travel ? PRESENCE_SPRING.response : PRESENCE_SPRING.reducedResponse) * 1000,
   );
   sheet.style.transition = `opacity ${millis}ms linear`;
   sheet.style.opacity = String(visible);
@@ -534,30 +553,13 @@ export function useSheetPresence(open: boolean): SheetPresence {
       motion.frame = 0;
       const sampled = motion.last === 0 ? 0 : (now - motion.last) / 1000;
       motion.last = now;
-      const elapsed = sampled > 0 ? Math.min(sampled, SHEET_SPRING.maxStep) : 1 / 60;
-      const omega =
-        (2 * Math.PI) / (motion.travel ? SHEET_SPRING.response : SHEET_SPRING.reducedResponse);
-      const stiffness = omega * omega;
-      const damping = 2 * omega;
-      let remaining = elapsed;
-      while (remaining > 0) {
-        const delta = Math.min(remaining, SHEET_SPRING.substep);
-        remaining -= delta;
-        motion.velocity +=
-          (-stiffness * (motion.value - motion.target) - damping * motion.velocity) * delta;
-        const next = motion.value + motion.velocity * delta;
-        if (next <= 0 || next >= 1) {
-          motion.value = next <= 0 ? 0 : 1;
-          motion.velocity = 0;
-        } else {
-          motion.value = next;
-        }
-      }
+      const elapsed = sampled > 0 ? Math.min(sampled, PRESENCE_SPRING.maxStep) : 1 / 60;
+      stepPresenceSpring(motion, motion.target, motion.travel, elapsed);
       paintSheetFade(sheetRef.current, motion);
       paint();
       const resting =
-        Math.abs(motion.target - motion.value) <= SHEET_SPRING.restDistance &&
-        Math.abs(motion.velocity) <= SHEET_SPRING.restVelocity;
+        Math.abs(motion.target - motion.value) <= PRESENCE_SPRING.restDistance &&
+        Math.abs(motion.velocity) <= PRESENCE_SPRING.restVelocity;
       if (!resting) {
         motion.frame = requestAnimationFrame(frame);
         return;
