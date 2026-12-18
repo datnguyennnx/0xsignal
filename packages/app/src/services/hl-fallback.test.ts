@@ -80,4 +80,19 @@ describe("readWithFallback auth gating", () => {
     expect(calls[0]?.url).toContain("/api/user/portfolio");
     expect(calls[0]?.authorization).toBe("Bearer test-token");
   });
+
+  test("surfaces a classified failure without calling the auth backend", async () => {
+    useAuthStore.setState({ token: "test-token", isAuthenticated: true });
+    const calls = stubFetch({ data: backendResult });
+    const failure = new ApiError("local failure");
+
+    const result = await readWithFallback(
+      () => Promise.reject(new TypeError("local failure")),
+      () => backendReads.portfolio(USER),
+      () => failure,
+    ).catch((cause: unknown) => cause);
+
+    expect(result).toBe(failure);
+    expect(calls).toHaveLength(0);
+  });
 });

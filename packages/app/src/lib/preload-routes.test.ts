@@ -8,11 +8,13 @@ import { mapToHLInterval } from "../core/utils/hyperliquid";
 import { CHART_CANDLE_LIMIT } from "@/core/utils/instrument";
 import { normalizeSymbol } from "@0xsignal/shared";
 
+import { stubFetch } from "../test/fixtures";
 import { cleanup, fireEvent, renderDom } from "../../test/render";
 import {
   candlePrefetchTarget,
   LIGHT_IDLE_DELAY_MS,
   lightPreloadHandles,
+  prefetchCriticalQueries,
   preloadRoute,
   scheduleLightPreload,
   usePreloadOnIntent,
@@ -108,6 +110,14 @@ describe("route preload strategy", () => {
       if (savedIdle !== undefined) Reflect.set(idleWindow, "requestIdleCallback", savedIdle);
       if (savedCancel !== undefined) Reflect.set(idleWindow, "cancelIdleCallback", savedCancel);
     }
+  });
+
+  test("boot prefetch requests no market data on non-trade routes", () => {
+    const calls = stubFetch({});
+
+    prefetchCriticalQueries("/alerts");
+
+    expect(calls).toHaveLength(0);
   });
 
   test("link intent still warms exactly the matched route chunk", () => {

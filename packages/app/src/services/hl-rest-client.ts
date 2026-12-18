@@ -1,7 +1,6 @@
 import {
   HTTP_MAINNET_URL,
   HttpError,
-  HyperliquidError,
   InfoClient,
   REQUEST_TIMEOUT_MS,
   Transport,
@@ -57,14 +56,18 @@ function getInfoClient(): InfoClient {
   return infoClient;
 }
 
-/** Anything that is not an SDK HTTP or validation failure means the request never reached Hyperliquid. */
+const cancellationName = (cause: unknown): "AbortError" | "TimeoutError" | null => {
+  if (typeof cause !== "object" || cause === null || !("name" in cause)) return null;
+  const name = cause.name;
+  return name === "AbortError" || name === "TimeoutError" ? name : null;
+};
+
+/** Only a transport failure means the request never reached Hyperliquid; anything else is an answer or a local fault. */
 function isNetworkFailure(error: unknown): boolean {
-  if (error instanceof ApiError) return false;
-  if (error instanceof HyperliquidError) return error instanceof TransportError;
-  return true;
+  return error instanceof TransportError;
 }
 
-/** `null` means "retry through the backend"; anything else is the answer to surface. */
+/** `null` means "fall back to the backend"; anything else is the answer to surface. */
 function classifyReadFailure(error: unknown): Error | null {
   return isNetworkFailure(error) ? null : toApiError(error);
 }
@@ -79,6 +82,14 @@ function toApiError(error: unknown): ApiError {
   if (error instanceof ValidationError) {
     return new ApiError(error.message, undefined, undefined, VALIDATION_ERROR_CODE);
   }
+  const cancellation = cancellationName(error);
+  if (cancellation !== null) {
+    return new ApiError(
+      cancellation === "TimeoutError"
+        ? "Hyperliquid request timed out"
+        : "Hyperliquid request was aborted",
+    );
+  }
   return new ApiError(error instanceof Error ? error.message : "Hyperliquid read failed");
 }
 
@@ -90,14 +101,15 @@ function parseJson(text: string): unknown {
   }
 }
 
-/**
- * Hyperliquid answers some bad requests with HTTP 200 and an error body, which the
- * SDK hands back unvalidated. Surface it instead of returning an empty value.
- */
+/** Hyperliquid can answer a bad request with HTTP 200 and an `{ error }` body. */
 function applicationErrorMessage(payload: unknown): string | null {
   if (typeof payload !== "object" || payload === null) return null;
   if ("error" in payload && typeof payload.error === "string") return payload.error;
   return null;
+}
+
+function transportFailure(cause: unknown): unknown {
+  return cancellationName(cause) === null ? new TransportError(cause) : cause;
 }
 
 const applicationErrorFetch = cast<typeof fetch>(
@@ -105,11 +117,32 @@ const applicationErrorFetch = cast<typeof fetch>(
     input: Parameters<typeof fetch>[0],
     init?: Parameters<typeof fetch>[1],
   ): Promise<Response> => {
-    const response = await globalThis.fetch(input, init);
+    let response: Response;
+    try {
+      response = await globalThis.fetch(input, init);
+    } catch (cause) {
+      throw transportFailure(cause);
+    }
     if (!response.ok) return response;
-    const body = await response.clone().text();
-    if (applicationErrorMessage(parseJson(body)) === null) return response;
-    throw new HttpError(response.status, body);
+
+    let body: string;
+    try {
+      body = await response.text();
+    } catch (cause) {
+      throw transportFailure(cause);
+    }
+
+    // Only an application-error envelope parses here; the SDK owns the success parse.
+    if (body.includes('"error"')) {
+      const applicationError = applicationErrorMessage(parseJson(body));
+      if (applicationError !== null) throw new ApiError(applicationError, response.status);
+    }
+
+    return new Response(body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers: response.headers,
+    });
   },
   "fetchImpl",
 );

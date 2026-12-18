@@ -28,4 +28,10 @@ describe("asset price refresh interval", () => {
 
     expect(assetPriceRefetchInterval()).toBe(false);
   });
+
+  test("stops polling while a live quote is available", () => {
+    installDocument("visible");
+
+    expect(assetPriceRefetchInterval(true)).toBe(false);
+  });
 });

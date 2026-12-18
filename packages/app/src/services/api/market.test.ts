@@ -2,7 +2,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import { ApiError } from "../../lib/api-error";
-import { getMarketPrice } from "./market";
+import { findMarketByCoin, getMarketPrice, marketPriceFromLive } from "./market";
+import { market } from "../../test/fixtures";
 
 const realFetch = globalThis.fetch;
 
@@ -139,5 +140,69 @@ describe("getMarketPrice", () => {
 
     expect(error instanceof ApiError).toBe(true);
     expect(statusOf(error)).toBe(502);
+  });
+});
+
+describe("marketPriceFromLive", () => {
+  const ctx = {
+    markPx: 100,
+    prevDayPx: 90,
+    funding: 0.01,
+    dayNtlVlm: 1000,
+    openInterest: 5,
+  };
+  const marketSource = {
+    markPx: "80",
+    prevDayPx: "70",
+    funding: "0.02",
+    dayNtlVlm: "500",
+    openInterest: "3",
+  };
+
+  test("maps live asset-ctx fields into the quote", () => {
+    const price = marketPriceFromLive({ symbol: "BTC", ctx });
+
+    expect(price).not.toBeNull();
+    expect(price?.symbol).toBe("BTC");
+    expect(price?.price).toBe(100);
+    expect(price?.change24h).toBeCloseTo(11.1111, 3);
+    expect(price?.quote?.price).toBe(100);
+    expect(price?.quote?.markPx).toBe(100);
+    expect(price?.quote?.prevDayPx).toBe(90);
+    expect(price?.quote?.volume24h).toBe(1000);
+    expect(price?.quote?.openInterest).toBe(5);
+    expect(price?.quote?.funding).toBe(0.01);
+  });
+
+  test("maps markets fields and lets the live ctx win per field", () => {
+    const fromMarket = marketPriceFromLive({ symbol: "BTC", market: marketSource });
+
+    expect(fromMarket?.price).toBe(80);
+    expect(fromMarket?.change24h).toBeCloseTo(14.2857, 3);
+    expect(fromMarket?.volume24h).toBe(500);
+    expect(fromMarket?.openInterest).toBe(3);
+    expect(fromMarket?.funding).toBe(0.02);
+
+    const fromCtx = marketPriceFromLive({ symbol: "BTC", ctx, market: marketSource });
+
+    expect(fromCtx?.price).toBe(100);
+    expect(fromCtx?.prevDayPx).toBe(90);
+    expect(fromCtx?.volume24h).toBe(1000);
+    expect(fromCtx?.openInterest).toBe(5);
+    expect(fromCtx?.funding).toBe(0.01);
+  });
+
+  test("returns null without a usable live price", () => {
+    expect(marketPriceFromLive({ symbol: "BTC" })).toBeNull();
+    expect(
+      marketPriceFromLive({ symbol: "BTC", market: { ...marketSource, markPx: "" } }),
+    ).toBeNull();
+  });
+
+  test("finds a market by raw coin without case sensitivity", () => {
+    const entry = market({ rawCoin: "xyz:TSLA" });
+
+    expect(findMarketByCoin([entry], "XYZ:tsla")).toBe(entry);
+    expect(findMarketByCoin([entry], "BTC")).toBeUndefined();
   });
 });

@@ -176,6 +176,33 @@ describe("browser-direct Hyperliquid reads", () => {
     expect(calls[0]?.body).toEqual({ type: "userFunding", user: USER, startTime: 0 });
   });
 
+  test("a successful read consumes the response once without cloning it", async () => {
+    class CountingResponse extends Response {
+      cloneCalls = 0;
+      textCalls = 0;
+
+      override clone(): Response {
+        this.cloneCalls += 1;
+        return super.clone();
+      }
+
+      override text(): Promise<string> {
+        this.textCalls += 1;
+        return super.text();
+      }
+    }
+    const okResponse = new CountingResponse(JSON.stringify(portfolioFixture), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+    stubFetch(() => okResponse);
+
+    await getPortfolio(USER);
+
+    expect(okResponse.cloneCalls).toBe(0);
+    expect(okResponse.textCalls).toBe(1);
+  });
+
   test("a transport failure falls back to the backend route", async () => {
     const calls = stubFetch(failingDirectThenBackend(portfolioFixture));
 
@@ -184,6 +211,28 @@ describe("browser-direct Hyperliquid reads", () => {
     expect(result).toEqual(portfolioFixture);
     expect(callsTo(calls, HL_INFO_URL)).toHaveLength(1);
     expect(callsTo(calls, "/api/user/portfolio")).toHaveLength(1);
+  });
+
+  test("an abort or timeout rejects without falling back to the backend", async () => {
+    for (const name of ["AbortError", "TimeoutError"] as const) {
+      const calls = stubFetch(() => {
+        throw new DOMException("cancelled", name);
+      });
+
+      const failure: unknown = await getPortfolio(USER).catch((cause: unknown) => cause);
+
+      expect(failure).toBeInstanceOf(ApiError);
+      expect(callsTo(calls, "/api/user/portfolio")).toHaveLength(0);
+    }
+  });
+
+  test("a local failure after the response is not retried through the backend", async () => {
+    const calls = stubFetch(directOrBackend([["day", { vlm: "1" }]]));
+
+    const failure: unknown = await getPortfolio(USER).catch((cause: unknown) => cause);
+
+    expect(failure).toBeInstanceOf(ApiError);
+    expect(callsTo(calls, "/api/user/portfolio")).toHaveLength(0);
   });
 
   test("a Hyperliquid application error rejects instead of returning an empty result", async () => {

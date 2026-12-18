@@ -2,8 +2,14 @@ import { useCallback, useEffect } from "react";
 import { queryClient } from "@/lib/query-client";
 import { matchRouteRecord, ROUTES, type RouteHandle } from "@/lib/routes";
 import { queryKeys } from "@/lib/query-keys";
-import { getMarkets, getMarketPrice, getTradeAnnotation } from "@/services/api/market";
-import { normalizeSymbol, parseSymbol } from "@0xsignal/shared";
+import {
+  findMarketByCoin,
+  getMarkets,
+  getMarketPrice,
+  getTradeAnnotation,
+  marketPriceFromLive,
+} from "@/services/api/market";
+import { normalizeSymbol, parseSymbol, type AggregatedMarket } from "@0xsignal/shared";
 import { CHART_CANDLE_LIMIT, isSpot } from "@/core/utils/instrument";
 import { mapToHLInterval, type HLInterval } from "@/core/utils/hyperliquid";
 
@@ -44,24 +50,43 @@ function tradeCoinFromPath(pathname: string): string | null {
   return segments.length >= 3 ? `${segments[1]}/${segments[2]}` : segments[1];
 }
 
-/**
- * Fires the page's first requests before React mounts. Every call is deduped by
- * React Query against the hook that mounts a tick later, and nothing is awaited:
- * a slow network must never delay the first paint.
- */
-export function prefetchCriticalQueries(pathname: string): void {
-  void queryClient
-    .query({ queryKey: queryKeys.market.meta(), queryFn: getMarkets, staleTime: "static" })
-    .catch(() => null);
-
-  const rawCoin = tradeCoinFromPath(pathname);
-  if (rawCoin === null) return;
+function prefetchPriceIfNeeded(
+  rawCoin: string,
+  markets: readonly AggregatedMarket[] | undefined,
+): void {
+  const cachedMarkets =
+    markets ?? queryClient.getQueryData<AggregatedMarket[]>(queryKeys.market.meta());
+  const market = findMarketByCoin(cachedMarkets, rawCoin);
+  if (marketPriceFromLive({ symbol: rawCoin, market }) !== null) return;
 
   void queryClient
     .query({
       queryKey: queryKeys.asset.price(rawCoin),
       queryFn: () => getMarketPrice(rawCoin),
       staleTime: PRICE_STALE_MS,
+    })
+    .catch(() => null);
+}
+
+/**
+ * Fires the trade page's first requests before React mounts. Other routes prefetch
+ * nothing here; every call is deduped by React Query against the hook that mounts
+ * a tick later, and nothing is awaited: a slow network must never delay first paint.
+ */
+export function prefetchCriticalQueries(pathname: string): void {
+  const rawCoin = tradeCoinFromPath(pathname);
+  if (rawCoin === null) return;
+
+  // The candle stack must stay out of the entry chunk; start its import in parallel.
+  const candleModule = import("@/features/trade/hooks/use-candle-history");
+
+  const markets = queryClient
+    .query({ queryKey: queryKeys.market.meta(), queryFn: getMarkets, staleTime: "static" })
+    .catch(() => null);
+  void markets
+    .then((result) => {
+      prefetchPriceIfNeeded(rawCoin, result ?? undefined);
+      return result;
     })
     .catch(() => null);
 
@@ -78,15 +103,15 @@ export function prefetchCriticalQueries(pathname: string): void {
   }
 
   const target = candlePrefetchTarget(rawCoin);
-  // Loaded on demand: the candle stack (HL REST client) must not sit in the entry chunk.
-  void import("@/features/trade/hooks/use-candle-history")
-    .then(({ fetchHistorical }) =>
-      queryClient.query({
-        queryKey: target.queryKey,
-        queryFn: () => fetchHistorical(target.symbol, target.interval, target.limit),
-        staleTime: "static",
-      }),
-    )
+  void queryClient
+    .query({
+      queryKey: target.queryKey,
+      queryFn: async () => {
+        const { fetchHistorical } = await candleModule;
+        return fetchHistorical(target.symbol, target.interval, target.limit);
+      },
+      staleTime: "static",
+    })
     .catch(() => null);
 }
 
@@ -165,7 +190,7 @@ export function usePreloadOnIntent(): (event: IntentEvent) => void {
 
 /**
  * Warms non-heavy route chunks after a long idle beat. Heavy routes wait for
- * link intent; market data is owned by the query client's boot prefetch.
+ * link intent; trade data is prefetched only for trade routes.
  */
 export function usePreloadRoutes(): void {
   useEffect(() => scheduleLightPreload(), []);
