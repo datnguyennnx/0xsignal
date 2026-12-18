@@ -3,7 +3,7 @@ import type { Notice } from "@0xsignal/shared/alerts";
 import { errorMessage, type AlertsError } from "../errors";
 import { subjectKey, type Subject } from "../table";
 import { formatNotice } from "./format";
-import { sendTelegram } from "./telegram";
+import { sendTelegram, telegramSenderFor } from "./telegram";
 import type { ChannelRow } from "./table";
 import type { FetchLike, OutboundMessage, SendResult } from "./types";
 
@@ -39,24 +39,15 @@ interface ChannelHealth {
 
 type Sender = () => Promise<SendResult>;
 
-const manageUrlFor = (config: FanoutDeps["config"]): string | undefined => {
-  const url = config.publicAppUrl;
+export const manageUrlFor = (
+  config: { readonly publicAppUrl?: Option.Option<string> } | undefined,
+): string | undefined => {
+  const url = config?.publicAppUrl;
   if (url === undefined || !Option.isSome(url)) return undefined;
   const base = url.value.trim();
   if (base === "") return undefined;
   return `${base.replace(/\/+$/, "")}/alerts`;
 };
-
-const telegramSender = (deps: FanoutDeps, row: ChannelRow, msg: OutboundMessage): Sender | null => {
-  const configured = deps.config.telegramBotToken;
-  if (!Option.isSome(configured)) return null;
-  const token = Redacted.value(configured.value);
-  if (token === "") return null;
-  return () => sendTelegram(deps.fetchImpl, token, row.destination, msg);
-};
-
-const senderFor = (deps: FanoutDeps, row: ChannelRow, msg: OutboundMessage): Sender | null =>
-  row.channel === "telegram" ? telegramSender(deps, row, msg) : null;
 
 const retryDelayMs = (error: string): number => {
   const match = /retry_after (\d+(?:\.\d+)?)/.exec(error);
@@ -115,7 +106,7 @@ const sendChannel = (
     const existing = health.get(row.id);
     if (existing !== undefined && now < existing.skipUntil) return;
 
-    const send = senderFor(deps, row, msg);
+    const send = telegramSenderFor(sendTelegram, deps.fetchImpl, deps.config, row, msg);
     if (send === null) {
       if (!loggedMissing.has(row.id)) {
         loggedMissing.add(row.id);

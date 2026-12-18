@@ -1,10 +1,30 @@
 import type { ServerWebSocket } from "bun";
 import type { Notice } from "@0xsignal/shared/alerts";
-import { asRecord, stringAt } from "../../shared/parsing";
+import { Effect } from "effect";
+import { asHttpError, errorResponse } from "../../platform/http/error-response";
 import type { WsEventHandlers } from "../../platform/http/ws";
-import type { AlertsWsConnectionData } from "../../platform/http/ws/upgrade";
+import {
+  defineWsEndpoint,
+  type RunAppEffect,
+  type WsTransportEndpoint,
+  type WsUpgradeServer,
+} from "../../platform/http/ws/upgrade";
+import { asRecord, stringAt } from "../../shared/parsing";
 import type { AlertsNotifierPort } from "./notifier";
-import type { SubjectType } from "./table";
+import type { AlertsIdentityPort } from "./subject";
+import { subjectKey, type SubjectType } from "./table";
+
+const ALERTS_WS_PATH = "/api/ws/alerts";
+
+type AlertsWsConnectionData = {
+  readonly kind: "alerts";
+  readonly subjectKey: string;
+};
+
+const isAlertsWsConnectionData = (data: unknown): data is AlertsWsConnectionData =>
+  typeof data === "object" &&
+  data !== null &&
+  (data as { readonly kind?: unknown }).kind === "alerts";
 
 const ALERTS_UNAUTHORIZED_CLOSE_CODE = 4401;
 const ALERTS_REPLACED_CLOSE_CODE = 1008;
@@ -36,7 +56,7 @@ const frameType = (raw: string | Buffer): string | null => {
  * subject resolved during the upgrade. All state here is per-process and only
  * touched from Bun socket callbacks, so no locking is needed.
  */
-export const createAlertsWsHandlers = (
+const createAlertsWsHandlers = (
   notifier: AlertsNotifierPort,
 ): WsEventHandlers<AlertsWsConnectionData> => {
   const socketsBySubject = new Map<string, AlertsSocket[]>();
@@ -87,14 +107,12 @@ export const createAlertsWsHandlers = (
   };
 
   const register = (ws: AlertsSocket): void => {
-    const { subjectKey } = ws.data;
+    const key = ws.data.subjectKey;
     // Closing sockets no longer count as concurrent; their own close callback
     // still releases the subscription.
-    const sockets = (socketsBySubject.get(subjectKey) ?? []).filter(
-      (socket) => socket.readyState === 1,
-    );
+    const sockets = (socketsBySubject.get(key) ?? []).filter((socket) => socket.readyState === 1);
     sockets.push(ws);
-    socketsBySubject.set(subjectKey, sockets);
+    socketsBySubject.set(key, sockets);
 
     if (sockets.length > ALERTS_MAX_CONNECTIONS_PER_SUBJECT) {
       const oldest = sockets.shift();
@@ -103,7 +121,7 @@ export const createAlertsWsHandlers = (
 
     subscriptions.set(
       ws,
-      notifier.subscribe(subjectKey, (notice) => {
+      notifier.subscribe(key, (notice) => {
         sendFrame(ws, noticeFrame(notice));
       }),
     );
@@ -136,3 +154,56 @@ export const createAlertsWsHandlers = (
     },
   };
 };
+
+const resolveSubjectKey = (
+  identity: AlertsIdentityPort,
+  run: RunAppEffect,
+  request: Request,
+): Promise<string | null> =>
+  run(
+    identity.resolve(request, { mintDevice: false }).pipe(
+      Effect.map(({ subject }) => (subject === null ? null : subjectKey(subject))),
+      Effect.catch(() => Effect.succeed(null)),
+    ),
+  );
+
+/** Resolves the subject before the handshake, so an unauthenticated request
+ * gets an HTTP 401 and Bun never sees a socket. */
+const upgradeAlertsWs = async (
+  url: URL,
+  req: Request,
+  server: WsUpgradeServer<AlertsWsConnectionData>,
+  identity: AlertsIdentityPort,
+  run: RunAppEffect,
+): Promise<Response | undefined> => {
+  if (url.pathname !== ALERTS_WS_PATH) return undefined;
+
+  let key: string | null;
+  try {
+    key = await resolveSubjectKey(identity, run, req);
+  } catch {
+    key = null;
+  }
+
+  if (key === null || key === "") {
+    return errorResponse(asHttpError(401, "Unauthorized"));
+  }
+
+  if (!server.upgrade(req, { data: { kind: "alerts", subjectKey: key } })) {
+    return errorResponse(asHttpError(400, "WebSocket upgrade failed"));
+  }
+
+  return undefined;
+};
+
+export const createAlertsWsEndpoint = (
+  notifier: AlertsNotifierPort,
+  identity: AlertsIdentityPort,
+  run: RunAppEffect,
+): WsTransportEndpoint =>
+  defineWsEndpoint<AlertsWsConnectionData>({
+    path: ALERTS_WS_PATH,
+    owns: isAlertsWsConnectionData,
+    upgrade: (url, req, server) => upgradeAlertsWs(url, req, server, identity, run),
+    handlers: createAlertsWsHandlers(notifier),
+  });

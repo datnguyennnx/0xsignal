@@ -37,13 +37,6 @@ export interface AlertsServicePort {
 
   readonly remove: (subject: Subject, id: string) => Effect.Effect<void, AlertsError>;
 
-  readonly countForSubject: (subject: Subject) => Effect.Effect<number, AlertsError>;
-
-  readonly countDeliveriesSince: (
-    subject: Subject,
-    sinceMs: number,
-  ) => Effect.Effect<number, AlertsError>;
-
   readonly listDeliveries: (
     subject: Subject,
     limit?: number,
@@ -126,10 +119,6 @@ const makeAlertsService = () =>
           const removed = yield* repo.remove(subject, id);
           if (!removed) yield* new AlertsErrors.NotFound({ id });
         }),
-
-      countForSubject: (subject) => repo.countForSubject(subject),
-
-      countDeliveriesSince: (subject, sinceMs) => repo.countDeliveriesSince(subject, sinceMs),
 
       listDeliveries: (subject, limit) => listDeliveries(deliveryPool, subject, limit),
 

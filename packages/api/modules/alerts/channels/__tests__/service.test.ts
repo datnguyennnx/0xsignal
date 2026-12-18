@@ -76,11 +76,11 @@ const withService = <A, E>(
 type ChannelsServicePort = typeof ChannelsService.Service;
 
 describe("channels service", () => {
-  it("consumeLink returns null for an expired code", async () => {
-    const seen: number[] = [];
+  it("consumeLink forwards the code and now, returning null when no live code matches", async () => {
+    const seen: Array<{ code: string; now: number }> = [];
     const repo = stubRepository({
-      consumeLinkCode: (_code, now) => {
-        seen.push(now);
+      consumeLinkCode: (code, now) => {
+        seen.push({ code, now });
         return Effect.succeed(null);
       },
     });
@@ -88,22 +88,7 @@ describe("channels service", () => {
     const result = await withService(repo, (service) => service.consumeLink("ABCDEFGH", NOW));
 
     expect(result).toBeNull();
-    expect(seen).toEqual([NOW]);
-  });
-
-  it("consumeLink returns null for an already consumed code", async () => {
-    const seen: string[] = [];
-    const repo = stubRepository({
-      consumeLinkCode: (code) => {
-        seen.push(code);
-        return Effect.succeed(null);
-      },
-    });
-
-    const result = await withService(repo, (service) => service.consumeLink("23456789", NOW));
-
-    expect(result).toBeNull();
-    expect(seen).toEqual(["23456789"]);
+    expect(seen).toEqual([{ code: "ABCDEFGH", now: NOW }]);
   });
 
   it("createLink refuses the sixth channel with LimitExceeded", async () => {

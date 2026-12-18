@@ -24,6 +24,14 @@ import {
   type CalendarEventDbRow,
 } from "./table";
 
+const errorMessage = (cause: unknown): string => {
+  if (cause instanceof Error) return cause.message;
+  if (typeof cause === "object" && cause !== null && !Array.isArray(cause) && "message" in cause) {
+    return String(cause.message);
+  }
+  return String(cause);
+};
+
 const PRICE_PREFIX = "price:";
 const CALENDAR_PREFIX = "calendar:";
 const CALENDAR_WINDOW_MS = 60 * 60 * 1000;
@@ -31,9 +39,6 @@ const DAILY_CAP_WINDOW_MS = 24 * 60 * 60 * 1000;
 const DELIVERY_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 const SWEEP_INTERVAL_MS = 60 * 60 * 1000;
 const FANOUT_TIMEOUT_MS = 3000;
-
-const errorMessage = (cause: unknown): string =>
-  cause instanceof Error ? cause.message : String(cause);
 
 type Pool = NonNullable<import("pg").Pool>;
 type AlertsNotifierService = typeof AlertsNotifier.Service;

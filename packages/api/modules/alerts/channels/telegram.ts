@@ -1,3 +1,4 @@
+import { Option, Redacted } from "effect";
 import type { FetchLike, OutboundMessage, SendResult } from "./types";
 
 const API_ROOT = "https://api.telegram.org";
@@ -66,4 +67,28 @@ export const sendTelegram = async (
     const reason = error instanceof Error ? error.message : "request failed";
     return { ok: false, error: reason.split(token).join("[redacted]"), retryable: true };
   }
+};
+
+export const telegramTokenFrom = (
+  config: { readonly telegramBotToken: Option.Option<Redacted.Redacted> } | undefined,
+): string | null => {
+  const configured = config?.telegramBotToken;
+  if (configured === undefined) return null;
+  const secret = Option.getOrNull(configured);
+  if (secret === null) return null;
+  const token = Redacted.value(secret);
+  return token === "" ? null : token;
+};
+
+export const telegramSenderFor = (
+  send: typeof sendTelegram,
+  fetchImpl: FetchLike,
+  config: { readonly telegramBotToken: Option.Option<Redacted.Redacted> } | undefined,
+  row: { readonly channel: string; readonly destination: string },
+  msg: OutboundMessage,
+): (() => Promise<SendResult>) | null => {
+  if (row.channel !== "telegram") return null;
+  const token = telegramTokenFrom(config);
+  if (token === null) return null;
+  return () => send(fetchImpl, token, row.destination, msg);
 };

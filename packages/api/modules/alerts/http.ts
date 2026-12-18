@@ -1,12 +1,13 @@
 import { Clock, Effect, Match } from "effect";
 import { parseRule, type Rule } from "@0xsignal/shared/alerts";
+import { readJsonBody } from "../../shared/http";
 import { asRecord } from "../../shared/parsing";
 import { asHttpError, type HttpError } from "../../platform/http/error-response";
 import type { RouteHandler } from "../../platform/http/route-handler";
 import { errorMessage, type AlertsError } from "./errors";
 import { AlertsService } from "./service";
 import { AlertsIdentity } from "./subject";
-import { subjectKey, type AlertRuleRow, type Subject } from "./table";
+import { subjectKey, type AlertRuleRow } from "./table";
 
 type ApiRule = Rule & { readonly id: string; readonly createdAt: string };
 
@@ -29,31 +30,36 @@ const DELIVERIES_SEEN_PATH = `${DELIVERIES_PATH}/seen`;
 const RULE_ID_PREFIX = `${ALERTS_PATH}/`;
 const CREATE_LIMIT = 5;
 const CREATE_WINDOW_MS = 60 * 60 * 1000;
+const ALERTS_INVALID_JSON = {
+  message: "Invalid JSON body",
+  code: "INVALID_JSON",
+} as const;
 
-const mapAlertsError = (error: AlertsError): HttpError =>
-  Match.value(error).pipe(
-    Match.tag("InvalidRule", (invalid) => asHttpError(400, invalid.message, "INVALID_RULE")),
-    Match.tag("NotFound", (missing) =>
-      asHttpError(404, `Alert rule ${missing.id} not found`, "NOT_FOUND"),
-    ),
-    Match.tag("LimitExceeded", (exceeded) =>
-      asHttpError(429, `Alert rule limit of ${exceeded.limit} reached`, "LIMIT_EXCEEDED"),
-    ),
-    Match.tag("Db", (db) => asHttpError(500, db.message, "INTERNAL_ERROR")),
-    Match.exhaustive,
-  );
+export const readAlertsJsonBody = (request: Request): Effect.Effect<unknown, HttpError> =>
+  readJsonBody(request, ALERTS_INVALID_JSON);
+
+export const makeAlertsErrorMapper =
+  (resource: string): ((error: AlertsError) => HttpError) =>
+  (error) =>
+    Match.value(error).pipe(
+      Match.tag("InvalidRule", (invalid) => asHttpError(400, invalid.message, "INVALID_RULE")),
+      Match.tag("NotFound", (missing) =>
+        asHttpError(404, `${resource} ${missing.id} not found`, "NOT_FOUND"),
+      ),
+      Match.tag("LimitExceeded", (exceeded) =>
+        asHttpError(429, `${resource} limit of ${exceeded.limit} reached`, "LIMIT_EXCEEDED"),
+      ),
+      Match.tag("Db", (db) => asHttpError(500, db.message, "INTERNAL_ERROR")),
+      Match.exhaustive,
+    );
+
+const mapAlertsError = makeAlertsErrorMapper("Alert rule");
 
 const toApiRule = (row: AlertRuleRow): ApiRule => ({
   ...row.rule,
   id: row.id,
   createdAt: row.createdAt,
 });
-
-const readJsonBody = (request: Request): Effect.Effect<unknown, HttpError> =>
-  Effect.tryPromise({
-    try: () => request.json(),
-    catch: () => asHttpError(400, "Invalid JSON body", "INVALID_JSON"),
-  });
 
 const parseCreateBody = (body: unknown): Effect.Effect<Rule, HttpError> =>
   Effect.gen(function* () {
@@ -94,13 +100,15 @@ const parseDeliveryLimit = (url: URL): number | undefined => {
   return Number.isFinite(parsed) ? parsed : undefined;
 };
 
-const makeCreateLimiter = (): ((subject: Subject, now: number) => boolean) => {
+export const makeWindowLimiter = (
+  limit: number,
+  windowMs: number,
+): ((key: string, now: number) => boolean) => {
   const attempts = new Map<string, number[]>();
 
-  return (subject, now) => {
-    const key = subjectKey(subject);
-    const recent = (attempts.get(key) ?? []).filter((at) => now - at < CREATE_WINDOW_MS);
-    if (recent.length >= CREATE_LIMIT) {
+  return (key, now) => {
+    const recent = (attempts.get(key) ?? []).filter((at) => now - at < windowMs);
+    if (recent.length >= limit) {
       attempts.set(key, recent);
       return false;
     }
@@ -112,7 +120,7 @@ const makeCreateLimiter = (): ((subject: Subject, now: number) => boolean) => {
 };
 
 export const buildAlertsRoutes = ({ json }: BuildAlertsRoutesParams): AlertsRoute[] => {
-  const allowCreate = makeCreateLimiter();
+  const allowCreate = makeWindowLimiter(CREATE_LIMIT, CREATE_WINDOW_MS);
 
   const respondWithRule = (row: AlertRuleRow, headers?: Record<string, string>): Response =>
     json({ rule: toApiRule(row) }, 200, headers);
@@ -137,7 +145,7 @@ export const buildAlertsRoutes = ({ json }: BuildAlertsRoutesParams): AlertsRout
       path: ALERTS_PATH,
       handler: (request, _url, alerts, identity) =>
         Effect.gen(function* () {
-          const body = yield* readJsonBody(request);
+          const body = yield* readAlertsJsonBody(request);
           const rule = yield* parseCreateBody(body);
           const now = yield* Clock.currentTimeMillis;
           const resolved = yield* identity
@@ -149,7 +157,7 @@ export const buildAlertsRoutes = ({ json }: BuildAlertsRoutesParams): AlertsRout
               asHttpError(500, "Alert identity could not be resolved", "INTERNAL_ERROR"),
             );
           }
-          if (!allowCreate(subject, now)) {
+          if (!allowCreate(subjectKey(subject), now)) {
             return yield* Effect.fail(
               asHttpError(429, "Too many alert rules created; retry later", "RATE_LIMITED"),
             );
@@ -169,7 +177,7 @@ export const buildAlertsRoutes = ({ json }: BuildAlertsRoutesParams): AlertsRout
       path: `${ALERTS_PATH}/:id`,
       handler: (request, url, alerts, identity) =>
         Effect.gen(function* () {
-          const body = yield* readJsonBody(request);
+          const body = yield* readAlertsJsonBody(request);
           const patch = yield* parsePatchBody(body);
           const id = ruleIdFrom(url);
           const resolved = yield* identity

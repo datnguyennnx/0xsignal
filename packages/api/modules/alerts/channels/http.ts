@@ -1,17 +1,24 @@
-import { Clock, Effect, Match, Option, Redacted } from "effect";
+import { Clock, Effect, Option, Redacted } from "effect";
 import { asRecord, stringAt } from "../../../shared/parsing";
 import { asHttpError, type HttpError } from "../../../platform/http/error-response";
-import type { AlertsConfigService } from "../config";
-import type { AlertsError } from "../errors";
+import { errorMessage, type AlertsError } from "../errors";
+import { makeAlertsErrorMapper, makeWindowLimiter, readAlertsJsonBody } from "../http";
 import type { AlertsIdentityPort } from "../subject";
+import { manageUrlFor } from "./fanout";
 import { formatNotice } from "./format";
 import type { ChannelsServicePort, ChannelRow } from "./service";
-import { sendTelegram } from "./telegram";
+import { sendTelegram, telegramSenderFor, telegramTokenFrom } from "./telegram";
 
-type ChannelName = ChannelRow["channel"];
-type OutboundMessage = Parameters<typeof sendTelegram>[3];
+type FetchLike = Parameters<typeof sendTelegram>[0];
+type OutboundMessage = ReturnType<typeof formatNotice>;
 type SendResult = Awaited<ReturnType<typeof sendTelegram>>;
-type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
+
+interface ChannelsConfig {
+  readonly telegramBotToken: Option.Option<Redacted.Redacted>;
+  readonly telegramBotUsername?: Option.Option<string>;
+  readonly telegramWebhookSecret?: Option.Option<Redacted.Redacted>;
+  readonly publicAppUrl?: Option.Option<string>;
+}
 
 const ALERTS_PATH = "/api/alerts";
 const CHANNELS_PATH = `${ALERTS_PATH}/channels`;
@@ -32,7 +39,7 @@ interface Transport {
 
 interface ChannelsRouteContext {
   readonly channels: ChannelsServicePort | undefined;
-  readonly config: AlertsConfigService | undefined;
+  readonly config: ChannelsConfig | undefined;
   readonly identity: AlertsIdentityPort | undefined;
 }
 
@@ -59,18 +66,7 @@ interface CodeAttempt {
 
 const UNATTEMPTED: CodeAttempt = { attempted: false, code: null };
 
-const mapAlertsError = (error: AlertsError): HttpError =>
-  Match.value(error).pipe(
-    Match.tag("NotFound", (missing) =>
-      asHttpError(404, `Channel ${missing.id} not found`, "NOT_FOUND"),
-    ),
-    Match.tag("LimitExceeded", (exceeded) =>
-      asHttpError(429, `Channel limit of ${exceeded.limit} reached`, "LIMIT_EXCEEDED"),
-    ),
-    Match.tag("InvalidRule", (invalid) => asHttpError(400, invalid.message, "INVALID_RULE")),
-    Match.tag("Db", (db) => asHttpError(500, db.message, "INTERNAL_ERROR")),
-    Match.exhaustive,
-  );
+const mapAlertsError = makeAlertsErrorMapper("Channel");
 
 const optionString = (value: Option.Option<string> | undefined): string | null => {
   if (value === undefined) return null;
@@ -86,46 +82,13 @@ const optionRedacted = (value: Option.Option<Redacted.Redacted> | undefined): st
   return raw === "" ? null : raw;
 };
 
-const telegramConfigured = (config: AlertsConfigService | undefined): boolean =>
+const telegramConfigured = (config: ChannelsConfig | undefined): boolean =>
   optionString(config?.telegramBotUsername) !== null;
 
-const manageUrlFor = (config: AlertsConfigService | undefined): string | undefined => {
-  const base = optionString(config?.publicAppUrl);
-  return base === null ? undefined : `${base.replace(/\/+$/, "")}/alerts`;
-};
-
-const makeAttemptLimiter = (): ((key: string, now: number) => boolean) => {
-  const attempts = new Map<string, number[]>();
-
-  return (key, now) => {
-    const recent = (attempts.get(key) ?? []).filter((at) => now - at < ATTEMPT_WINDOW_MS);
-    if (recent.length >= ATTEMPT_LIMIT) {
-      attempts.set(key, recent);
-      return false;
-    }
-
-    recent.push(now);
-    attempts.set(key, recent);
-    return true;
-  };
-};
-
-const readJsonBody = (request: Request): Effect.Effect<unknown, HttpError> =>
-  Effect.tryPromise({
-    try: async () => (await request.json()) as unknown,
-    catch: () => asHttpError(400, "Invalid JSON body", "INVALID_JSON"),
-  });
-
-const messageOf = (cause: unknown): string =>
-  cause instanceof Error ? cause.message : String(cause);
-
 const readJsonSafely = (request: Request): Effect.Effect<unknown> =>
-  Effect.tryPromise({
-    try: async () => (await request.json()) as unknown,
-    catch: () => null,
-  }).pipe(Effect.catch(() => Effect.succeed(null)));
+  readAlertsJsonBody(request).pipe(Effect.catch(() => Effect.succeed(null)));
 
-const channelNameFrom = (body: unknown): ChannelName | null => {
+const channelNameFrom = (body: unknown): ChannelRow["channel"] | null => {
   const record = asRecord(body);
   if (record === null) return null;
   const raw = record["channel"];
@@ -159,11 +122,11 @@ const telegramLabel = (message: Record<string, unknown>): string | null => {
 
 const sendTelegramText = (
   deps: Deps,
-  config: AlertsConfigService | undefined,
+  config: ChannelsConfig | undefined,
   chatId: string,
   text: string,
 ): Effect.Effect<void> => {
-  const token = optionRedacted(config?.telegramBotToken);
+  const token = telegramTokenFrom(config);
   if (token === null) return Effect.void;
 
   return Effect.tryPromise({
@@ -179,26 +142,19 @@ const sendTelegramText = (
   );
 };
 
-const senderFor = (
-  deps: Deps,
-  config: AlertsConfigService | undefined,
-  row: ChannelRow,
-  message: OutboundMessage,
-): (() => Promise<SendResult>) | null => {
-  if (row.channel !== "telegram") return null;
-  const token = optionRedacted(config?.telegramBotToken);
-  if (token === null) return null;
-  return () =>
-    deps.transport.sendTelegram(deps.transport.fetchImpl, token, row.destination, message);
-};
-
 const sendOnce = (
   deps: Deps,
-  config: AlertsConfigService | undefined,
+  config: ChannelsConfig | undefined,
   row: ChannelRow,
   message: OutboundMessage,
 ): Effect.Effect<SendResult> => {
-  const sender = senderFor(deps, config, row, message);
+  const sender = telegramSenderFor(
+    deps.transport.sendTelegram,
+    deps.transport.fetchImpl,
+    config,
+    row,
+    message,
+  );
   if (sender === null) {
     return Effect.succeed({
       ok: false,
@@ -209,7 +165,7 @@ const sendOnce = (
 
   return Effect.tryPromise({
     try: sender,
-    catch: (cause) => messageOf(cause),
+    catch: (cause) => errorMessage(cause),
   }).pipe(
     Effect.catch((reason) =>
       Effect.succeed<SendResult>({ ok: false, error: reason, retryable: false }),
@@ -267,7 +223,7 @@ const createLink = (
   deps: Deps,
 ): Effect.Effect<Response, HttpError> =>
   Effect.gen(function* () {
-    const body = yield* readJsonBody(request);
+    const body = yield* readAlertsJsonBody(request);
     const channel = channelNameFrom(body);
     if (channel === null) {
       return yield* Effect.fail(
@@ -335,10 +291,7 @@ const testChannel = (
 
 type TelegramAuth = "authorized" | "unsecured" | "rejected";
 
-const telegramAuthorized = (
-  request: Request,
-  config: AlertsConfigService | undefined,
-): TelegramAuth => {
+const telegramAuthorized = (request: Request, config: ChannelsConfig | undefined): TelegramAuth => {
   const secret = optionRedacted(config?.telegramWebhookSecret);
   const header = request.headers.get("x-telegram-bot-api-secret-token");
 
@@ -399,7 +352,7 @@ export const buildChannelsRoutes = (params: {
   const deps: Deps = {
     json: params.json,
     transport,
-    allowAttempt: makeAttemptLimiter(),
+    allowAttempt: makeWindowLimiter(ATTEMPT_LIMIT, ATTEMPT_WINDOW_MS),
   };
 
   let loggedUnsecured = false;

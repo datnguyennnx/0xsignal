@@ -75,7 +75,6 @@ const runTick = async (deliveredForSubject: number): Promise<TickResult> => {
       setEnabled: () => Effect.succeed(null),
       remove: () => Effect.succeed(false),
       countForSubject: () => Effect.succeed(0),
-      countDeliveriesSince: () => Effect.succeed(0),
       countDeliveriesForSubjectSince: (_subjectType, _subjectId, sinceMs) => {
         countSince.push(sinceMs);
         return Effect.succeed(deliveredForSubject);

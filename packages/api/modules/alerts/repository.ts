@@ -71,11 +71,6 @@ export interface AlertsRepositoryPort {
 
   readonly countForSubject: (subject: Subject) => Effect.Effect<number, AlertsError>;
 
-  readonly countDeliveriesSince: (
-    subject: Subject,
-    sinceMs: number,
-  ) => Effect.Effect<number, AlertsError>;
-
   readonly countDeliveriesForSubjectSince: (
     subjectType: SubjectType,
     subjectId: string,
@@ -164,9 +159,6 @@ function pgAlertsRepository(pool: Pool): AlertsRepositoryPort {
         try: () => countRows(pool, COUNT_RULES_SQL, [subject.type, subject.id]),
         catch: (cause) => new AlertsErrors.Db({ message: "Failed to count alert rules", cause }),
       }),
-
-    countDeliveriesSince: (subject, sinceMs) =>
-      countDeliveriesSinceBySubject(pool, subject.type, subject.id, sinceMs),
 
     countDeliveriesForSubjectSince: (subjectType, subjectId, sinceMs) =>
       countDeliveriesSinceBySubject(pool, subjectType, subjectId, sinceMs),

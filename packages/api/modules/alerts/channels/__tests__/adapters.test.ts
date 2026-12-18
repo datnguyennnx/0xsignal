@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { formatNotice } from "../format";
 import { sendTelegram, telegramDeepLink } from "../telegram";
-import type { ChannelId, FetchLike, OutboundMessage, SendResult } from "../types";
+import type { FetchLike, OutboundMessage, SendResult } from "../types";
 
 const BOT = "0xsignal_alerts_bot";
 const CODE = "abc 123/&";
@@ -145,14 +145,8 @@ describe("formatNotice", () => {
 });
 
 describe("deep links", () => {
-  it("covers every external channel and encodes the code", () => {
-    const builders: Record<ChannelId, ((code: string) => string) | undefined> = {
-      inapp: undefined,
-      telegram: (code) => telegramDeepLink(BOT, code),
-    };
-
-    expect(builders.inapp).toBeUndefined();
-    expect(builders.telegram?.(CODE)).toBe(
+  it("encodes the code in the telegram deep link", () => {
+    expect(telegramDeepLink(BOT, CODE)).toBe(
       "https://t.me/0xsignal_alerts_bot?start=abc%20123%2F%26",
     );
   });

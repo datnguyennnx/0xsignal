@@ -1,12 +1,15 @@
 import { createHash, randomUUID } from "node:crypto";
 import { Context, Effect, Layer, Option } from "effect";
-import { AuthService, PostgresConnectionPool } from "@0xsignal/auth";
+import {
+  AuthService,
+  extractSessionToken,
+  PostgresConnectionPool,
+  readCookie,
+} from "@0xsignal/auth";
 import { AlertsErrors, errorMessage, type AlertsError } from "./errors";
 import { TOUCH_ALERT_SUBSCRIPTION_SQL, type Subject } from "./table";
 
 const ALERT_SID_COOKIE = "alert_sid";
-
-const ACCESS_TOKEN_COOKIE = "access_token";
 const ALERT_SID_MAX_AGE_SECONDS = 15_552_000;
 
 type Pool = NonNullable<import("pg").Pool>;
@@ -35,25 +38,6 @@ export class AlertsIdentity extends Context.Service<AlertsIdentity, AlertsIdenti
 
 const sha256Hex = (value: string): string => createHash("sha256").update(value).digest("hex");
 
-const cookieValue = (cookieHeader: string | null, name: string): string | null => {
-  if (cookieHeader === null) return null;
-  for (const part of cookieHeader.split(";")) {
-    const separator = part.indexOf("=");
-    if (separator === -1) continue;
-    if (part.slice(0, separator).trim() !== name) continue;
-    const value = part.slice(separator + 1).trim();
-    return value === "" ? null : value;
-  }
-  return null;
-};
-
-const bearerToken = (request: Request): string | null => {
-  const header = request.headers.get("authorization");
-  if (header === null) return null;
-  const token = /^Bearer\s+(.+)$/i.exec(header)?.[1]?.trim();
-  return token === undefined || token === "" ? null : token;
-};
-
 // Authentication is optional here: an invalid or absent token falls through to
 // the device cookie instead of rejecting the request. The service is looked up
 // optionally so alerts still resolve a device identity in runtimes without auth.
@@ -62,8 +46,7 @@ const authenticatedUserId = (request: Request): Effect.Effect<string | null> =>
     const auth = yield* Effect.serviceOption(AuthService);
     if (Option.isNone(auth)) return null;
 
-    const token =
-      bearerToken(request) ?? cookieValue(request.headers.get("cookie"), ACCESS_TOKEN_COOKIE);
+    const token = extractSessionToken(request);
     if (token === null) return null;
 
     const session = yield* auth.value
@@ -98,7 +81,7 @@ const resolveSubject = (
     const userId = yield* authenticatedUserId(request);
     if (userId !== null) return { subject: { type: "user", id: userId } };
 
-    const rawDeviceId = cookieValue(request.headers.get("cookie"), ALERT_SID_COOKIE);
+    const rawDeviceId = readCookie(request.headers.get("cookie"), ALERT_SID_COOKIE);
     if (rawDeviceId !== null) {
       const id = sha256Hex(rawDeviceId);
       yield* touchSubscription(pool, id);

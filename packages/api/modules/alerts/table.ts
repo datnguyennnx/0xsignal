@@ -1,4 +1,5 @@
 import { parseRule, type Rule, type Sample } from "@0xsignal/shared/alerts";
+import { toIsoString } from "../../shared/time";
 
 export type SubjectType = "user" | "device";
 
@@ -219,11 +220,7 @@ function toPayloadRecord(value: unknown): Record<string, unknown> {
   return {};
 }
 
-function toSubjectType(value: string): SubjectType {
+export function toSubjectType(value: string): SubjectType {
   if (value === "user" || value === "device") return value;
   throw new Error(`unsupported alert subject type: ${value}`);
-}
-
-function toIsoString(value: Date | string): string {
-  return value instanceof Date ? value.toISOString() : value;
 }

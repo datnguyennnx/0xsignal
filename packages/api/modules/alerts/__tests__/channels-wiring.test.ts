@@ -57,7 +57,6 @@ const repositoryFor = (rules: AlertRuleRow[]) =>
       setEnabled: () => Effect.succeed(null),
       remove: () => Effect.succeed(false),
       countForSubject: () => Effect.succeed(0),
-      countDeliveriesSince: () => Effect.succeed(0),
       countDeliveriesForSubjectSince: () => Effect.succeed(0),
     }),
   );

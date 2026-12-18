@@ -26,5 +26,4 @@ export const AlertsErrors = {
   Db,
 } as const;
 
-export const errorMessage = (cause: unknown): string =>
-  cause instanceof Error ? cause.message : String(cause);
+export { errorMessage } from "../../shared/errors";

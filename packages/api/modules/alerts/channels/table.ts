@@ -1,4 +1,5 @@
-import type { SubjectType } from "../table";
+import { toNullableIsoString } from "../../../shared/time";
+import { toSubjectType, type SubjectType } from "../table";
 
 export type ChannelName = "telegram";
 
@@ -114,9 +115,9 @@ export function toChannelRow(row: ChannelDbRow): ChannelRow {
     channel: toChannelName(row.channel),
     destination: row.destination,
     label: row.label,
-    verifiedAt: toIsoString(row.verified_at),
+    verifiedAt: toNullableIsoString(row.verified_at),
     lastError: row.last_error,
-    lastSentAt: toIsoString(row.last_sent_at),
+    lastSentAt: toNullableIsoString(row.last_sent_at),
   };
 }
 
@@ -139,14 +140,4 @@ export function toConsumedLinkRow(row: LinkCodeDbRow): ConsumedLinkRow {
 function toChannelName(value: string): ChannelName {
   if (value === "telegram") return value;
   throw new Error(`unsupported alert channel: ${value}`);
-}
-
-function toSubjectType(value: string): SubjectType {
-  if (value === "user" || value === "device") return value;
-  throw new Error(`unsupported alert subject type: ${value}`);
-}
-
-function toIsoString(value: Date | string | null): string | null {
-  if (value === null) return null;
-  return value instanceof Date ? value.toISOString() : value;
 }
