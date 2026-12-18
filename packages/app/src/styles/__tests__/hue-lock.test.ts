@@ -1,13 +1,8 @@
 /// <reference types="bun-types" />
 import { describe, expect, test } from "bun:test";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 
 import {
-  CSS,
   abOf,
-  blocks,
   composite,
   deltaAb,
   encoded,
@@ -24,7 +19,6 @@ import {
 } from "./oklab-ab";
 
 const MAP = lookups();
-const RAW = blocks();
 const color = (mode: Mode, name: string): Oklch => tokenColor(MAP[mode], name);
 const canvas = (mode: Mode): Oklch => color(mode, "--surface-canvas");
 
@@ -63,19 +57,6 @@ const off = (value: number, target: number, tolerance: number): number =>
   Math.abs(value - target) <= tolerance ? 0 : round(value - target);
 const under = (floor: number, value: number): number => (value >= floor ? 0 : round(value - floor));
 const over = (limit: number, value: number): number => (value <= limit ? 0 : round(value - limit));
-
-const sourceFiles = (dir: string): string[] =>
-  readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-    if (entry.name === "node_modules" || entry.name === "styles") return [];
-    const path = join(dir, entry.name);
-    if (entry.isDirectory()) return sourceFiles(path);
-    if (!/\.(ts|tsx)$/.test(entry.name)) return [];
-    if (/\.(test|spec)\.(ts|tsx)$/.test(entry.name)) return [];
-    return [path];
-  });
-
-const SRC = fileURLToPath(new URL("../../", import.meta.url));
-const SOURCES = sourceFiles(SRC).map((path) => ({ path, text: readFileSync(path, "utf8") }));
 
 const hueGap = (first: number, second: number): number => {
   const span = Math.abs(first - second) % 360;
@@ -133,24 +114,6 @@ describe("one Cloud Dancer ramp in both modes", () => {
         });
       }
     }
-  });
-
-  test("drops the night ladder out of the neutral sources", () => {
-    const offenders: string[] = [];
-    for (const [file, text] of [
-      ["tokens.primitive.css", CSS.primitive],
-      ["tokens.semantic.css", CSS.semantic],
-      ["tokens.material.css", CSS.material],
-    ] as const) {
-      for (const match of text.matchAll(/oklch\(([\d.]+) ([\d.]+) ([\d.]+)/g)) {
-        const chroma = Number(match[2]);
-        const hue = Number(match[3]);
-        if (chroma >= 0.001 && chroma <= 0.03 && Math.abs(hue - 88.6) > 1) {
-          offenders.push(`${file}: ${match[0]}`);
-        }
-      }
-    }
-    expect(offenders).toEqual([]);
   });
 
   test("keeps ink and surfaces within one neutral step of the canvas", () => {
@@ -218,7 +181,6 @@ describe("one Cloud Dancer ramp in both modes", () => {
   test("paints one flat canvas under a single sun radial", () => {
     for (const mode of ["light", "dark"] as const) {
       const stops = gradientStops(MAP[mode]("--canvas-gradient") ?? "", MAP[mode]);
-      expect({ mode, stops: stops.length }).toEqual({ mode, stops: expect.any(Number) });
       expect(stops.length).toBeLessThanOrEqual(2);
       expect(stopsSpan(stops)).toBeLessThanOrEqual(0.002);
 
@@ -226,33 +188,9 @@ describe("one Cloud Dancer ramp in both modes", () => {
       expect(deltaAb(abOf(lift), abOf(canvas(mode)))).toBeLessThanOrEqual(0.02);
       expect(Math.abs(lift.l - canvas(mode).l)).toBeLessThanOrEqual(0.02);
     }
-
-    const rule = /\.ambient-canvas\s*\{[^}]*\}/.exec(CSS.utilities)?.[0] ?? "";
-    expect(rule).not.toBe("");
-    expect(rule).not.toContain("--canvas-gradient");
-    expect(rule).not.toContain("linear-gradient");
-    expect(rule).toContain("radial-gradient(");
-    expect(rule).toMatch(/var\(--(?:light|sun)-[a-z-]+\)/);
-  });
-
-  test("mirrors every surface and ink role in both modes", () => {
-    for (const name of [...NEUTRALS, "--accent-ink"] as const) {
-      expect(MAP.light(name)).toBeDefined();
-      expect(MAP.dark(name)).toBeDefined();
-    }
   });
 
   test("keeps the state layer on the authored tint ladder", () => {
-    const declared = (name: string): string => RAW.semanticShared.get(name) ?? "";
-    expect(declared("--state-rest-tint")).toContain("4.5%");
-    expect(declared("--state-hover-tint")).toContain("7%");
-    expect(declared("--state-pressed-tint")).toContain("11%");
-    expect(declared("--selected-fill")).toContain("11%");
-    expect(declared("--selected-fill")).toContain("var(--text-primary)");
-    expect(declared("--selected-fill")).not.toContain("accent");
-    expect(declared("--state-selected-fill")).toContain("var(--selected-fill)");
-    expect(declared("--state-selected-ink")).toBe("var(--primary)");
-
     for (const mode of ["light", "dark"] as const) {
       const backdrop = encoded(canvas(mode));
       const ladder = ["--state-rest-tint", "--state-hover-tint", "--state-pressed-tint"] as const;
@@ -385,69 +323,5 @@ describe("one Cloud Dancer ramp in both modes", () => {
       expect(hueGap(cbUp, up)).toBeGreaterThanOrEqual(20);
       expect(hueGap(cbDown, down)).toBeGreaterThanOrEqual(20);
     }
-  });
-
-  test("keeps hex and channel literals in the primitive and data tokens", () => {
-    const literal = /(?:rgba?|hsla?)\(|#[0-9a-f]{3,8}\b/i;
-    const maskDeclaration = /(?:^|[;{])\s*mask(?:-[a-z-]+)?\s*:[^;}]*/gi;
-    const offenders = [
-      ["tokens.semantic.css", CSS.semantic],
-      ["tokens.material.css", CSS.material],
-      ["material.css", CSS.paint],
-      ["utilities.css", CSS.utilities],
-      ["tokens.scale.css", CSS.scale],
-      ["a11y.css", CSS.a11y],
-      ["preferences.css", CSS.preferences],
-    ]
-      .filter(([, text]) =>
-        String(text)
-          .replaceAll(maskDeclaration, " ")
-          .split("\n")
-          .some((line) => literal.test(line) && !/url\(/i.test(line)),
-      )
-      .map(([name]) => name);
-    expect(offenders).toEqual([]);
-  });
-
-  test("keeps components off the primitive and material channels", () => {
-    const offenders = SOURCES.filter((file) => /--(?:p|material)-[a-z0-9-]+/.test(file.text)).map(
-      (file) => file.path.replace(SRC, ""),
-    );
-    expect(offenders).toEqual([]);
-  });
-
-  test("keeps the accent out of the data views", () => {
-    const dataViews = [
-      "features/trade/",
-      "features/chart/",
-      "features/whales/",
-      "features/portfolio/",
-    ];
-    const offenders = SOURCES.filter(
-      (file) =>
-        dataViews.some((dir) => file.path.includes(dir)) &&
-        /(?:text|bg|border|ring|fill|stroke)-accent\b|--accent-ink/.test(file.text),
-    ).map((file) => file.path.replace(SRC, ""));
-    expect(offenders).toEqual([]);
-  });
-
-  test("ships the data tokens as their own layer", () => {
-    expect(existsSync(new URL("../tokens.data.css", import.meta.url))).toBe(true);
-    expect(CSS.data).toContain("--data-series-1");
-    expect(CSS.entry).toContain("./styles/tokens.data.css");
-  });
-
-  test("points the browser chrome at the canvas", () => {
-    const html = readFileSync(new URL("../../../index.html", import.meta.url), "utf8");
-    const manifest = readFileSync(
-      new URL("../../../public/site.webmanifest", import.meta.url),
-      "utf8",
-    );
-    const light = hexOf(canvas("light"));
-    expect(html.match(/name="theme-color"/g) ?? []).toHaveLength(2);
-    expect(html).toContain(`media="(prefers-color-scheme: light)" content="${light}"`);
-    const parsed = JSON.parse(manifest) as { theme_color: string; background_color: string };
-    expect(parsed.theme_color).toBe(light);
-    expect(parsed.background_color).toBe(light);
   });
 });

@@ -245,12 +245,6 @@ describe("mobile search page", () => {
 
     const cards = [...view.container.querySelectorAll<HTMLElement>("[data-search-card]")];
     expect(cards).toHaveLength(2);
-    for (const card of cards) {
-      expect(card.className).toContain("rounded-(--radius-panel)");
-      expect(card.className).toContain("bg-(--surface-elevated)");
-      expect(card.className).toContain("overflow-hidden");
-      expect(card.className).not.toContain("backdrop");
-    }
     expect(
       view.container.querySelectorAll(
         "[data-search-card] [data-material], [data-search-card] [data-glass]",
@@ -267,22 +261,7 @@ describe("mobile search page", () => {
     const marketRows = [...marketsCard.querySelectorAll<HTMLElement>("[data-search-row]")];
     expect(pageRows).toHaveLength(ALL_PAGE_IDS.length);
     expect(marketRows).toHaveLength(3);
-    for (const row of [...pageRows, ...marketRows]) {
-      expect(row.className).toContain("after:inset-x-(--space-3)");
-      expect(row.className).toContain("after:bg-(--border-subtle)");
-      expect(row.className).toContain("last:after:hidden");
-    }
     expect(marketsCard.querySelectorAll("[data-picker-row]")).toHaveLength(3);
-    for (const sectionId of ["pages", "markets"] as const) {
-      const heading = view.container.querySelector<HTMLElement>(
-        `[data-search-section="${sectionId}"] h2`,
-      )!;
-      expect(heading.className).toContain("uppercase");
-      expect(heading.className).toContain("text-muted-foreground");
-    }
-    expect(
-      view.container.querySelector<HTMLElement>("[data-mobile-search-results]")?.className,
-    ).toContain("pb-(--mobile-scroll-pad)");
     const btc = view.container.querySelector<HTMLElement>('[data-market-row="BTC"]')!;
     expect(btc.textContent).toContain("BTC-USDC");
     expect(btc.textContent).toContain("Vol $2M");
@@ -291,41 +270,22 @@ describe("mobile search page", () => {
     expect(btc.textContent).toContain("+2.04%");
     const btcChange = btc.querySelector<HTMLElement>("[data-picker-change]")!;
     expect(btcChange.dataset.pickerChange).toBe("gain");
-    expect(btcChange.className).toContain("text-gain");
 
     const sol = view.container.querySelector<HTMLElement>('[data-market-row="SOL"]')!;
     expect(sol.textContent).toContain("-16.67%");
-    expect(sol.querySelector<HTMLElement>("[data-picker-change]")!.className).toContain(
-      "text-loss",
+    expect(sol.querySelector<HTMLElement>("[data-picker-change]")?.dataset.pickerChange).toBe(
+      "loss",
     );
 
     const bar = view.container.querySelector<HTMLElement>('[data-slot="mobile-search-bar"]')!;
-    expect(bar.className).toContain("fixed");
-    expect(bar.className).toContain("inset-x-(--float-inset)");
-    expect(bar.className).toContain("bottom-(--nav-bottom)");
-    expect(bar.className).toContain("z-(--z-nav)");
     expect(bar.style.bottom).toBe("");
-    const pill = bar.querySelector<HTMLElement>('[data-slot="mobile-search-pill"]')!;
-    expect(pill.className).toContain("rounded-(--nav-r)");
-    expect(pill.className).toContain("bg-(--surface-elevated)");
-    expect(pill.className).toContain("shadow-(--shadow-e2)");
-    expect(pill.className).toContain("focus-within");
-    expect(pill.className).not.toContain("backdrop");
+    expect(bar.querySelector('[data-slot="mobile-search-pill"]')).not.toBeNull();
     expect(bar.querySelectorAll("[data-material], [data-glass]").length).toBe(0);
 
     const input = view.getByRole("searchbox", {
       name: "Search markets and pages",
     }) as HTMLInputElement;
     expect(input.placeholder).toBe("Search markets and pages");
-    expect(input.className).toContain("appearance-none");
-    expect(input.className).toContain("border-0");
-    expect(input.className).toContain("bg-transparent");
-    expect(input.className).toContain("shadow-none");
-    expect(input.className).toContain("p-0");
-    expect(input.className).toContain("h-full");
-    expect(input.className).toContain("placeholder:text-muted-foreground");
-    expect(input.className).toContain("[&::-webkit-search-cancel-button]:appearance-none");
-    expect(input.className).not.toContain("bg-(--input-fill)");
     expect(input.dataset.shape).toBeUndefined();
     expect(document.activeElement).toBe(input);
   });

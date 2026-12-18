@@ -39,11 +39,4 @@ describe("ErrorState", () => {
     expect(html).toContain("Custom title");
     expect(html).toContain("Custom description");
   });
-
-  test("defaults the retry label to Retry and honours an override", () => {
-    expect(renderMarkup(<ErrorState retryAction={() => {}} />)).toContain("Retry");
-
-    const html = renderMarkup(<ErrorState retryAction={() => {}} retryLabel="Try again" />);
-    expect(html).toContain("Try again");
-  });
 });

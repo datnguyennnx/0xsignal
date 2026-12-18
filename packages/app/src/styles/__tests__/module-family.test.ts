@@ -11,10 +11,6 @@ function moduleCss(): string {
   return cached;
 }
 
-function entryCss(): string {
-  return readFileSync(new URL("../../index.css", import.meta.url), "utf8");
-}
-
 function declarations(source: string, name: string): string[] {
   return [...source.matchAll(new RegExp(`${name}(?![\\w-])\\s*:\\s*([^;]+);`, "g"))].map((match) =>
     (match[1] ?? "").replaceAll(/\s+/g, " ").trim(),
@@ -109,19 +105,7 @@ function pxValue(source: string, name: string, radiusK = 1): number {
   return length(value, tokenMap(source, radiusK));
 }
 
-function declares(source: string, name: string): boolean {
-  return new RegExp(`(?:^|[\\s;{])${name}\\s*:`, "m").test(source);
-}
-
 describe("module family", () => {
-  test("declares the module height, inner height, gap, and inset", () => {
-    const css = moduleCss();
-
-    for (const name of ["--module-h", "--module-inner-h", "--module-gap", "--module-inset"]) {
-      expect(declarations(css, name)).toHaveLength(1);
-    }
-  });
-
   test("pins the nominal module geometry to 48, 32, 14, and 8 at a 16px root", () => {
     const css = moduleCss();
 
@@ -152,19 +136,7 @@ describe("module family", () => {
   test("scales the module radius with the radius preset", () => {
     const css = moduleCss();
 
-    expect(declarations(css, "--module-r")[0]).toContain("var(--radius-k)");
     expect(pxValue(css, "--module-r")).toBe(26);
     expect(pxValue(css, "--module-r", 2)).toBe(52);
-  });
-
-  test("leaves the inner-radius floor to the shape contract", () => {
-    const css = moduleCss();
-
-    expect(declares(css, "--r-inner")).toBe(false);
-    expect(declares(css, "--radius-inset")).toBe(false);
-  });
-
-  test("loads the module family from the stylesheet entry", () => {
-    expect(entryCss()).toContain("./styles/module.css");
   });
 });

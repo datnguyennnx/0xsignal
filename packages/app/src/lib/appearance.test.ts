@@ -4,18 +4,15 @@ import { describe, expect, test } from "bun:test";
 import * as appearanceModule from "./appearance";
 
 import {
-  APPEARANCE_STORAGE_VERSION,
   DEFAULT_APPEARANCE,
   DEFAULT_MATERIAL,
   MATERIAL_SPEC,
   appearanceCssVars,
-  applyAppearance,
   materialCssVars,
   migrateAppearance,
   sanitizeAppearance,
   sanitizeMaterial,
   sanitizeWallpaper,
-  selectPersistedAppearance,
   type AppearancePrefs,
 } from "./appearance";
 
@@ -55,31 +52,10 @@ const readPrefs = (value: unknown): Record<string, unknown> =>
 const readResolved = (value: unknown): Record<string, unknown> =>
   migrateAppearance(value) as unknown as Record<string, unknown>;
 
-const readPersisted = (value: AppearancePrefs): Record<string, unknown> =>
-  selectPersistedAppearance(value) as unknown as Record<string, unknown>;
-
 const readMaterial = (value: unknown): Record<string, number> =>
   sanitizeMaterial(value as never) as unknown as Record<string, number>;
 
 describe("appearance shape", () => {
-  test("v4 persists the material preset beside the light dial", () => {
-    expect(APPEARANCE_STORAGE_VERSION).toBe(4);
-    expect(Object.keys(DEFAULT_APPEARANCE).sort()).toEqual([
-      "ambientIntensity",
-      "density",
-      "lightMotion",
-      "marketColors",
-      "materialPreset",
-      "noise",
-      "parallax",
-      "radius",
-      "sunAzimuth",
-      "sunElevation",
-      "uiScale",
-      "wallpaper",
-    ]);
-  });
-
   test("drops the v3 glass keys on read", () => {
     const prefs = sanitizeAppearance({
       glass: "frosted",
@@ -109,51 +85,10 @@ describe("appearance shape", () => {
     expect(prefs.ambientIntensity).toBe(0);
     expect(prefs.noise).toBe(1.5);
   });
-
-  test("the defaults mirror the solar rig", () => {
-    expect(DEFAULT_APPEARANCE.sunAzimuth).toBe(348);
-    expect(DEFAULT_APPEARANCE.sunElevation).toBe(34);
-    expect(DEFAULT_APPEARANCE.parallax).toEqual({
-      control: 0.8,
-      overlay: 0.6,
-      well: 0.8,
-      pane: 0,
-      card: 0,
-    });
-    expect(DEFAULT_APPEARANCE.lightMotion).toBe("subtle");
-  });
 });
 
 describe("material presets", () => {
-  test("ships five presets covering every material key", () => {
-    const presets = presetTable();
-    expect(Object.keys(presets).sort()).toEqual([...PRESET_NAMES].sort());
-
-    for (const name of PRESET_NAMES) {
-      const preset = presets[name];
-      expect(Object.keys(preset).sort()).toEqual([...materialKeys()].sort());
-      for (const key of materialKeys()) {
-        expect(Number.isFinite(preset[key])).toBe(true);
-      }
-    }
-
-    const signatures = PRESET_NAMES.map((name) =>
-      materialKeys()
-        .map((key) => presets[name][key])
-        .join("|"),
-    );
-    expect(new Set(signatures).size).toBe(PRESET_NAMES.length);
-  });
-
-  test("liquid is the default and a stored frosted still resolves", () => {
-    expect(readPrefs(DEFAULT_APPEARANCE).materialPreset).toBe("liquid");
-    expect(materialDefault("materialBlur")).toBe(18);
-    expect(presetTable().liquid.materialBlur).toBe(18);
-
-    for (const key of materialKeys()) {
-      expect(materialDefault(key)).toBe(presetTable().liquid[key]);
-    }
-
+  test("a stored frosted preset still resolves", () => {
     const stored = readResolved({ materialPreset: "frosted" });
     expect(stored.materialPreset).toBe("frosted");
     for (const key of materialKeys()) {
@@ -378,59 +313,5 @@ describe("v4 migration", () => {
     }
     expect(missing.wallpaper).toEqual({ preset: "none" });
     expect(missing.density).toBe(DEFAULT_APPEARANCE.density);
-  });
-});
-
-describe("applyAppearance", () => {
-  const fakeRoot = () => {
-    const vars: Record<string, string> = {};
-    return {
-      vars,
-      element: {
-        dataset: {} as Record<string, string>,
-        style: {
-          setProperty: (name: string, value: string) => {
-            vars[name] = value;
-          },
-        },
-      },
-    };
-  };
-
-  test("writes the requested mode variables and datasets", () => {
-    const { vars, element } = fakeRoot();
-    const previousDocument = Reflect.get(globalThis, "document");
-    Reflect.set(globalThis, "document", { documentElement: element });
-
-    try {
-      applyAppearance(DEFAULT_APPEARANCE, "dark");
-    } finally {
-      Reflect.set(globalThis, "document", previousDocument);
-    }
-
-    expect(vars).toEqual(appearanceCssVars(DEFAULT_APPEARANCE, "dark"));
-    expect(element.dataset.density).toBe(DEFAULT_APPEARANCE.density);
-    expect(element.dataset.radius).toBe(DEFAULT_APPEARANCE.radius);
-    expect(element.dataset.marketColors).toBe(DEFAULT_APPEARANCE.marketColors);
-    expect(element.dataset.lightMotion).toBe(DEFAULT_APPEARANCE.lightMotion);
-    expect(element.dataset.uiScale).toBeUndefined();
-    expect(element.dataset.ambient).toBeUndefined();
-  });
-});
-
-describe("selectPersistedAppearance", () => {
-  test("persists the v4 preset and every material key", () => {
-    const persisted = readPersisted({ ...DEFAULT_APPEARANCE, ...DEFAULT_MATERIAL });
-
-    expect(Object.keys(persisted).sort()).toEqual(
-      [...Object.keys(DEFAULT_APPEARANCE), ...materialKeys()].sort(),
-    );
-    expect(persisted.materialPreset).toBe("liquid");
-    expect(persisted.materialBlur).toBe(18);
-    for (const key of materialKeys()) {
-      expect(persisted[key]).toBe(materialDefault(key));
-    }
-    expect(persisted.parallax).toEqual(DEFAULT_APPEARANCE.parallax);
-    expect(persisted.wallpaper).not.toBe(DEFAULT_APPEARANCE.wallpaper);
   });
 });

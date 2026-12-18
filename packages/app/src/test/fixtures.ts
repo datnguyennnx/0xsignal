@@ -1,3 +1,5 @@
+import { afterEach, beforeEach } from "bun:test";
+
 import { HTTP_MAINNET_URL } from "@0xsignal/sdk-hyperliquid";
 import type { AggregatedMarket, WhalePosition } from "@0xsignal/shared";
 
@@ -19,6 +21,22 @@ export const jsonResponse = (payload: unknown, status = 200): Response =>
   });
 
 const isHandler = (value: unknown): value is FetchHandler => typeof value === "function";
+
+const realFetch = globalThis.fetch;
+let testInProgress = false;
+let stubInstalledDuringTest = false;
+
+beforeEach(() => {
+  testInProgress = true;
+});
+
+afterEach(() => {
+  testInProgress = false;
+  if (stubInstalledDuringTest) {
+    globalThis.fetch = realFetch;
+    stubInstalledDuringTest = false;
+  }
+});
 
 /**
  * Install a fetch stub and return the captured calls.
@@ -42,6 +60,7 @@ export function stubFetch(handler?: unknown): CapturedRequest[] {
     { preconnect: (_url: string | URL) => {} },
   );
   globalThis.fetch = stub;
+  if (testInProgress) stubInstalledDuringTest = true;
   return calls;
 }
 

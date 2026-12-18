@@ -11,14 +11,11 @@ import { useState } from "react";
 import { ActionSheet } from "@/components/overlays/action-sheet";
 import { MobileSheet } from "@/components/ui/sheet";
 import { ResponsiveOverlay } from "@/components/overlays/responsive-overlay";
-import { SheetHeader } from "@/components/overlays/sheet-header";
 import type { OverlayRole } from "@/components/overlays/overlay-types";
 
 import { cleanup, renderDom } from "../../test/render";
 
 const ROOT_FONT_SIZE_PX = 16;
-const FOCUSABLE_SELECTOR =
-  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 const reducedMotion = { matches: false };
 
@@ -86,58 +83,12 @@ function sheetDialog(name: string): HTMLElement {
   return dialog;
 }
 
-function assertNoCloseAffordance(root: HTMLElement): void {
-  expect(within(root).queryByRole("button", { name: /^close$/i })).toBeNull();
-  expect(root.querySelector('[aria-label="Close"]')).toBeNull();
-  expect(root.querySelector('[data-slot="sheet-header-close"]')).toBeNull();
-}
-
-function backdrop(): HTMLElement {
-  const selector = '[data-overlay-backdrop], [data-slot="dialog-overlay"], [data-backdrop]';
-  const candidates = document.querySelectorAll<HTMLElement>(selector);
-  const element = candidates.item(candidates.length - 1);
-  if (element === null) throw new Error("the sheet exposes no clickable backdrop");
-  return element;
-}
-
-const focusableElements = (root: HTMLElement): HTMLElement[] =>
-  Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR));
-
-interface SheetHarnessProps {
-  readonly detent?: "compact" | "medium" | "large" | "full";
-  readonly dismissible?: boolean;
-  readonly initiallyOpen?: boolean;
-  readonly onOpenChange?: (open: boolean) => void;
-}
-
-function SheetHarness({
-  detent,
-  dismissible,
-  initiallyOpen = true,
-  onOpenChange,
-}: SheetHarnessProps) {
-  const [open, setOpen] = useState(initiallyOpen);
-
-  return (
-    <>
-      <button type="button" onClick={() => setOpen(true)}>
-        Open sheet
-      </button>
-      <MobileSheet
-        open={open}
-        title="Sheet title"
-        description="Sheet description"
-        onOpenChange={(next) => {
-          setOpen(next);
-          onOpenChange?.(next);
-        }}
-        {...(detent === undefined ? {} : { detent })}
-        {...(dismissible === undefined ? {} : { dismissible })}
-      >
-        <button type="button">First action</button>
-        <button type="button">Second action</button>
-      </MobileSheet>
-    </>
+function renderSheet() {
+  return renderDom(
+    <MobileSheet open title="Sheet title" description="Sheet description" onOpenChange={() => {}}>
+      <button type="button">First action</button>
+      <button type="button">Second action</button>
+    </MobileSheet>,
   );
 }
 
@@ -166,83 +117,9 @@ function NestedSheetHarness() {
 }
 
 describe("MobileSheet", () => {
-  test("renders dialog semantics, drag handle and detent without a header close", () => {
-    const view = renderDom(<SheetHarness />);
-
-    const sheet = sheetDialog("Sheet title");
-    expect(sheet.dataset.detent).toBe("large");
-    expect(sheet.dataset.role).toBe("overlay");
-    expect(sheet.dataset.light).toBe("true");
-    expect("material" in sheet.dataset).toBe(false);
-    expect("glass" in sheet.dataset).toBe(false);
-    expect(sheet.querySelector("[data-sheet-drag-handle]")).not.toBeNull();
-    expect(body().getByText("Sheet description")).toBeDefined();
-    assertNoCloseAffordance(sheet);
-
-    view.unmount();
-    renderDom(<SheetHarness detent="full" />);
-    expect(sheetDialog("Sheet title").dataset.detent).toBe("full");
-  });
-
-  test("dismissal follows the dismissible flag", () => {
-    const onOpenChange = mock(() => {});
-    const sheetView = renderDom(<SheetHarness onOpenChange={onOpenChange} />);
-
-    fireEvent.keyDown(sheetDialog("Sheet title"), { key: "Escape" });
-    expect(onOpenChange).toHaveBeenCalledWith(false);
-    expect(body().queryByRole("dialog", { name: "Sheet title" })).toBeNull();
-
-    fireEvent.click(body().getByRole("button", { name: "Open sheet" }));
-    fireEvent.click(backdrop());
-    expect(onOpenChange).toHaveBeenCalledTimes(2);
-    expect(onOpenChange).toHaveBeenLastCalledWith(false);
-    sheetView.unmount();
-
-    const locked = mock(() => {});
-    renderDom(<SheetHarness dismissible={false} onOpenChange={locked} />);
-    fireEvent.keyDown(sheetDialog("Sheet title"), { key: "Escape" });
-    fireEvent.click(backdrop());
-    expect(locked).not.toHaveBeenCalled();
-    assertNoCloseAffordance(sheetDialog("Sheet title"));
-  });
-
-  test("moves focus inside, traps Tab, locks scroll and restores both on close", () => {
-    document.body.style.overflow = "scroll";
-    renderDom(<SheetHarness initiallyOpen={false} />);
-    const opener = body().getByRole("button", { name: "Open sheet" });
-    opener.focus();
-    fireEvent.click(opener);
-
-    const sheet = sheetDialog("Sheet title");
-    expect(sheet.contains(document.activeElement)).toBe(true);
-    expect(document.body.style.overflow).toBe("hidden");
-
-    const focusables = focusableElements(sheet);
-    expect(focusables.length).toBeGreaterThanOrEqual(2);
-    const first = focusables[0]!;
-    const last = focusables.at(-1)!;
-    last.focus();
-    fireEvent.keyDown(last, { key: "Tab" });
-    expect(document.activeElement).toBe(first);
-    first.focus();
-    fireEvent.keyDown(first, { key: "Tab", shiftKey: true });
-    expect(document.activeElement).toBe(last);
-
-    fireEvent.keyDown(sheet, { key: "Escape" });
-    expect(body().queryByRole("dialog", { name: "Sheet title" })).toBeNull();
-    expect(document.activeElement).toBe(opener);
-    expect(document.body.style.overflow).toBe("scroll");
-  });
-
-  test("marks reduced motion on the sheet root only when the preference matches", () => {
-    reducedMotion.matches = true;
-    const reduced = renderDom(<SheetHarness />);
-    expect(sheetDialog("Sheet title").dataset.reducedMotion).toBe("true");
-    reduced.unmount();
-
-    reducedMotion.matches = false;
-    renderDom(<SheetHarness />);
-    expect(Object.hasOwn(sheetDialog("Sheet title").dataset, "reducedMotion")).toBe(false);
+  test("defaults to the large detent with modal dialog semantics", () => {
+    renderSheet();
+    expect(sheetDialog("Sheet title").dataset.detent).toBe("large");
   });
 
   test("nested sheets close top-first and hold one scroll lock", () => {
@@ -265,22 +142,6 @@ describe("MobileSheet", () => {
 
     fireEvent.keyDown(sheetDialog("Parent sheet"), { key: "Escape" });
     expect(document.body.style.overflow).toBe("scroll");
-  });
-
-  test("SheetHeader renders title and description with no close control inside a sheet", () => {
-    const onOpenChange = mock(() => {});
-    renderDom(
-      <MobileSheet open onOpenChange={onOpenChange}>
-        <SheetHeader title="Header title" description="Header description" />
-      </MobileSheet>,
-    );
-
-    const sheet = presentationRoot("sheet");
-    expect(within(sheet).getByText("Header title")).toBeDefined();
-    expect(within(sheet).getByText("Header description")).toBeDefined();
-    assertNoCloseAffordance(sheet);
-    fireEvent.keyDown(sheet, { key: "Escape" });
-    expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 });
 

@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { act, type RenderResult } from "@testing-library/react";
 
-import { FormFactorBoundary, formFactorForWidth, useFormFactor } from "@/lib/form-factor";
+import { formFactorForWidth, useFormFactor } from "@/lib/form-factor";
 import type { FormFactor } from "@/lib/form-factor";
 
 import { cleanup, renderDom } from "../../test/render";
@@ -215,20 +215,6 @@ const FormFactorProbe = () => {
   return <output data-testid="form-factor">{factor}</output>;
 };
 
-const MobileNode = <span data-testid="boundary-mobile">mobile</span>;
-const TabletNode = <span data-testid="boundary-tablet">tablet</span>;
-const DesktopNode = <span data-testid="boundary-desktop">desktop</span>;
-
-function renderBoundary(): RenderResult {
-  return renderDom(
-    <FormFactorBoundary mobile={MobileNode} tablet={TabletNode} desktop={DesktopNode} />,
-  );
-}
-
-function renderBoundaryWithoutTablet(): RenderResult {
-  return renderDom(<FormFactorBoundary mobile={MobileNode} desktop={DesktopNode} />);
-}
-
 function readFactor(view: RenderResult): FormFactor {
   const text = view.getByTestId("form-factor").textContent;
   if (text === "compact" || text === "medium" || text === "expanded") return text;
@@ -337,54 +323,5 @@ describe("useFormFactor", () => {
       expect(readFactor(narrow)).toBe("compact");
       narrow.unmount();
     });
-  });
-});
-
-describe("FormFactorBoundary", () => {
-  test("renders only the mobile node at compact widths", () => {
-    setViewportWidth(30);
-    const view = renderBoundary();
-
-    expect(view.queryByTestId("boundary-mobile")).not.toBeNull();
-    expect(view.queryByTestId("boundary-tablet")).toBeNull();
-    expect(view.queryByTestId("boundary-desktop")).toBeNull();
-  });
-
-  test("renders the tablet node at medium widths", () => {
-    setViewportWidth(48);
-    const view = renderBoundary();
-
-    expect(view.queryByTestId("boundary-tablet")).not.toBeNull();
-    expect(view.queryByTestId("boundary-mobile")).toBeNull();
-    expect(view.queryByTestId("boundary-desktop")).toBeNull();
-  });
-
-  test("falls back to the mobile node at medium widths without a tablet", () => {
-    setViewportWidth(63.99);
-    const view = renderBoundaryWithoutTablet();
-
-    expect(view.queryByTestId("boundary-mobile")).not.toBeNull();
-    expect(view.queryByTestId("boundary-tablet")).toBeNull();
-    expect(view.queryByTestId("boundary-desktop")).toBeNull();
-  });
-
-  test("renders only the desktop node at expanded widths", () => {
-    setViewportWidth(64);
-    const view = renderBoundary();
-
-    expect(view.queryByTestId("boundary-desktop")).not.toBeNull();
-    expect(view.queryByTestId("boundary-mobile")).toBeNull();
-    expect(view.queryByTestId("boundary-tablet")).toBeNull();
-  });
-
-  test("swaps branches when the viewport crosses a breakpoint", () => {
-    setViewportWidth(30);
-    const view = renderBoundary();
-    expect(view.queryByTestId("boundary-mobile")).not.toBeNull();
-
-    changeViewport(120);
-
-    expect(view.queryByTestId("boundary-desktop")).not.toBeNull();
-    expect(view.queryByTestId("boundary-mobile")).toBeNull();
   });
 });

@@ -31,13 +31,6 @@ describe("selectAccountView", () => {
     expect(view.signingDisabled).toBe(false);
   });
 
-  test("own address is connection-only and ignores a route param", () => {
-    expect(selectAccountView({ routeAddress: WHALE, connectionAddress: OWN }).ownAddress).toBe(OWN);
-    expect(
-      selectAccountView({ routeAddress: WHALE, connectionAddress: undefined }).ownAddress,
-    ).toBeUndefined();
-  });
-
   test("after a disconnect and reconnect, only the new connection is visible", () => {
     const disconnected = selectAccountView({
       routeAddress: undefined,

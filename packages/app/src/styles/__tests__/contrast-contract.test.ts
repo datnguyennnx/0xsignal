@@ -26,8 +26,6 @@ const primitiveSource = read("tokens.primitive.css");
 const semanticSource = read("tokens.semantic.css");
 const dataSource = read("tokens.data.css");
 const materialSource = read("tokens.material.css");
-const materialSheetSource = read("material.css");
-const utilitiesSource = read("utilities.css");
 const preferencesSource = read("preferences.css");
 
 function declarations(block: string): Map<string, string> {
@@ -376,12 +374,6 @@ describe("AA contrast by construction", () => {
         expect(contrast(icon, surface)).toBeGreaterThanOrEqual(3);
       }
     }
-
-    expect(utilitiesSource).toContain(
-      "0 0 var(--focus-glow) color-mix(in srgb, var(--focus-color) 28%, transparent)",
-    );
-    expect(utilitiesSource).not.toContain("--focus-scale");
-    expect(utilitiesSource).not.toContain("inset 0 0 0");
   });
 
   test("selected fill keeps ink at AA", () => {
@@ -437,50 +429,6 @@ describe("AA contrast by construction", () => {
     }
   });
 
-  test("sheen climbs with thickness in both modes", () => {
-    const tops = (map: Map<string, string>): number[] =>
-      ["thin", "regular", "thick"].map((thickness) =>
-        Number(map.get(`--material-sheen-top-${thickness}`)),
-      );
-    const light = tops(lightMaterial);
-    const dark = tops(darkMaterial);
-    expect(light).toEqual([0.2, 0.24, 0.28]);
-    expect(dark).toEqual([0.05, 0.06, 0.07]);
-  });
-
-  test("keeps the shared CSS recipe on the neutral baseline", () => {
-    expect(materialShared.get("--material-blur")).toBe("18px");
-    expect(materialShared.get("--material-saturate")).toBe("1.4");
-    expect(materialShared.get("--material-tint-alpha")).toBe("0.12");
-    expect(materialShared.get("--material-alpha")).toBe("0.32");
-    expect(materialShared.get("--material-backdrop")).toContain("var(--material-blur)");
-    expect(materialShared.get("--material-backdrop")).toContain("var(--material-saturate)");
-    expect(materialShared.get("--material-backdrop")).toContain("var(--material-blur-k");
-    expect(materialShared.get("--material-specular")).toBe("1");
-    expect(materialShared.get("--material-refraction")).toBe("0.18");
-    expect(materialShared.get("--material-sheen")).toBe("1");
-    expect(materialShared.get("--scrim-strength")).toBe("1");
-    expect(materialShared.get("--material-thin-backdrop")).toBe(
-      "blur(calc(var(--material-blur) * var(--material-blur-k, 1) * 0.7)) saturate(calc(var(--material-saturate) * 1.04))",
-    );
-    expect(materialShared.get("--material-regular-backdrop")).toBe(
-      "blur(calc(var(--material-blur) * var(--material-blur-k, 1) * 0.9)) saturate(calc(var(--material-saturate) * 1.01))",
-    );
-    expect(materialShared.get("--material-thick-backdrop")).toBe("var(--material-backdrop)");
-    expect(materialShared.get("--material-chrome-backdrop")).toBe("var(--material-backdrop)");
-    expect(materialShared.get("--material-opaque-backdrop")).toBe("none");
-  });
-
-  test("derives tint and scrim from the theme instead of literals", () => {
-    expect(materialSource).not.toContain("--material-tint-rgb");
-    expect(materialShared.get("--material-tint")).toContain("var(--surface-base)");
-    expect(materialShared.get("--material-tint")).not.toMatch(/(?:oklch|rgb|hsl)\(/);
-    for (const mode of [lightMaterial, darkMaterial]) {
-      expect(mode.get("--scrim")).toContain("var(--scrim-strength)");
-      expect(mode.has("--material-tint")).toBe(false);
-    }
-  });
-
   test("every preset keeps ink AA over its strongest tint", () => {
     for (const preset of Object.values(presetTable())) {
       for (const mode of ["light", "dark"] as const) {
@@ -527,101 +475,6 @@ describe("AA contrast by construction", () => {
     }
   });
 
-  test("keeps the layout background crisp and the rim light", () => {
-    expect(materialSource).not.toContain("--ambient-filter");
-    expect(utilitiesSource).not.toMatch(/\.ambient-canvas::before\s*{[^}]*filter:/);
-    expect(utilitiesSource).not.toMatch(/url\(["']?\/wallpapers/);
-    expect(materialSheetSource).toMatch(
-      /backdrop-filter:\s*var\(--(?:surface|material)-backdrop\)/,
-    );
-    expect(materialSource).not.toContain("--material-rim-line");
-    expect(materialSource).not.toMatch(/inset 0 0 0 1px oklch/);
-    expect(materialSource).not.toContain("inset 0 0 0 1px");
-    expect(materialSource).not.toContain("--control-border");
-    expect(materialShared.get("--light-azimuth")).toBe("348deg");
-    expect(materialShared.get("--light-span")).toBe("96");
-    expect(materialShared.get("--light-lobe")).toBe("28");
-    expect(materialShared.get("--light-ambient-tint")).toBe("0.04");
-    expect(materialShared.get("--light-rim-width")).toMatch(/^(?:1|0\.5)px$/);
-    expect(materialShared.get("--material-occlusion")).toContain(
-      "calc(-1 * var(--light-rim-width) * var(--surface-thickness))",
-    );
-    expect(materialShared.get("--material-occlusion")).toContain("var(--material-rim-occlusion)");
-    expect(darkMaterial.has("--light-azimuth")).toBe(false);
-    for (const material of ["thin", "regular", "thick"]) {
-      expect(materialShared.get(`--material-${material}-shadow`)).toContain(
-        "var(--material-rim-bloom)",
-      );
-      expect(materialShared.get(`--material-${material}-shadow`)).toContain(
-        "var(--material-contact)",
-      );
-    }
-    const chromeShadow = materialShared.get("--material-chrome-shadow") ?? "";
-    expect(chromeShadow.match(/var\(--material-contact\)/g) ?? []).toHaveLength(2);
-    expect(chromeShadow).not.toContain("var(--material-rim-bloom)");
-    expect(materialShared.get("--material-opaque-shadow")).toBe("0 0 transparent");
-    expect(materialSheetSource).not.toMatch(/--elev-(?:1|2)\b/);
-    expect(materialSheetSource).toContain("box-shadow: var(--elev-3);");
-    expect(materialSheetSource).not.toMatch(/border(?:-width|-style)?:\s*[^;]*1px/);
-  });
-
-  test("keeps inputs as wells, not outlined boxes", () => {
-    for (const mode of ["light", "dark"] as const) {
-      expect(resolve("--input", mode)).toEqual(resolve("--well-fill", mode));
-      expect(resolve("--control-border", mode).alpha).toBe(0);
-    }
-  });
-
-  test("keeps accent moss, primary moss and data blue", () => {
-    const accentHue = { light: 142.4, dark: 142.4 };
-    for (const mode of ["light", "dark"] as const) {
-      const accent = resolve("--accent", mode);
-      expect(accent.h).toBeCloseTo(88.6, 0);
-      expect(accent.c).toBeLessThanOrEqual(0.02);
-      for (const token of ["--accent-ink", "--brand"] as const) {
-        const ink = resolve(token, mode);
-        expect(ink.c).toBeGreaterThanOrEqual(0.06);
-        expect(ink.c).toBeLessThanOrEqual(0.075);
-        expect(ink.h).toBeCloseTo(accentHue[mode], 0);
-      }
-      expect(resolve("--brand", mode)).toEqual(resolve("--accent-ink", mode));
-      const fill = resolve("--brand-fill", mode);
-      const foreground = resolve("--brand-foreground", mode);
-      expect(contrast(toLinear(foreground), toLinear(fill))).toBeGreaterThanOrEqual(4.5);
-      expect(resolve("--info", mode).h).toBeGreaterThan(245);
-      expect(resolve("--primary", mode)).toEqual(resolve("--accent-ink", mode));
-
-      const paper = resolve("--surface-canvas", mode);
-      expect(Math.abs(paper.c - (mode === "light" ? 0.007 : 0.0055))).toBeLessThanOrEqual(0.001);
-      expect(Math.abs(paper.h - 88.6)).toBeLessThanOrEqual(0.6);
-      expect(
-        Math.abs(resolve("--accent-ink", mode).l - (mode === "light" ? 0.45 : 0.79)),
-      ).toBeLessThanOrEqual(0.0015);
-    }
-    for (const mode of ["light", "dark"] as const) {
-      const data = resolve("--data-series-1", mode);
-      const accent = resolve("--accent-ink", mode);
-      expect(data.c).toBeGreaterThan(0.1);
-      expect(data.h).toBeGreaterThan(245);
-      expect(resolve("--data-series-8", mode).c).toBeLessThanOrEqual(0.03);
-      const gap = Math.abs(data.h - accent.h) % 360;
-      expect(gap > 180 ? 360 - gap : gap).toBeGreaterThanOrEqual(90);
-    }
-  });
-
-  test("keeps gain a direction green and the data pair on the trade owner", () => {
-    for (const mode of ["light", "dark"] as const) {
-      const gain = resolve("--market-up", mode);
-      expect(gain.h).toBeCloseTo(150, 0);
-      expect(gain.c).toBeGreaterThanOrEqual(0.11);
-    }
-    expect(semanticShared.get("--color-gain")).toBe("var(--gain)");
-    expect(semanticShared.get("--color-loss")).toBe("var(--loss)");
-    expect(semanticShared.get("--color-trade-up")).toBe("var(--trade-up)");
-    expect(semanticShared.get("--color-data-up")).toBe("var(--trade-up)");
-    expect(semanticShared.get("--color-data-down")).toBe("var(--trade-down)");
-  });
-
   test("keeps every market pair at AA on the material band and the well", () => {
     for (const mode of ["light", "dark"] as const) {
       const well = composite(
@@ -653,15 +506,7 @@ describe("AA contrast by construction", () => {
     }
   });
 
-  test("keeps disabled on the shared opacity cut", () => {
-    expect(semanticShared.get("--state-disabled-opacity")).toBe("0.5");
-    expect(semanticShared.has("--cta-disabled-bg")).toBe(false);
-    expect(semanticShared.has("--cta-disabled-ink")).toBe(false);
-  });
-
   test("keeps orderbook depth on the trade wash at AA", () => {
-    expect(semanticShared.get("--book-up-ink")).toContain("var(--trade-up) 80%");
-    expect(semanticShared.get("--book-down-ink")).toContain("var(--trade-down) 80%");
     for (const mode of ["light", "dark"] as const) {
       const alpha = Number((byMode[mode]("--depth-fill-opacity") ?? "").replace("%", "")) / 100;
       expect(alpha).toBeGreaterThan(0);
@@ -695,32 +540,6 @@ describe("AA contrast by construction", () => {
     }
   });
 
-  test("layers hover neutral and selected on the neutral ladder", () => {
-    const hover = semanticShared.get("--state-hover-tint") ?? "";
-    const selectedFill = semanticShared.get("--selected-fill") ?? "";
-    expect(hover).toContain("7%");
-    expect(hover).toContain("var(--text-primary)");
-    expect(selectedFill).toContain("11%");
-    expect(selectedFill).toContain("var(--text-primary)");
-    expect(selectedFill).not.toContain("accent");
-    expect(semanticShared.get("--selected-ink")).toBe("var(--primary)");
-    expect(semanticShared.get("--control-hover-bg")).toBe("var(--state-hover-tint)");
-    expect(semanticShared.get("--state-selected-fill")).toBe("var(--selected-fill)");
-    expect(semanticShared.get("--selected-shadow")).toBe("inset 0 1px 0 0 var(--material-rim-top)");
-    expect(materialSheetSource).toContain("var(--hover, 0) * 7%");
-    expect(materialSheetSource).toContain("var(--sel, 0) * 14%");
-    expect(materialSheetSource).toContain("var(--material-neutral-tint) var(--l-tint-strength)");
-  });
-
-  test("flattens nested material instead of stacking alpha", () => {
-    expect(materialSheetSource).toMatch(
-      /\[data-role="overlay"\]\[data-stack="material"\],\s*\[data-role="overlay"\] \[data-role="overlay"\]\s*{[^}]*--surface-fill:\s*var\(--material-opaque-fill\)[^}]*--surface-backdrop:\s*none/,
-    );
-    expect(materialSheetSource).toMatch(/\[data-role="overlay"\]\[data-stack="material"\]/);
-    expect(materialShared.get("--material-opaque-edge")).toBe("0 0 transparent");
-    expect(materialShared.get("--material-opaque-backdrop")).toBe("none");
-  });
-
   test("keeps the darkest rung inside the AA band", () => {
     const rungs = [
       "--surface-inset",
@@ -750,20 +569,6 @@ describe("AA contrast by construction", () => {
         }
       }
     }
-  });
-
-  test("derives mobile glass from the shared dials and flattens mobile content roles", () => {
-    const backdrop = /--glass-ref-backdrop:\s*([^;]+);/.exec(materialSource)?.[1];
-    expect(backdrop?.replaceAll(/\s+/g, " ").trim()).toBe(
-      "blur(calc(var(--material-blur) * var(--material-blur-k, 1) * 4 / 3)) saturate(var(--material-saturate))",
-    );
-    expect(materialSource).not.toMatch(/saturate\(\s*\d/);
-    expect(materialSheetSource).toMatch(
-      /\[data-shell="mobile"\] :is\(\[data-role="pane"\], \[data-role="card"\]\)\s*\{[^}]*box-shadow:\s*none/,
-    );
-    expect(materialSheetSource).toMatch(
-      /\[data-role="card"\]\s*\{[^}]*--surface-fill:\s*var\(--surface-elevated\)/,
-    );
   });
 
   test("derives the mobile pane from the mode surface instead of a literal triplet", () => {

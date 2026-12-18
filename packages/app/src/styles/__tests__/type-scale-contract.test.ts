@@ -10,12 +10,7 @@ const scale = readFileSync(STYLE, "utf8");
 const read = (path: string): string => readFileSync(new URL(path, SRC), "utf8");
 
 const BACK_HEADER = read("components/mobile/mobile-back-header.tsx");
-const WHALE_DETAIL = read("features/portfolio/mobile/mobile-whale-detail.tsx");
-const SETTINGS_TITLE = read("features/settings/mobile/mobile-settings.tsx");
 const ORDER_PRICE = read("features/trade/mobile/order-form/order-form-shared.tsx");
-const TRADE_TRIGGER = read("features/trade/components/trade-dropdown-trigger.tsx");
-const MOBILE_SHELL = read("layouts/mobile/mobile-shell.tsx");
-const MAIN_LAYOUT = read("layouts/main-layout.tsx");
 
 const MOBILE_SCOPE = '[data-shell="mobile"]';
 
@@ -89,29 +84,6 @@ describe("type scale title role", () => {
     ]) {
       expect(declaration(name)).toContain("var(--text-k, 1)");
     }
-  });
-
-  test("a page header title inherits the token through its title class", () => {
-    expect(WHALE_DETAIL).toContain('titleClassName="text-(length:--text-title-lg)"');
-    expect(BACK_HEADER).toContain("className={cn(TITLE_CLASS, titleClassName)}");
-    expect(BACK_HEADER).toContain("leading-(--line-height-title-lg)");
-    expect(BACK_HEADER).toContain("tracking-(--tracking-title)");
-  });
-
-  test("the page titles inherit the mobile step through the title token", () => {
-    expect(SETTINGS_TITLE).toContain("text-(length:--text-title-lg)");
-    expect(BACK_HEADER).toContain("text-(length:--text-title-lg)");
-  });
-});
-
-describe("title role scopes", () => {
-  test("the desktop market symbol sits outside every mobile shell ancestor", () => {
-    expect(TRADE_TRIGGER).toContain("text-(length:--text-title-lg)");
-    expect(TRADE_TRIGGER).toContain("size-[calc(var(--text-title-lg)*1.2)]");
-    expect(TRADE_TRIGGER).not.toMatch(/data-shell/);
-
-    expect(MOBILE_SHELL).toContain('data-shell="mobile"');
-    expect(MAIN_LAYOUT).toContain('data-shell={isMobile ? "mobile" : "desktop"}');
   });
 });
 

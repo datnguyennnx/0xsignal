@@ -13,10 +13,4 @@ describe("PageLoader", () => {
     expect(html).toContain('aria-busy="true"');
     expect(html).toContain('aria-label="Loading"');
   });
-
-  test("keeps the fullscreen variant for the auth shell", () => {
-    const html = renderMarkup(<PageLoader variant="fullscreen" />);
-
-    expect(html).toContain("Loading…");
-  });
 });

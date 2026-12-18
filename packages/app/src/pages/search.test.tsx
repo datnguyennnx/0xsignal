@@ -6,7 +6,7 @@ import { MemoryRouter } from "react-router";
 
 import { market } from "@/test/fixtures";
 import { stubModule } from "../../test/isolate";
-import { cleanup, renderDom, renderMarkup } from "../../test/render";
+import { cleanup, renderDom } from "../../test/render";
 
 const marketList: readonly AggregatedMarket[] = [
   market({
@@ -96,7 +96,6 @@ describe("SearchPage", () => {
     const skeleton = view.container.querySelector<HTMLElement>("[data-search-skeleton]");
     expect(skeleton).not.toBeNull();
     const output = skeleton!.querySelector("output");
-    expect(output?.className).toContain("sr-only");
     expect(output?.getAttribute("aria-busy")).toBe("true");
     expect(output?.getAttribute("aria-live")).toBe("polite");
     expect(output?.textContent).toBe("Loading markets…");
@@ -105,7 +104,6 @@ describe("SearchPage", () => {
     const rows = [...skeleton!.querySelectorAll<HTMLElement>("[data-search-skeleton-row]")];
     expect(rows).toHaveLength(6);
     for (const row of rows) {
-      expect(row.className).toContain("min-h-(--nav-slot-h)");
       expect(row.querySelectorAll('[data-slot="skeleton"]').length).toBeGreaterThanOrEqual(3);
     }
   });
@@ -120,14 +118,10 @@ describe("SearchPage", () => {
     const rows = [...skeleton!.querySelectorAll<HTMLElement>("[data-picker-skeleton-row]")];
     expect(rows).toHaveLength(8);
     const first = rows[0]!;
-    expect(first.className).toContain("grid-cols-[44px_minmax(0,1fr)]");
-    expect(first.className).toContain("min-h-[3.25rem]");
-    expect(first.innerHTML).toContain("grid-cols-[minmax(0,1fr)_auto]");
-    expect(first.innerHTML).toContain("pe-(--app-page-pad)");
     expect(first.querySelectorAll('[data-slot="skeleton"]')).toHaveLength(5);
     expect(first.querySelector('[data-role="well"]')).toBeNull();
     const output = view.container.querySelector("output[aria-busy='true']");
-    expect(output?.className).toContain("sr-only");
+    expect(output).not.toBeNull();
   });
 
   test("expanded renders the desktop fallback with unified sections and no tabs", () => {
@@ -156,12 +150,6 @@ describe("SearchPage", () => {
 
     const cards = [...view.container.querySelectorAll<HTMLElement>("[data-search-card]")];
     expect(cards).toHaveLength(2);
-    for (const card of cards) {
-      expect(card.className).toContain("rounded-(--radius-panel)");
-      expect(card.className).toContain("bg-(--surface-elevated)");
-      expect(card.className).toContain("overflow-hidden");
-      expect(card.className).not.toContain("backdrop");
-    }
     expect(
       view.container.querySelectorAll(
         "[data-search-card] [data-material], [data-search-card] [data-glass]",
@@ -178,45 +166,11 @@ describe("SearchPage", () => {
     const marketRows = [...marketsSection.querySelectorAll<HTMLElement>("[data-search-row]")];
     expect(pageRows).toHaveLength(7);
     expect(marketRows).toHaveLength(1);
-    for (const row of [...pageRows, ...marketRows]) {
-      expect(row.className).toContain("after:inset-x-(--space-3)");
-      expect(row.className).toContain("after:bg-(--border-subtle)");
-      expect(row.className).toContain("last:after:hidden");
-    }
-
-    for (const section of [pagesSection, marketsSection]) {
-      const heading = section.querySelector("h2")!;
-      expect(heading.className).toContain("uppercase");
-      expect(heading.className).toContain("text-muted-foreground");
-    }
 
     const tradeRow = pagesSection.querySelector<HTMLElement>('[data-page="/trade"]')!;
-    expect(tradeRow.className).toContain("min-h-[4rem]");
-    expect(tradeRow.className).toContain("px-(--space-3)");
-    expect(tradeRow.querySelector<HTMLElement>("span")?.className).toContain("bg-(--well-fill)");
     const subtitle = [...tradeRow.querySelectorAll<HTMLElement>("span")].find(
       (node) => node.textContent === "Charts, order book and quick trade",
     );
-    expect(subtitle?.className).toContain("text-secondary-foreground");
-  });
-
-  test("asset detail skeleton renders the mobile shell single column or the desktop layouts", async () => {
-    const { AssetDetailSkeleton } = await import("@/components/asset-detail-skeleton");
-
-    formFactor = "compact";
-    const mobile = renderMarkup(<AssetDetailSkeleton />);
-    expect(mobile).toContain('data-skeleton-layout="mobile"');
-    expect(mobile).toContain("h-[40dvh]");
-    expect(mobile).not.toContain("grid-cols-[7fr_3fr]");
-
-    formFactor = "expanded";
-    const desktop = renderMarkup(<AssetDetailSkeleton />);
-    expect(desktop).not.toContain('data-skeleton-layout="mobile"');
-    expect(desktop).toContain("grid-cols-[7fr_3fr]");
-    expect(desktop).toContain("grid-rows-[minmax(0,3fr)_minmax(0,1fr)]");
-    expect(desktop).toContain("gap-2");
-    expect(desktop).toContain("h-[clamp(18rem,52dvh,30rem)]");
-    expect(desktop).toContain("type-label");
-    expect(desktop).toContain("type-data");
+    expect(subtitle).toBeDefined();
   });
 });

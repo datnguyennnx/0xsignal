@@ -22,7 +22,7 @@ const optionalSource = (name: string): string => {
   }
 };
 
-export const CSS = {
+const CSS = {
   primitive: source("tokens.primitive.css"),
   data: source("tokens.data.css"),
   semantic: source("tokens.semantic.css"),

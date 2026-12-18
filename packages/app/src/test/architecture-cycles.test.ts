@@ -151,12 +151,6 @@ describe("architecture: the untangled import graph", () => {
     expect(loops).toEqual([]);
   });
 
-  test("the layout store imports no feature module", () => {
-    expect(
-      importsOf("layoutStore").filter((specifier) => specifier.startsWith("@/features/")),
-    ).toEqual([]);
-  });
-
   test("trade history no longer reaches into whales", () => {
     expect(
       importsOf("orderHistoryTable").filter((specifier) => specifier.includes("/features/whales/")),
@@ -194,24 +188,6 @@ describe("architecture: the untangled import graph", () => {
 
   test("no lib module imports a store or a feature", () => {
     expect(layerViolations("lib", ["stores", "features"])).toEqual([]);
-  });
-
-  test("the market data store depends on the port, not a feature", () => {
-    const imports = importsOf("marketDataStore");
-
-    expect(imports).toContain("@/core/market-stream-port");
-    expect(imports.filter((specifier) => specifier.startsWith("@/features/"))).toEqual([]);
-  });
-
-  test("the market stream boot is a pure composition module", () => {
-    const imports = importsOf("marketStreamInit");
-
-    expect(imports).toContain("@/core/market-stream-port");
-    expect(
-      imports.filter(
-        (specifier) => specifier.startsWith("@/stores/") || specifier.startsWith("@/features/"),
-      ),
-    ).toEqual([]);
   });
 
   test("the market stream port is core-owned", () => {

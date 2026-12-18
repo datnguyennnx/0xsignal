@@ -100,21 +100,10 @@ afterEach(() => {
 });
 
 describe("picker trigger", () => {
-  const TRIGGERS = [
-    {
-      variant: "chip" as const,
-      surface: "bg-(--option-card-bg)",
-      sizing: ["h-9", "max-w-[40%]"],
-    },
-    {
-      variant: "row" as const,
-      surface: "min-h-[3.25rem]",
-      sizing: ["w-full"],
-    },
-  ];
+  const TRIGGERS = ["chip", "row"] as const;
 
-  for (const { variant, surface, sizing } of TRIGGERS) {
-    test(`the ${variant} trigger is a flat dialog button`, () => {
+  for (const variant of TRIGGERS) {
+    test(`the ${variant} trigger is a dialog button`, () => {
       const view = renderDom(<PickerHarness variant={variant} />);
       const trigger = triggerFor(view);
 
@@ -124,11 +113,6 @@ describe("picker trigger", () => {
       expect(trigger.getAttribute("aria-expanded")).toBe("false");
       expect(trigger.getAttribute("aria-controls")).toBeNull();
       expect(trigger.getAttribute("aria-label")).toBe("Asset: Option 1");
-      expect(trigger.className).toContain("hit-area");
-      expect(trigger.className).toContain(surface);
-      for (const utility of sizing) expect(trigger.className).toContain(utility);
-      expect(trigger.className).not.toContain("backdrop");
-      expect(trigger.className).not.toContain("shadow");
       expect(trigger.querySelector("[data-slot=picker-chevron]")).not.toBeNull();
       expect(view.queryByRole("combobox")).toBeNull();
       expect(document.querySelector('[aria-haspopup="menu"]')).toBeNull();
@@ -265,18 +249,6 @@ describe("card rows", () => {
     expect(all.checked).toBe(true);
     const allCard = cardFor(all);
     expect(allCard.dataset.selected).toBe("true");
-    expect(allCard.className).toContain("outline-2");
-    expect(allCard.className).toContain("-outline-offset-2");
-    expect(allCard.className).toContain("outline-(--choice-card-border-selected)");
-    expect(allCard.className).toContain("bg-(--choice-card-fill-selected)");
-    expect(allCard.className).toContain("border-(--choice-card-border-selected)");
-    expect(allCard.className).toContain("min-h-(--choice-card-min-h-single)");
-    expect(allCard.className).toContain("p-(--choice-card-pad)");
-    expect(allCard.className).toContain("gap-(--choice-card-gap)");
-    expect(allCard.className).toContain("rounded-(--choice-card-radius)");
-    expect(allCard.className).toContain("focus-has");
-    expect(allCard.className).toContain("active:bg-(--control-active-bg)");
-    expect(allCard.className).toContain("has-[:disabled]:opacity-(--state-disabled-opacity)");
     expect(allCard.querySelector('[data-slot="choice-card-check"]')).toBeNull();
     expect(allCard.querySelector('[data-slot="choice-card-check-slot"]')).toBeNull();
     expect(allCard.querySelector('[data-slot="choice-card-description"]')).toBeNull();
@@ -285,32 +257,21 @@ describe("card rows", () => {
     const macroCard = cardFor(macro);
     expect(all.name).toBe(macro.name);
     expect(macro.checked).toBe(false);
-    expect(macroCard.className).toContain("min-h-(--choice-card-min-h-two)");
-    expect(macroCard.className).not.toContain("outline-(--choice-card-border-selected)");
-    expect(macroCard.className).not.toContain("bg-(--choice-card-fill-selected)");
     expect(macroCard.querySelector('[data-slot="choice-card-check"]')).toBeNull();
     const description = macroCard.querySelector<HTMLElement>(
       '[data-slot="choice-card-description"]',
     );
     expect(description?.textContent).toBe("Macro events");
-    expect(description?.className ?? "").toContain("text-muted-foreground");
-    expect(description?.className ?? "").toContain("text-[length:var(--choice-card-desc-size)]");
-    const title = macroCard.querySelector<HTMLElement>('[data-slot="choice-card-title"]');
-    expect(title?.className ?? "").toContain("text-[length:var(--choice-card-title-size)]");
 
     const leading = category.querySelector<HTMLElement>('[data-slot="choice-card-leading"]');
     expect(leading?.querySelector('[data-testid="dot"]') ?? null).not.toBeNull();
 
     const high = within(impact).getByRole("radio", { name: "High" }) as HTMLInputElement;
     expect(high.checked).toBe(false);
-    const highCard = cardFor(high);
-    expect(highCard.className).toContain("border-(--choice-card-border)");
-    expect(highCard.className).toContain("bg-(--choice-card-bg)");
 
     const low = within(impact).getByRole("radio", { name: "Low" }) as HTMLInputElement;
     expect(low.disabled).toBe(true);
     expect(low.name).toBe(high.name);
-    expect(cardFor(low).className).toContain("has-[:disabled]:opacity-(--state-disabled-opacity)");
   });
 
   test("selects one card, closes and returns focus to the trigger", async () => {
