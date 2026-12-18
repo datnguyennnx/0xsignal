@@ -1,7 +1,7 @@
 import { describe, expect, it, mock } from "bun:test";
 import { Effect, Layer, ManagedRuntime } from "effect";
 import { AuthService } from "../application/auth.service";
-import { withAuth } from "../presentation/require-auth";
+import { extractSessionToken, readCookie, withAuth } from "../presentation/require-auth";
 import type { Session } from "../domain/session";
 import { TokenExpired } from "../domain/errors";
 import { makeUserId } from "../domain/user";
@@ -63,7 +63,6 @@ describe("withAuth guard", () => {
 
     const handler = makeHandlerMock();
     const request = new Request("http://localhost/api/auth/me");
-    // No Authorization header
 
     const guard = withAuth(handler);
     const result = await runtime.runPromise(guard(request));
@@ -166,5 +165,39 @@ describe("withAuth guard", () => {
     expect(body).toMatchObject({ userId: "user-1" });
     expect(mockAuthService.verifyToken).toHaveBeenCalledWith("cookie-token");
     expect(handler).toHaveBeenCalledWith(mockSession);
+  });
+});
+
+describe("extractSessionToken", () => {
+  it("prefers a Bearer token over the access_token cookie", () => {
+    const request = new Request("http://localhost/api/alerts", {
+      headers: { Authorization: "Bearer header-token", cookie: "access_token=cookie-token" },
+    });
+
+    expect(extractSessionToken(request)).toBe("header-token");
+  });
+
+  it("falls back to the access_token cookie", () => {
+    const request = new Request("http://localhost/api/alerts", {
+      headers: { cookie: "other=value; access_token=cookie-token" },
+    });
+
+    expect(extractSessionToken(request)).toBe("cookie-token");
+  });
+
+  it("returns null when no token is present", () => {
+    expect(extractSessionToken(new Request("http://localhost/api/alerts"))).toBeNull();
+  });
+});
+
+describe("readCookie", () => {
+  it("returns the named cookie value", () => {
+    expect(readCookie("refresh_token=abc; Path=/", "refresh_token")).toBe("abc");
+  });
+
+  it("returns null for a missing or empty cookie", () => {
+    expect(readCookie("other=1", "refresh_token")).toBeNull();
+    expect(readCookie("refresh_token=", "refresh_token")).toBeNull();
+    expect(readCookie(null, "refresh_token")).toBeNull();
   });
 });

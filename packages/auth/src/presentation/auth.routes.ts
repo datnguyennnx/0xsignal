@@ -1,7 +1,7 @@
 import { Config, Effect, Match, Option, Schema } from "effect";
 import { AuthService } from "../application/auth.service";
 import type { OAuthProvider } from "../domain/oauth-account";
-import { withAuth } from "./require-auth";
+import { readCookie, withAuth } from "./require-auth";
 import { AuthMeResponseSchema } from "./auth.schemas";
 
 type AuthMeResponse = Schema.Schema.Type<typeof AuthMeResponseSchema>;
@@ -173,9 +173,8 @@ export const buildAuthRoutes = (): readonly Route[] => [
     handler: (request) =>
       Effect.gen(function* () {
         const authService = yield* AuthService;
-        const cookieHeader = request.headers.get("cookie") ?? "";
-        const refreshToken = parseCookie(cookieHeader, "refresh_token");
-        if (refreshToken === undefined || refreshToken === "") {
+        const refreshToken = readCookie(request.headers.get("cookie"), "refresh_token");
+        if (refreshToken === null) {
           return json({ error: "No refresh token" }, 401);
         }
 
@@ -209,9 +208,8 @@ export const buildAuthRoutes = (): readonly Route[] => [
     handler: (request) =>
       Effect.gen(function* () {
         const authService = yield* AuthService;
-        const cookieHeader = request.headers.get("cookie") ?? "";
-        const refreshToken = parseCookie(cookieHeader, "refresh_token");
-        if (refreshToken !== undefined && refreshToken !== "") {
+        const refreshToken = readCookie(request.headers.get("cookie"), "refresh_token");
+        if (refreshToken !== null) {
           yield* authService.logout(refreshToken).pipe(Effect.catch(() => Effect.void));
         }
         const attributes = yield* resolveRefreshCookieAttributes;
@@ -262,11 +260,3 @@ export const buildAuthRoutes = (): readonly Route[] => [
       )(request),
   },
 ];
-
-function parseCookie(cookieHeader: string, name: string): string | undefined {
-  return cookieHeader
-    .split(";")
-    .find((c) => c.trim().startsWith(`${name}=`))
-    ?.split("=")[1]
-    ?.trim();
-}

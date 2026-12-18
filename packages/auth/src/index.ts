@@ -28,7 +28,7 @@ export { AuthService } from "./application/auth.service";
 
 export { authLayer, AuthInfraLayer } from "./auth.layer";
 
-export { withAuth } from "./presentation/require-auth";
+export { extractSessionToken, readCookie, withAuth } from "./presentation/require-auth";
 export { buildAuthRoutes } from "./presentation/auth.routes";
 
 export { MigrationLayer } from "./infrastructure/migration.layer";

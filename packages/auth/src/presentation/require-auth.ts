@@ -2,8 +2,29 @@ import { Cause, Effect, Match, Option } from "effect";
 import { AuthService } from "../application/auth.service";
 import type { Session } from "../domain/session";
 
-const isPresent = (value: string | undefined): value is string =>
-  value !== undefined && value !== "";
+const AUTH_COOKIE = "access_token";
+
+export const readCookie = (cookieHeader: string | null, name: string): string | null => {
+  if (cookieHeader === null) return null;
+  for (const part of cookieHeader.split(";")) {
+    const separator = part.indexOf("=");
+    if (separator === -1) continue;
+    if (part.slice(0, separator).trim() !== name) continue;
+    const value = part.slice(separator + 1).trim();
+    return value === "" ? null : value;
+  }
+  return null;
+};
+
+const bearerToken = (request: Request): string | null => {
+  const header = request.headers.get("authorization");
+  if (header === null) return null;
+  const token = /^Bearer\s+(.+)$/i.exec(header)?.[1]?.trim();
+  return token === undefined || token === "" ? null : token;
+};
+
+export const extractSessionToken = (request: Request): string | null =>
+  bearerToken(request) ?? readCookie(request.headers.get("cookie"), AUTH_COOKIE);
 
 type StatusError = {
   readonly status: number;
@@ -46,12 +67,9 @@ export const withAuth =
   (request: Request): Effect.Effect<Response, never, AuthService> =>
     Effect.gen(function* () {
       const authService = yield* AuthService;
-      const authorizationHeader = request.headers.get("Authorization");
-      const bearerToken = authorizationHeader?.replace(/^Bearer\s+/, "");
-      const cookieToken = request.headers.get("cookie")?.match(/access_token=([^;]+)/)?.[1];
-      const token = isPresent(bearerToken) ? bearerToken : cookieToken;
+      const token = extractSessionToken(request);
 
-      if (!isPresent(token)) {
+      if (token === null) {
         return new Response(JSON.stringify({ error: "Unauthorized" }), {
           status: 401,
           headers: { "Content-Type": "application/json" },
