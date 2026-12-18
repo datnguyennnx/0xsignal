@@ -135,32 +135,28 @@ function TradeListStatus({
 
 function TradeResultRow({
   row,
-  index,
-  start,
+  rowHeight,
   activeCoin,
   columns,
   dataVersion,
-  firstRowRef,
   onSelect,
 }: {
   row: MarketRowData;
-  index: number;
-  start: number;
+  rowHeight: number;
   activeCoin: string;
   columns: ColumnDef[];
   dataVersion: number;
-  firstRowRef: RefObject<HTMLButtonElement | null>;
   onSelect: (asset: { rawCoin: string }) => void;
 }) {
   const isActive = row.rawCoin.toLowerCase() === activeCoin;
   return (
     <button
-      ref={index === start ? firstRowRef : undefined}
       type="button"
       onClick={() => {
         onSelect(row);
       }}
       data-active={isActive ? "true" : "false"}
+      style={{ height: rowHeight }}
       className={`w-full text-left transition-colors focus-inset cursor-pointer select-none tap-highlight data-[active=false]:hover:bg-(--control-hover-bg) data-[active=false]:focus-visible:bg-(--control-hover-bg) ${
         isActive ? "shadow-(--selected-shadow)" : ""
       }`}
@@ -183,7 +179,6 @@ export function TradeListView({
   activeCoin,
   columns,
   dataVersion,
-  firstRowRef,
   onSelect,
   onScroll,
   scrollRef,
@@ -200,7 +195,6 @@ export function TradeListView({
   activeCoin: string;
   columns: ColumnDef[];
   dataVersion: number;
-  firstRowRef: RefObject<HTMLButtonElement | null>;
   onSelect: (asset: { rawCoin: string }) => void;
   onScroll: (event: UIEvent<HTMLDivElement>) => void;
   scrollRef: RefObject<HTMLDivElement | null>;
@@ -226,22 +220,17 @@ export function TradeListView({
       />
       {showRows && (
         <div style={{ paddingTop: topSpacer, paddingBottom: bottomSpacer }}>
-          {windowRows.map((row, offset) => {
-            const index = start + offset;
-            return (
-              <TradeResultRow
-                key={row.key}
-                row={row}
-                index={index}
-                start={start}
-                activeCoin={activeCoin}
-                columns={columns}
-                dataVersion={dataVersion}
-                firstRowRef={firstRowRef}
-                onSelect={onSelect}
-              />
-            );
-          })}
+          {windowRows.map((row) => (
+            <TradeResultRow
+              key={row.key}
+              row={row}
+              rowHeight={rowHeight}
+              activeCoin={activeCoin}
+              columns={columns}
+              dataVersion={dataVersion}
+              onSelect={onSelect}
+            />
+          ))}
         </div>
       )}
     </div>

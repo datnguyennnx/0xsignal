@@ -15,7 +15,7 @@ import { LeverageMarginBar } from "./leverage-margin-bar";
 import { canPlace } from "./order-form-derivations";
 import { OrderFormFields } from "./order-form-fields";
 import { OrderFormSummary } from "./order-form-summary";
-import { useOrderFormController } from "./order-form-controller";
+import { useOrderFormController } from "./order-form-controller-context";
 import { UnifiedAccountSummary } from "./unified-account-summary";
 
 interface OrderFormPanelProps {

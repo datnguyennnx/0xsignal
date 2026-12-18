@@ -9,7 +9,6 @@ export interface CloseLimitDraftPosition {
 }
 
 interface CloseLimitDraftInput {
-  isOpen: boolean;
   position: CloseLimitDraftPosition | null;
   szDecimals: number;
   onConfirmLimitClose: (params: { price: string; size: string }) => void;
@@ -32,7 +31,6 @@ function hasPositiveAmount(value: string): boolean {
 }
 
 export function useCloseLimitDraft({
-  isOpen,
   position,
   szDecimals,
   onConfirmLimitClose,
@@ -40,19 +38,6 @@ export function useCloseLimitDraft({
   const [price, setPrice] = useState("");
   const [size, setSize] = useState("");
   const [sliderPercent, setSliderPercent] = useState(0);
-
-  // A close keeps what is on screen through its exit; a reopen, or a different position, starts blank.
-  const [draftSession, setDraftSession] = useState({ open: isOpen, coin: position?.coin ?? null });
-  const sessionCoin = position?.coin ?? null;
-  const startsFresh = isOpen && (!draftSession.open || draftSession.coin !== sessionCoin);
-  if (startsFresh) {
-    setDraftSession({ open: isOpen, coin: sessionCoin });
-    setPrice("");
-    setSize("");
-    setSliderPercent(0);
-  } else if (draftSession.open !== isOpen) {
-    setDraftSession({ open: isOpen, coin: sessionCoin });
-  }
 
   const onSliderChange = useCallback(
     (value: number | readonly number[]) => {

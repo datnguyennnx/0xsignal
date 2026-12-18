@@ -1,4 +1,13 @@
 import type { AggregatedMarket } from "@0xsignal/shared";
+import { useMarketDataStore } from "@/stores/use-market-data-store";
+
+/** A quote already in the store is fed by the active page subscription; don't double-register. */
+export function shouldSubscribeAllMids(
+  coin: string,
+  allMids: Readonly<Record<string, number>> = useMarketDataStore.getState().allMids,
+): boolean {
+  return allMids[coin] === undefined;
+}
 
 export interface TradeDropdownProps {
   currentSymbol: string;
@@ -8,37 +17,33 @@ export interface TradeDropdownProps {
   onPrefetchMarkets?: () => void;
 }
 
-export const TAB_ORDER = [
-  "All",
-  "Perps",
-  "Spot",
-  "Crypto",
-  "Tradfi",
-  "HIP-3",
-  "Trending",
-  "Pre-launch",
+const CATEGORY_TABS = [
+  { id: "all", label: "All" },
+  { id: "perps", label: "Perps" },
+  { id: "spot", label: "Spot" },
+  { id: "crypto", label: "Crypto" },
+  { id: "tradfi", label: "Tradfi" },
+  { id: "hip3", label: "HIP-3" },
+  { id: "trending", label: "Trending" },
+  { id: "prelaunch", label: "Pre-launch" },
 ] as const;
 
-export type CategoryTab =
-  | "all"
-  | "perps"
-  | "spot"
-  | "crypto"
-  | "tradfi"
-  | "hip3"
-  | "trending"
-  | "prelaunch";
+export type CategoryTab = (typeof CATEGORY_TABS)[number]["id"];
 
-export const TAB_TO_CATEGORY: Record<string, CategoryTab> = {
-  All: "all",
-  Perps: "perps",
-  Spot: "spot",
-  Crypto: "crypto",
-  Tradfi: "tradfi",
-  "HIP-3": "hip3",
-  Trending: "trending",
-  "Pre-launch": "prelaunch",
-};
+export interface CategoryTabOption {
+  readonly id: CategoryTab;
+  readonly label: string;
+}
+
+export const CATEGORY_TAB_OPTIONS: readonly CategoryTabOption[] = CATEGORY_TABS.map(
+  ({ id, label }) => ({ id, label }),
+);
+
+export const TAB_ORDER = CATEGORY_TAB_OPTIONS.map((option) => option.label);
+
+export const TAB_TO_CATEGORY: Record<string, CategoryTab> = Object.fromEntries(
+  CATEGORY_TAB_OPTIONS.map((option) => [option.label, option.id]),
+);
 
 type TradeAsset = AggregatedMarket;
 

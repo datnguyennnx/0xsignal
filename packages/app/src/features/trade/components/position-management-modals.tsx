@@ -29,6 +29,33 @@ interface PositionManagementModalsProps {
   isPlacePending: boolean;
 }
 
+interface CloseLimitModalHostProps {
+  position: CloseLimitPosition;
+  onClose: () => void;
+  onConfirmLimitClose: (values: { price: string; size: string }) => void;
+  isPending: boolean;
+}
+
+function CloseLimitModalHost({
+  position,
+  onClose,
+  onConfirmLimitClose,
+  isPending,
+}: CloseLimitModalHostProps) {
+  const { getPrecision } = useHyperliquidMeta();
+
+  return (
+    <CloseLimitModal
+      isOpen
+      onClose={onClose}
+      position={position}
+      szDecimals={getPrecision(position.coin).szDecimals}
+      onConfirmLimitClose={onConfirmLimitClose}
+      isPending={isPending}
+    />
+  );
+}
+
 export function PositionManagementModals({
   tpSlOrder,
   onCloseTpSl,
@@ -42,8 +69,6 @@ export function PositionManagementModals({
   onConfirmLimitClose,
   isPlacePending,
 }: PositionManagementModalsProps) {
-  const { getPrecision } = useHyperliquidMeta();
-
   const tpSlModalProps = useMemo(() => {
     if (!tpSlOrder) return null;
     return {
@@ -52,10 +77,6 @@ export function PositionManagementModals({
       slDisplay: undefined,
     };
   }, [tpSlOrder]);
-
-  const closeLimitSzDecimals = closeLimitPosition
-    ? getPrecision(closeLimitPosition.coin).szDecimals
-    : 4;
 
   return (
     <>
@@ -71,22 +92,24 @@ export function PositionManagementModals({
         />
       )}
 
-      <CancelAllDialog
-        open={cancelAllOpen}
-        onOpenChange={onCancelAllOpenChange}
-        orderCount={orderCount}
-        onConfirm={onCancelAllConfirm}
-        isPending={isCancelPending}
-      />
+      {cancelAllOpen && (
+        <CancelAllDialog
+          open
+          onOpenChange={onCancelAllOpenChange}
+          orderCount={orderCount}
+          onConfirm={onCancelAllConfirm}
+          isPending={isCancelPending}
+        />
+      )}
 
-      <CloseLimitModal
-        isOpen={closeLimitPosition != null}
-        onClose={onCloseCloseLimit}
-        position={closeLimitPosition}
-        szDecimals={closeLimitSzDecimals}
-        onConfirmLimitClose={onConfirmLimitClose}
-        isPending={isPlacePending}
-      />
+      {closeLimitPosition !== null && (
+        <CloseLimitModalHost
+          position={closeLimitPosition}
+          onClose={onCloseCloseLimit}
+          onConfirmLimitClose={onConfirmLimitClose}
+          isPending={isPlacePending}
+        />
+      )}
     </>
   );
 }

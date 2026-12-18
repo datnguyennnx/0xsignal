@@ -25,6 +25,7 @@ afterAll(() => {
 });
 
 const { PositionManagementPanels } = await import("./position-management-panels");
+const { PositionManagementModals } = await import("./position-management-modals");
 const { selectPositionManagementData, selectTabCounts } =
   await import("../hooks/use-position-management-data");
 const { buildCloseLimitSubmission, closeLimitAfterSubmit } =
@@ -202,6 +203,26 @@ describe("position management data selection", () => {
 
 describe("position management modal transitions", () => {
   const closeLimitPosition = { coin: "BTC", sz: 1, isLong: true, markPx: 100 };
+
+  test("closed position management modals mount no overlay shells", () => {
+    const markup = renderMarkup(
+      <PositionManagementModals
+        tpSlOrder={null}
+        onCloseTpSl={noop}
+        cancelAllOpen={false}
+        onCancelAllOpenChange={noop}
+        orderCount={0}
+        onCancelAllConfirm={noop}
+        isCancelPending={false}
+        closeLimitPosition={null}
+        onCloseCloseLimit={noop}
+        onConfirmLimitClose={noop}
+        isPlacePending={false}
+      />,
+    );
+
+    expect(markup).toBe("");
+  });
 
   test("no close-limit submit is built without a selected position", () => {
     expect(buildCloseLimitSubmission(null, { price: "100", size: "2" })).toBeNull();

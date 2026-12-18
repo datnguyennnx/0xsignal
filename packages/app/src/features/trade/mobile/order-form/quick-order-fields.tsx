@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { useOrderFormController } from "@/features/trade/components/order-form-controller";
+import { useOrderFormController } from "@/features/trade/components/order-form-controller-context";
 
 import { MobileOrderSummary } from "./entry-sheet-summary";
 import { MobileLeverageSheet } from "./leverage-sheet";

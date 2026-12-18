@@ -39,7 +39,6 @@ interface TradeDropdownPanelProps {
   onSelect: (asset: { rawCoin: string }) => void;
   onScroll: (event: UIEvent<HTMLDivElement>) => void;
   scrollRef: RefObject<HTMLDivElement | null>;
-  firstRowRef: RefObject<HTMLButtonElement | null>;
   rowHeight: number;
   range: MarketWindow;
 }
@@ -65,14 +64,15 @@ function useTradeDropdownControls({
 }: TradeDropdownControlsOptions) {
   // The highlighted market must be visible even when it falls outside the window.
   useEffect(() => {
-    const element = scrollRef.current;
-    if (!element) return;
+    if (activeCoin === "") return;
     const index = rows.findIndex((row) => row.rawCoin.toLowerCase() === activeCoin);
     if (index < 0) return;
+    const element = scrollRef.current;
+    if (element === null) return;
     const top = index * rowHeight;
-    if (top < element.scrollTop || top + rowHeight > element.scrollTop + element.clientHeight) {
-      element.scrollTop = Math.max(0, top - rowHeight * 2);
-    }
+    const { scrollTop, clientHeight } = element;
+    if (top >= scrollTop && top + rowHeight <= scrollTop + clientHeight) return;
+    element.scrollTop = Math.max(0, top - rowHeight * 2);
   }, [rows, activeCoin, rowHeight, scrollRef]);
 
   // Warm the next screen while idle; the scheduler cancels when the panel closes.
@@ -134,7 +134,6 @@ export function TradeDropdownPanel({
   onSelect,
   onScroll,
   scrollRef,
-  firstRowRef,
   rowHeight,
   range,
 }: TradeDropdownPanelProps) {
@@ -174,7 +173,6 @@ export function TradeDropdownPanel({
         activeCoin={activeCoin}
         columns={columns}
         dataVersion={dataVersion}
-        firstRowRef={firstRowRef}
         onSelect={onSelect}
         onScroll={onScroll}
         scrollRef={scrollRef}

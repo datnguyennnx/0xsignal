@@ -13,7 +13,7 @@ import type { DisplayOrderbookLevel } from "@/core/utils/hyperliquid";
 import { useTrades } from "@/stores/use-market-data-store";
 import type { OrderbookView } from "@/stores/use-trade-ui-store";
 
-import { useOptionalOrderFormController } from "../components/order-form-controller";
+import { useOptionalOrderFormController } from "../components/order-form-controller-context";
 import type { OrderbookRowSelection } from "../components/orderbook-depth";
 import { buildRowAriaLabel } from "../components/orderbook-row-label";
 import { useOrderbookRows } from "../hooks/use-orderbook-rows";

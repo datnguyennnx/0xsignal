@@ -17,7 +17,11 @@ import { reportAllMidsError } from "@/features/trade/hooks/use-all-mids";
 import { buildMarketRows, selectMarketRows } from "@/features/trade/lib/market-row-data";
 import { Surface } from "@/components/surface/surface";
 import { overlayHost, overlayZ } from "@/components/ui/overlay-layer";
-import { type CategoryTab, type TradeDropdownProps } from "../utils/trade-dropdown";
+import {
+  shouldSubscribeAllMids,
+  type CategoryTab,
+  type TradeDropdownProps,
+} from "../utils/trade-dropdown";
 import { TradeDropdownTrigger } from "./trade-dropdown-trigger";
 import { TradeDropdownPanel } from "./trade-dropdown-panel";
 
@@ -37,11 +41,12 @@ const TradeDropdownFn = ({
   const [category, setCategory] = useState<CategoryTab>("all");
   const [sortBy, setSortBy] = useState<"name" | "change">("name");
   const [sortDesc, setSortDesc] = useState(false);
+  const [subscribeAllMids, setSubscribeAllMids] = useState(false);
   const { data, state, refetch, error, dataUpdatedAt } = useTradeList(isOpen);
 
   useHyperliquidWs({
-    subscription: isOpen ? ALL_MIDS_SUBSCRIPTION : null,
-    enabled: isOpen,
+    subscription: subscribeAllMids ? ALL_MIDS_SUBSCRIPTION : null,
+    enabled: subscribeAllMids,
     onError: reportAllMidsError,
   });
 
@@ -68,7 +73,7 @@ const TradeDropdownFn = ({
     return selectMarketRows(marketRows, category, deferredQuery, sortBy, sortDesc);
   }, [isOpen, marketRows, category, deferredQuery, sortBy, sortDesc]);
 
-  const { onScroll, scrollRef, firstRowRef, rowHeight, range, resetScroll, visibleCoins } =
+  const { onScroll, scrollRef, rowHeight, range, resetScroll, visibleCoins } =
     useVisibleCoinWindow(rows);
 
   useVisibleAssetCtx(visibleCoins);
@@ -76,14 +81,16 @@ const TradeDropdownFn = ({
   const handleOpenChange = useCallback(
     (next: boolean) => {
       if (next) {
+        setSubscribeAllMids(shouldSubscribeAllMids(currentSymbol));
         setIsOpen(true);
         return;
       }
+      setSubscribeAllMids(false);
       resetScroll();
       setIsOpen(false);
       setQuery("");
     },
-    [resetScroll],
+    [currentSymbol, resetScroll],
   );
 
   const handleSelect = useCallback(
@@ -166,7 +173,6 @@ const TradeDropdownFn = ({
               onSelect={handleSelect}
               onScroll={onScroll}
               scrollRef={scrollRef}
-              firstRowRef={firstRowRef}
               rowHeight={rowHeight}
               range={range}
             />

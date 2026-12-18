@@ -1,4 +1,4 @@
-import { createContext, memo, useContext, useState, type ReactNode } from "react";
+import { memo, useState, type ReactNode } from "react";
 
 import { CONNECT_WALLET_KEYS, ConnectWalletMount } from "@/components/connect-wallet-loader";
 import { ResponsiveOverlay } from "@/components/overlays/responsive-overlay";
@@ -8,11 +8,12 @@ import { useAdjustLeverageMutation } from "../hooks/use-adjust-leverage-mutation
 import { useMarginModeMutation } from "../hooks/use-margin-mode-mutation";
 import { AdjustLeveragePanel } from "./adjust-leverage-panel";
 import { MarginModeOptions } from "./margin-mode-options";
+import {
+  OrderFormControllerContext,
+  useOrderFormController,
+  type OrderFormControllerValue,
+} from "./order-form-controller-context";
 import { useOrderFormState } from "./order-form-state";
-
-export type OrderFormControllerValue = ReturnType<typeof useOrderFormState>;
-
-const OrderFormControllerContext = createContext<OrderFormControllerValue | null>(null);
 
 interface OrderFormControllerProviderProps {
   symbol: string;
@@ -31,15 +32,26 @@ const sameStateFields = (a: OrderFormControllerValue, b: OrderFormControllerValu
   );
 };
 
+class OrderFormValueCache {
+  private value: OrderFormControllerValue;
+
+  constructor(value: OrderFormControllerValue) {
+    this.value = value;
+  }
+
+  read(next: OrderFormControllerValue): OrderFormControllerValue {
+    if (!sameStateFields(this.value, next)) this.value = next;
+    return this.value;
+  }
+}
+
 /**
  * Keeps the controller identity while every value field is unchanged; reusing the previous
  * actions is safe because their closures read the same values.
  */
 function useStableOrderFormValue(form: OrderFormControllerValue): OrderFormControllerValue {
-  const [stable, setStable] = useState(form);
-  const changed = !sameStateFields(stable, form);
-  if (changed) setStable(form);
-  return changed ? form : stable;
+  const [cache] = useState(() => new OrderFormValueCache(form));
+  return cache.read(form);
 }
 
 export function OrderFormControllerProvider({
@@ -58,19 +70,6 @@ export function OrderFormControllerProvider({
       {children}
     </OrderFormControllerContext.Provider>
   );
-}
-
-export function useOrderFormController(): OrderFormControllerValue {
-  const controller = useContext(OrderFormControllerContext);
-  if (controller === null) {
-    throw new Error("useOrderFormController must be used inside OrderFormControllerProvider");
-  }
-  return controller;
-}
-
-/** A page that already owns the controller lets the desktop card reuse it instead of nesting a second one. */
-export function useOptionalOrderFormController(): OrderFormControllerValue | null {
-  return useContext(OrderFormControllerContext);
 }
 
 interface OrderFormRiskEditorsProps {

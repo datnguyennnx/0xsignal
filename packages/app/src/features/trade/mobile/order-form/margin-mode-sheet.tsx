@@ -3,7 +3,7 @@ import { cn } from "cn";
 
 import { MobileSheet } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
-import { useOrderFormController } from "@/features/trade/components/order-form-controller";
+import { useOrderFormController } from "@/features/trade/components/order-form-controller-context";
 import { useHyperliquidMeta } from "@/features/trade/hooks/use-hyperliquid-meta";
 import { useMarginModeMutation } from "@/features/trade/hooks/use-margin-mode-mutation";
 

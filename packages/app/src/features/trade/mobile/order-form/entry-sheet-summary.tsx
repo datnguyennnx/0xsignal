@@ -1,6 +1,6 @@
 import { formatAxis, formatCompactUsd } from "@/core/utils/formatters";
 import { QUOTE_ASSET } from "@/core/utils/hyperliquid";
-import { useOrderFormController } from "@/features/trade/components/order-form-controller";
+import { useOrderFormController } from "@/features/trade/components/order-form-controller-context";
 
 export function MobileOrderSummary() {
   const { orderValue, marginRequired, safeSizeAsset } = useOrderFormController();

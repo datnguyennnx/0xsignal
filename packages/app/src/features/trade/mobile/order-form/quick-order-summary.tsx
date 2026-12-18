@@ -1,7 +1,7 @@
 import { cn } from "cn";
 
 import { canPlace } from "@/features/trade/components/order-form-derivations";
-import { useOrderFormController } from "@/features/trade/components/order-form-controller";
+import { useOrderFormController } from "@/features/trade/components/order-form-controller-context";
 import { useOwnAddress } from "@/hooks/use-effective-address";
 import { useAuthStore } from "@/stores/use-auth-store";
 

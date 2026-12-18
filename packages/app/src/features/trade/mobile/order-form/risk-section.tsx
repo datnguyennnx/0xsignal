@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { useOrderFormController } from "@/features/trade/components/order-form-controller";
+import { useOrderFormController } from "@/features/trade/components/order-form-controller-context";
 
 import { MOBILE_CHIP_CLASS } from "./order-form-shared";
 import { MobileTpSlSheet } from "./tp-sl-sheet";

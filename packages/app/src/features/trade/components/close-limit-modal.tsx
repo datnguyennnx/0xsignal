@@ -27,7 +27,6 @@ interface CloseLimitModalProps {
 }
 
 interface CloseLimitShellProps {
-  open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
   description: string;
@@ -38,7 +37,6 @@ interface CloseLimitShellProps {
 
 /* The sheet and the dialog differ only in presentation; the copy, body and footer stay shared. */
 function CloseLimitShell({
-  open,
   onOpenChange,
   title,
   description,
@@ -51,7 +49,7 @@ function CloseLimitShell({
   if (!expanded) {
     return (
       <MobileSheet
-        open={open}
+        open
         onOpenChange={onOpenChange}
         title={title}
         description={description}
@@ -66,7 +64,7 @@ function CloseLimitShell({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open onOpenChange={onOpenChange}>
       <DialogContent layout="dialog" className="gap-stack">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
@@ -81,14 +79,21 @@ function CloseLimitShell({
   );
 }
 
-export function CloseLimitModal({
-  isOpen,
+interface CloseLimitModalContentProps {
+  onClose: () => void;
+  position: CloseLimitDraftPosition | null;
+  szDecimals: number;
+  onConfirmLimitClose: (params: { price: string; size: string }) => void;
+  isPending: boolean;
+}
+
+function CloseLimitModalContent({
   onClose,
   position,
   szDecimals,
   onConfirmLimitClose,
   isPending,
-}: CloseLimitModalProps) {
+}: CloseLimitModalContentProps) {
   const {
     price,
     setPrice,
@@ -99,7 +104,7 @@ export function CloseLimitModal({
     canConfirm,
     shouldBlockClose,
     confirm,
-  } = useCloseLimitDraft({ isOpen, position, szDecimals, onConfirmLimitClose });
+  } = useCloseLimitDraft({ position, szDecimals, onConfirmLimitClose });
 
   const handleOpenChange = useCallback(
     (open: boolean) => {
@@ -190,7 +195,6 @@ export function CloseLimitModal({
 
   return (
     <CloseLimitShell
-      open={isOpen}
       onOpenChange={handleOpenChange}
       title={SHELL_TITLE}
       description={SHELL_DESCRIPTION}
@@ -199,5 +203,28 @@ export function CloseLimitModal({
     >
       {form}
     </CloseLimitShell>
+  );
+}
+
+export function CloseLimitModal({
+  isOpen,
+  onClose,
+  position,
+  szDecimals,
+  onConfirmLimitClose,
+  isPending,
+}: CloseLimitModalProps) {
+  if (!isOpen) return null;
+
+  // A reopen or a different coin starts blank; the key remounts the draft for the new open session.
+  return (
+    <CloseLimitModalContent
+      key={position?.coin ?? ""}
+      onClose={onClose}
+      position={position}
+      szDecimals={szDecimals}
+      onConfirmLimitClose={onConfirmLimitClose}
+      isPending={isPending}
+    />
   );
 }

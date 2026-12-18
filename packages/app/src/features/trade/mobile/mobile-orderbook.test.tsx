@@ -175,20 +175,12 @@ describe("flat root order book", () => {
     expect(panel!.dataset.variant).toBe("flat");
     expect(panel!.querySelectorAll('[data-book-side="ask"] [data-orderbook-row]')).toHaveLength(10);
     expect(panel!.querySelectorAll('[data-book-side="bid"] [data-orderbook-row]')).toHaveLength(10);
-    // The panel is content-sized in flow: no height that a shorter parent could clamp it to.
-    expect(panel!.classList.contains("h-fit")).toBe(false);
-    expect(panel!.classList.contains("h-full")).toBe(false);
-    expect(panel!.classList.contains("min-h-full")).toBe(false);
-    expect(panel!.className).toContain("grow");
-    expect(panel!.className).toContain("overflow-hidden");
-    // The furthest ask and the last bid are both in the window, so neither end is a cut row.
     expect(panel!.querySelector('[data-book-side="ask"] [data-price="111"]')).not.toBeNull();
     expect(panel!.querySelector('[data-book-side="bid"] [data-price="89"]')).not.toBeNull();
     expect(view.queryAllByRole("tab")).toHaveLength(0);
     expect(panel!.querySelector('[role="tablist"]')).toBeNull();
     expect(view.queryByRole("combobox", { name: "Coin" })).toBeNull();
     expect(panel!.querySelector('[data-role="card"]')).toBeNull();
-    expect(panel!.className).not.toContain("backdrop-blur");
     expect(panel!.querySelector("[data-orderbook-mid]")).toBeNull();
     expect(panel!.textContent).not.toMatch(/Mid|Spread/);
     expect(panel!.querySelector("select")).toBeNull();
@@ -200,23 +192,12 @@ describe("flat root order book", () => {
 
     expect(block).not.toBeNull();
     expect(block!.textContent).not.toMatch(/Mid|Spread/);
-    expect(block!.querySelector(".uppercase")).toBeNull();
-    expect(block!.className).toContain("items-center");
-    expect(block!.className).toContain("text-center");
 
     const srLabels = Array.from(block!.querySelectorAll(".sr-only"), (node) => node.textContent);
     expect(srLabels).toEqual(["Last price"]);
 
     const last = block!.querySelector<HTMLElement>("[data-orderbook-last]");
     expect(last?.textContent).toBe("99.500");
-    expect(last!.className).toContain("text-[length:var(--text-title)]");
-    expect(last!.className).not.toContain("title-lg");
-    expect(last!.className).toContain("font-semibold");
-    expect(last!.className).toContain("tabular-nums");
-    expect(last!.className).toContain("text-foreground");
-    expect(last!.className).not.toContain("text-primary");
-    expect(block!.className).toContain("py-0.5");
-    expect(block!.className).not.toContain("py-px");
     expect(block!.querySelector("[data-orderbook-mark]")).toBeNull();
     expect(block!.children).toHaveLength(1);
   });

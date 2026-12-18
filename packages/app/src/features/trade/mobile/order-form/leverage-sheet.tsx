@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MobileSheet } from "@/components/ui/sheet";
 import { Slider } from "@/components/ui/slider";
-import { useOrderFormController } from "@/features/trade/components/order-form-controller";
+import { useOrderFormController } from "@/features/trade/components/order-form-controller-context";
 import { useAdjustLeverageMutation } from "@/features/trade/hooks/use-adjust-leverage-mutation";
 import { useHyperliquidMeta } from "@/features/trade/hooks/use-hyperliquid-meta";
 

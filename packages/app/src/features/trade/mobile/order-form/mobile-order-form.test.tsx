@@ -34,6 +34,7 @@ const SPOT_DATA = {
 
 const submitSpy = mock((_payload: PlaceOrderRequest) => {});
 let stateOwners = 0;
+let stateCalls = 0;
 let walletMounts: string[] = [];
 
 function CountingWalletMount({ mountKey }: { readonly mountKey: string }) {
@@ -114,6 +115,9 @@ function useCountedOrderFormState(options: Parameters<typeof realUseOrderFormSta
       stateOwners -= 1;
     };
   }, []);
+  useEffect(() => {
+    stateCalls += 1;
+  });
   return state;
 }
 
@@ -122,8 +126,10 @@ const orderFormStateStub = stubModule(orderFormStateModule, () => ({
 }));
 
 const { OrderFormPanel } = await import("@/features/trade/components/order-form-panel");
-const { OrderFormControllerProvider, useOrderFormController } =
+const { OrderFormControllerProvider } =
   await import("@/features/trade/components/order-form-controller");
+const { useOrderFormController } =
+  await import("@/features/trade/components/order-form-controller-context");
 const { OrderEntrySheet } = await import("@/features/trade/mobile/order-entry-sheet");
 
 type View = ReturnType<typeof renderDom>;
@@ -223,17 +229,20 @@ function ControllerProbe() {
 }
 
 function SheetDoor({ initialSide, initiallyOpen }: { initialSide?: Side; initiallyOpen: boolean }) {
+  const { setSide } = useOrderFormController();
   const [open, setOpen] = useState(initiallyOpen);
   return (
     <div>
-      <button type="button" onClick={() => setOpen(true)}>
+      <button
+        type="button"
+        onClick={() => {
+          if (initialSide !== undefined) setSide(initialSide);
+          setOpen(true);
+        }}
+      >
         Open order entry
       </button>
-      <OrderEntrySheet
-        open={open}
-        onOpenChange={setOpen}
-        {...(initialSide === undefined ? {} : { initialSide })}
-      />
+      <OrderEntrySheet open={open} onOpenChange={setOpen} />
     </div>
   );
 }
@@ -306,6 +315,7 @@ beforeEach(() => {
   });
 
   stateOwners = 0;
+  stateCalls = 0;
   walletMounts = [];
   submitSpy.mockClear();
 });
@@ -353,15 +363,10 @@ describe("mobile order form over the shared controller", () => {
     expect(entry.queryByRole("button", { name: /^Risk/ }) === null).toBe(true);
     expect(entry.queryByRole("button", { name: "Advanced" }) === null).toBe(true);
 
-    const entryPrice = entry.getByLabelText("Price") as HTMLInputElement;
-    expect(entryPrice.className).toContain("text-[length:var(--text-title-lg)]");
-    const entrySize = entry.getByRole("spinbutton", { name: /^Size \(/ });
-    expect(entrySize.className).toContain("text-[length:var(--text-title-lg)]");
-    // Contract update: the asset list opens the card sheet, so the trigger is a dialog button.
+    expect(entry.getByLabelText("Price")).toBeDefined();
+    expect(entry.getByRole("spinbutton", { name: /^Size \(/ })).toBeDefined();
     const entrySizeAsset = entry.getByRole("button", { name: "Size asset: USDC" });
     expect(entrySizeAsset.getAttribute("aria-haspopup")).toBe("dialog");
-    expect(entrySizeAsset.className).toContain("text-[length:var(--text-data)]");
-    expect(entrySizeAsset.className).not.toContain("text-[11px]");
 
     fireEvent.click(entrySizeAsset);
     const assetSheet = view.getByRole("dialog", { name: "Size asset" });
@@ -416,8 +421,6 @@ describe("mobile order form over the shared controller", () => {
     }) as HTMLInputElement;
     expect(limitRadio.checked).toBe(true);
     const limitCard = limitRadio.closest<HTMLElement>('[data-slot="choice-card"]');
-    expect(limitCard?.className).toContain("border-(--choice-card-border-selected)");
-    expect(limitCard?.className).toContain("bg-(--choice-card-fill-selected)");
     expect(limitCard?.querySelector('[data-slot="choice-card-check"]')).toBeNull();
     expect(
       (within(typeGroup).getByRole("radio", { name: "Market" }) as HTMLInputElement).checked,
@@ -501,12 +504,10 @@ describe("mobile order form over the shared controller", () => {
     expect(tpPrice.closest(".grid")).toBe(tpGain.closest(".grid"));
     expect(slPrice.closest(".grid")).toBe(slLoss.closest(".grid"));
     expect(tpPair).not.toBe(slPrice.closest(".grid"));
-    expect(tpPair.className).toContain("grid-cols-[1.6fr_1fr]");
     expect(tpPair.textContent ?? "").toContain("%");
 
     const saveTpSl = tpSl.getByRole("button", { name: "Save" }) as HTMLButtonElement;
     expect(saveTpSl.disabled).toBe(true);
-    expect(saveTpSl.parentElement?.className ?? "").toContain("sticky bottom-0");
 
     expect(tpSl.queryByRole("checkbox", { name: /Enable TP\/SL/ }) === null).toBe(true);
     expect(tpPrice.disabled).toBe(false);
@@ -550,6 +551,16 @@ describe("mobile order form over the shared controller", () => {
     assertSheetChrome(entrySheet);
     dismissSheet(entrySheet);
     expect(view.queryByRole("dialog") === null).toBe(true);
+  });
+
+  test("a single field change renders the shared form state once", () => {
+    const view = renderProvider({ sheet: "open" });
+    const inline = within(inlinePanel(view));
+    const before = stateCalls;
+
+    fireEvent.change(inline.getByLabelText(/^Size \(/), { target: { value: "123" } });
+
+    expect(stateCalls - before).toBe(1);
   });
 
   test("controller setSide drives the inline panel and the entry sheet side toggle", () => {

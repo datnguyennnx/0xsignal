@@ -1,5 +1,5 @@
 import { Input } from "@/components/ui/input";
-import { useOrderFormController } from "@/features/trade/components/order-form-controller";
+import { useOrderFormController } from "@/features/trade/components/order-form-controller-context";
 
 import { useMobileFieldHost } from "./order-form-shared";
 

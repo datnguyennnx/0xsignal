@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef } from "react";
 
 import { MobileSheet } from "@/components/ui/sheet";
-import { useOrderFormController } from "../components/order-form-controller";
+import { useOrderFormController } from "../components/order-form-controller-context";
 import { MobileQuickOrderFields } from "./order-form/quick-order-fields";
 
 interface OrderEntrySheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Applied by the caller's open handler on the shared controller, so opening commits once. */
   initialSide?: "buy" | "sell";
 }
 
@@ -19,20 +20,16 @@ interface OrderDraft {
   readonly slPrice: string;
 }
 
-export function OrderEntrySheet({ open, onOpenChange, initialSide }: OrderEntrySheetProps) {
-  const { setSide, size, price, orderType, showTpSl, tpPrice, slPrice } = useOrderFormController();
+export function OrderEntrySheet({ open, onOpenChange }: OrderEntrySheetProps) {
+  const { size, price, orderType, showTpSl, tpPrice, slPrice } = useOrderFormController();
   const draft = useRef<OrderDraft | null>(null);
   const latest = useRef<OrderDraft>({ size, price, orderType, showTpSl, tpPrice, slPrice });
-
-  useEffect(() => {
-    if (open && initialSide !== undefined) setSide(initialSide);
-  }, [open, initialSide, setSide]);
 
   useEffect(() => {
     latest.current = { size, price, orderType, showTpSl, tpPrice, slPrice };
   }, [size, price, orderType, showTpSl, tpPrice, slPrice]);
 
-  // The opening values are the baseline: prefill and the initial side never count as an edit.
+  // The opening values are the baseline: prefill never counts as an edit.
   useEffect(() => {
     if (!open) {
       draft.current = null;

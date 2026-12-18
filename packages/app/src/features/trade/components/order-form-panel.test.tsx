@@ -34,6 +34,7 @@ const SPOT_DATA = {
 
 const submitSpy = mock((_payload: PlaceOrderRequest) => {});
 let stateOwners = 0;
+let stateCalls = 0;
 let walletMounts: string[] = [];
 
 function CountingWalletMount({ mountKey }: { readonly mountKey: string }) {
@@ -93,6 +94,9 @@ function useCountedOrderFormState(options: Parameters<typeof realUseOrderFormSta
       stateOwners -= 1;
     };
   }, []);
+  useEffect(() => {
+    stateCalls += 1;
+  });
   return state;
 }
 
@@ -101,8 +105,10 @@ const orderFormStateStub = stubModule(orderFormStateModule, () => ({
 }));
 
 const { OrderForm } = await import("./order-form");
-const { OrderFormControllerProvider, useOrderFormController } =
+const { OrderFormControllerProvider } =
   await import("@/features/trade/components/order-form-controller");
+const { useOrderFormController } =
+  await import("@/features/trade/components/order-form-controller-context");
 const { OrderFormPanel } = await import("@/features/trade/components/order-form-panel");
 
 type View = ReturnType<typeof renderDom>;
@@ -222,6 +228,7 @@ beforeEach(() => {
   });
 
   stateOwners = 0;
+  stateCalls = 0;
   walletMounts = [];
   submitSpy.mockClear();
 });
@@ -314,6 +321,16 @@ describe("desktop order form", () => {
 });
 
 describe("submit pipeline", () => {
+  test("a single field change renders the shared form state once", () => {
+    const view = renderProvider();
+    const inline = within(inlinePanel(view));
+    const before = stateCalls;
+
+    fireEvent.change(inline.getByLabelText(/^Size \(/), { target: { value: "50" } });
+
+    expect(stateCalls - before).toBe(1);
+  });
+
   test("the inline CTA submits the controller state once per click", () => {
     const view = renderProvider();
     const inline = within(inlinePanel(view));

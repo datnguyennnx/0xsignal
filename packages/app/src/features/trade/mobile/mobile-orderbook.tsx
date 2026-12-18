@@ -6,7 +6,6 @@ import { ErrorState } from "@/components/error-state";
 import { Picker } from "@/components/ui/picker";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatPriceWithNSigFigs } from "@/core/utils/formatters";
-import { useBestBidAsk, useLastPriceTone } from "@/features/asset-detail/mobile/last-price-tone";
 import { useStoredMidPrice } from "@/stores/use-market-data-store";
 
 import type { OrderbookRowSelection } from "../components/orderbook-depth";
@@ -14,6 +13,7 @@ import { buildRowAriaLabel } from "../components/orderbook-row-label";
 import type { TickSizeOption } from "../hooks/use-hyperliquid-orderbook";
 import { useOrderbookWidget } from "../hooks/use-orderbook-widget";
 import { depthPercent, visibleBookWindow, type BookSide } from "../lib/orderbook-depth-model";
+import { useBestBidAsk, useLastPriceTone } from "../utils/last-price-tone";
 import { withDepthTransition } from "../utils/orderbook-depth-view";
 import { formatLevel } from "../utils/orderbook-utils";
 import { getDepthStyle } from "../utils/orderbook-widget-shared";

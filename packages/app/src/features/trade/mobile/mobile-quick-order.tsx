@@ -1,6 +1,6 @@
 import { memo } from "react";
 
-import { useOrderFormController } from "@/features/trade/components/order-form-controller";
+import { useOrderFormController } from "@/features/trade/components/order-form-controller-context";
 
 import { MobileQuickOrderFields } from "./order-form/quick-order-fields";
 
