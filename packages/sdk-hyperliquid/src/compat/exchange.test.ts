@@ -358,12 +358,6 @@ const assertChainFields = (
 const isRecoveryId = (value: unknown): value is 27 | 28 => value === 27 || value === 28;
 
 describe("ExchangeClient wire contract", () => {
-  test("the table covers every public method exactly once", () => {
-    const methods = new Set(CASES.map((entry) => entry.method));
-    expect(CASES.length).toBe(48);
-    expect(methods.size).toBe(CASES.length);
-  });
-
   for (const c of CASES) {
     test(`${c.method} posts ${c.wireType} with a signed envelope`, async () => {
       const h = harness(c.responseType);

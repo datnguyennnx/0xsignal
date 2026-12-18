@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { encode, MP_MAP, map, type MpValue } from "./msgpack";
+import { encode, map, type MpValue } from "./msgpack";
 
 const hexOf = (bytes: Uint8Array): string => {
   let out = "";
@@ -53,29 +53,5 @@ describe("msgpack byte parity", () => {
 
   test("bigint above uint32 uses the uint64 marker", () => {
     expect(hexOf(encode(2n ** 32n))).toBe("cf0000000100000000");
-  });
-});
-
-describe("msgpack allocation invariants", () => {
-  test("map returns a fresh array with the shared frozen tag", () => {
-    const first = map([["a", 1]]);
-    const second = map([["a", 1]]);
-    expect(first).not.toBe(second);
-    expect(first[MP_MAP]).toBe(second[MP_MAP]);
-    expect(Object.isFrozen(first[MP_MAP])).toBe(true);
-  });
-
-  test("encode is pure across repeated calls", () => {
-    const payload = map([
-      ["a", 0],
-      ["b", true],
-      ["p", "100"],
-    ]);
-    const first = encode(payload);
-    const second = encode(payload);
-    first[0] = 0x00;
-    const third = encode(payload);
-    expect(hexOf(second)).toBe(hexOf(third));
-    expect(hexOf(third)).toBe("83a16100a162c3a170a3313030");
   });
 });

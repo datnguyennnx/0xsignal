@@ -6,8 +6,8 @@ export {
   SLOW_DROP_MS,
   SLOW_STALE_MS,
   mergeL2Book,
-} from "./l2-book-merge";
-export type { BookFrame, BookLeg, BookLevel, MergedBook } from "./l2-book-merge";
+} from "../../ws/l2-book";
+export type { BookFrame, BookLeg, BookLevel, MergedBook } from "../../ws/l2-book";
 export { TransportError, ValidationError, WeightError, HyperliquidError } from "../../core/errors";
 export type {
   SubscribeOptions,

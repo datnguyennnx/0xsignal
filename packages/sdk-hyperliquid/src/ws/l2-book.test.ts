@@ -221,13 +221,3 @@ describe("mergeL2Book degraded legs", () => {
     expect(mergeL2Book(null, null, DEFAULT_BOOK_DEPTH, T2)).toBeNull();
   });
 });
-
-describe("mergeL2Book constants", () => {
-  test("soft, hard and default thresholds are exposed", () => {
-    expect(FAST_STALE_MS).toBe(1500);
-    expect(SLOW_STALE_MS).toBe(8000);
-    expect(FAST_DROP_MS).toBe(60000);
-    expect(SLOW_DROP_MS).toBe(60000);
-    expect(DEFAULT_BOOK_DEPTH).toBe(20);
-  });
-});

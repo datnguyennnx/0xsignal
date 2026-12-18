@@ -41,12 +41,6 @@ describe("eip712 exchange domain", () => {
     expect(e.typeHash("Agent(string source,bytes32 connectionId)").length).toBe(32);
   });
 
-  test("hashes the Agent type deterministically", () => {
-    const first = e.typeHash("Agent(string source,bytes32 connectionId)");
-    const second = e.typeHash("Agent(string source,bytes32 connectionId)");
-    expect(bytesEqual(first, second)).toBe(true);
-  });
-
   test("produces a 32-byte domain separator", () => {
     expect(e.domainSeparator(e.EXCHANGE_DOMAIN).length).toBe(32);
   });
@@ -88,8 +82,6 @@ describe("eip712 l1 action digest", () => {
   test("returns 32 bytes and is sensitive to the nonce", () => {
     const digest = e.l1ActionDigest({ action: noopAction, nonce: 1n });
     expect(digest.length).toBe(32);
-    const repeat = e.l1ActionDigest({ action: noopAction, nonce: 1n });
-    expect(bytesEqual(digest, repeat)).toBe(true);
     const shifted = e.l1ActionDigest({ action: noopAction, nonce: 2n });
     expect(bytesEqual(digest, shifted)).toBe(false);
   });

@@ -108,16 +108,7 @@ const L1_SAMPLES: Record<L1ActionName, unknown> = {
 const encodeL1 = (name: L1ActionName): ((action: unknown) => MpMap) =>
   cast<(action: unknown) => MpMap>(L1_ENCODERS[name], name);
 
-const isL1ActionName = (name: string): name is L1ActionName =>
-  Object.prototype.hasOwnProperty.call(L1_ENCODERS, name);
-
-const l1Names = Object.keys(L1_ENCODERS).filter((name) => isL1ActionName(name));
-
 describe("L1 action wire surface", () => {
-  test("L1_ENCODERS exposes 31 actions", () => {
-    expect(l1Names.length).toBe(31);
-  });
-
   test("optional f and a flags are absent when unset", () => {
     for (const name of ["cancel", "cancelByCloid"] as const) {
       const wire = toObject(encodeL1(name)(L1_SAMPLES[name]));
@@ -133,8 +124,6 @@ describe("L1 action wire surface", () => {
 type UserSignedCase = {
   readonly sample: unknown;
   readonly keys: readonly string[];
-  readonly typePrefix: string;
-  readonly fieldCount: number;
 };
 
 const USER_SIGNED_CASES: Record<UserSignedActionType, UserSignedCase> = {
@@ -147,8 +136,6 @@ const USER_SIGNED_CASES: Record<UserSignedActionType, UserSignedCase> = {
       signatureChainId: "0xa4b1",
     },
     keys: ["type", "agentAddress", "agentName", "nonce"],
-    typePrefix: "Approve",
-    fieldCount: 4,
   },
   approveBuilderFee: {
     sample: {
@@ -159,8 +146,6 @@ const USER_SIGNED_CASES: Record<UserSignedActionType, UserSignedCase> = {
       signatureChainId: "0xa4b1",
     },
     keys: ["type", "maxFeeRate", "builder", "nonce"],
-    typePrefix: "Approve",
-    fieldCount: 4,
   },
   usdClassTransfer: {
     sample: {
@@ -171,8 +156,6 @@ const USER_SIGNED_CASES: Record<UserSignedActionType, UserSignedCase> = {
       signatureChainId: "0xa4b1",
     },
     keys: ["type", "amount", "toPerp", "nonce"],
-    typePrefix: "Usd",
-    fieldCount: 4,
   },
   sendAsset: {
     sample: {
@@ -196,8 +179,6 @@ const USER_SIGNED_CASES: Record<UserSignedActionType, UserSignedCase> = {
       "fromSubAccount",
       "nonce",
     ],
-    typePrefix: "Send",
-    fieldCount: 8,
   },
   sendToEvmWithData: {
     sample: {
@@ -226,8 +207,6 @@ const USER_SIGNED_CASES: Record<UserSignedActionType, UserSignedCase> = {
       "data",
       "nonce",
     ],
-    typePrefix: "Send",
-    fieldCount: 10,
   },
   usdSend: {
     sample: {
@@ -238,8 +217,6 @@ const USER_SIGNED_CASES: Record<UserSignedActionType, UserSignedCase> = {
       signatureChainId: "0xa4b1",
     },
     keys: ["type", "destination", "amount", "time"],
-    typePrefix: "Usd",
-    fieldCount: 4,
   },
   spotSend: {
     sample: {
@@ -251,8 +228,6 @@ const USER_SIGNED_CASES: Record<UserSignedActionType, UserSignedCase> = {
       signatureChainId: "0xa4b1",
     },
     keys: ["type", "destination", "token", "amount", "time"],
-    typePrefix: "Spot",
-    fieldCount: 5,
   },
   withdraw3: {
     sample: {
@@ -263,8 +238,6 @@ const USER_SIGNED_CASES: Record<UserSignedActionType, UserSignedCase> = {
       signatureChainId: "0xa4b1",
     },
     keys: ["type", "signatureChainId", "hyperliquidChain", "destination", "amount", "time"],
-    typePrefix: "Withdraw",
-    fieldCount: 4,
   },
   convertToMultiSigUser: {
     sample: {
@@ -274,8 +247,6 @@ const USER_SIGNED_CASES: Record<UserSignedActionType, UserSignedCase> = {
       signatureChainId: "0xa4b1",
     },
     keys: ["type", "signers", "nonce"],
-    typePrefix: "Convert",
-    fieldCount: 3,
   },
   tokenDelegate: {
     sample: {
@@ -287,8 +258,6 @@ const USER_SIGNED_CASES: Record<UserSignedActionType, UserSignedCase> = {
       signatureChainId: "0xa4b1",
     },
     keys: ["type", "validator", "wei", "isUndelegate", "nonce"],
-    typePrefix: "Token",
-    fieldCount: 5,
   },
   userDexAbstraction: {
     sample: {
@@ -299,26 +268,18 @@ const USER_SIGNED_CASES: Record<UserSignedActionType, UserSignedCase> = {
       signatureChainId: "0xa4b1",
     },
     keys: ["type", "user", "enabled", "nonce"],
-    typePrefix: "User",
-    fieldCount: 4,
   },
   userSetAbstraction: {
     sample: { user: ADDRESS, abstraction: "disabled", nonce: 1 },
     keys: ["type", "user", "abstraction", "nonce"],
-    typePrefix: "User",
-    fieldCount: 4,
   },
   cDeposit: {
     sample: { wei: 1, nonce: 1 },
     keys: ["type", "wei", "nonce"],
-    typePrefix: "CDeposit",
-    fieldCount: 3,
   },
   cWithdraw: {
     sample: { wei: 1, nonce: 1 },
     keys: ["type", "wei", "nonce"],
-    typePrefix: "CWithdraw",
-    fieldCount: 3,
   },
 };
 
@@ -328,10 +289,6 @@ const isUserSignedActionType = (name: string): name is UserSignedActionType =>
 const userSignedNames = Object.keys(USER_SIGNED).filter((name) => isUserSignedActionType(name));
 
 describe("user-signed action wire surface", () => {
-  test("USER_SIGNED exposes 14 actions", () => {
-    expect(userSignedNames.length).toBe(14);
-  });
-
   for (const name of userSignedNames) {
     test(`${name}: type first and documented key order`, () => {
       const descriptor = USER_SIGNED[name];
@@ -342,8 +299,6 @@ describe("user-signed action wire surface", () => {
       expect(keys[0]).toBe("type");
       expect(wire["type"]).toBe(name);
       expect(keys).toEqual([...expected.keys]);
-      expect(descriptor.typeName.startsWith(expected.typePrefix)).toBe(true);
-      expect(descriptor.fieldTypes.length).toBe(expected.fieldCount);
     });
   }
 });

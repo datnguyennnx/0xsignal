@@ -32,7 +32,6 @@ export const INFO_TYPES_WEIGHT_PER_20_ITEMS = new Set<string>([
   "validatorStats",
 ]);
 
-export const IS_CANDLE_WEIGHT_SCALED = true;
 export const WINDOW_MS = 60_000;
 export const RATE_LIMIT_WEIGHT = 1200;
 export const EXCHANGE_WEIGHT = 1;
@@ -42,15 +41,8 @@ export function infoWeight(type: string, itemCount = 0): number {
   const itemized = INFO_TYPES_WEIGHT_PER_20_ITEMS.has(type)
     ? 20 * Math.max(0, Math.ceil(itemCount / 20) - 1)
     : 0;
-  const candles =
-    type === "candleSnapshot" && IS_CANDLE_WEIGHT_SCALED
-      ? Math.max(0, Math.ceil(itemCount / 60) - 1)
-      : 0;
+  const candles = type === "candleSnapshot" ? Math.max(0, Math.ceil(itemCount / 60) - 1) : 0;
   return base + itemized + candles;
-}
-
-export function retryWeight(weight: number): number {
-  return weight;
 }
 
 export function exchangeWeight(batchLength: number): number {

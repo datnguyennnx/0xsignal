@@ -5,7 +5,7 @@
 
 import { HTTP_MAINNET_URL, REQUEST_TIMEOUT_MS } from "./endpoints";
 import { HttpError, HyperliquidError, TransportError } from "./errors";
-import { WeightLedger, exchangeWeight, infoWeight, retryWeight } from "./weight";
+import { WeightLedger, exchangeWeight, infoWeight } from "./weight";
 
 export { HTTP_MAINNET_URL as MAINNET, HTTP_TESTNET_URL as TESTNET } from "./endpoints";
 
@@ -104,7 +104,7 @@ export class Transport {
         (cause instanceof HttpError && (cause.status === 429 || cause.status >= 500)) ||
         !(cause instanceof HyperliquidError);
       if (isRetryable && attempt < this.#retries && retryable) {
-        await this.#ledger.take(retryWeight(weight));
+        await this.#ledger.take(weight);
         const retryAfter = cause instanceof HttpResponseError ? cause.retryAfterMs : undefined;
         await this.#backoff(attempt, retryAfter);
         return this.#attempt(path, payload, parse, isRetryable, attempt + 1, weight);

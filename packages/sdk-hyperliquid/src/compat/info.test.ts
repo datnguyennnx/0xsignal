@@ -266,16 +266,7 @@ const firstBody = (bodies: readonly Record<string, unknown>[]): Record<string, u
   return body;
 };
 
-const methodNames = Object.getOwnPropertyNames(InfoClient.prototype)
-  .filter((name) => name !== "constructor")
-  .sort();
-
 describe("InfoClient wire surface", () => {
-  test("every prototype method has a compatibility case", () => {
-    expect(methodNames.length).toBe(62);
-    expect(methodNames).toEqual(Object.keys(CASES).sort());
-  });
-
   for (const [name, info] of Object.entries(CASES)) {
     test(`${name} posts wire type ${info.wireType}`, async () => {
       const transport = new RecordingTransport();

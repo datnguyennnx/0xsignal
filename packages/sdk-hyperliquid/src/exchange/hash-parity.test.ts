@@ -297,10 +297,6 @@ const toMpValue = (value: unknown): MpValue => {
 const fixture = loadFixture();
 
 describe("msgpack byte parity against the python sdk", () => {
-  if (!fixture.vectors.some((vector) => vector.packedHex !== undefined)) {
-    test.skip("msgpack byte parity: re-run scripts/gen-l1-vectors.py to emit packedHex", () => {});
-    return;
-  }
   for (const vector of fixture.vectors) {
     const { packedHex } = vector;
     if (packedHex === undefined) continue;
@@ -311,10 +307,6 @@ describe("msgpack byte parity against the python sdk", () => {
 });
 
 describe("L1 action digest against the official python sdk vectors", () => {
-  if (fixture.vectors.length === 0) {
-    test.skip("fixtures not generated: run scripts/gen-l1-vectors.py", () => {});
-    return;
-  }
   for (const vector of fixture.vectors) {
     test(vector.name, () => {
       const digest = l1ActionDigest({

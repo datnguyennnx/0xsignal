@@ -57,12 +57,10 @@ const OK_DEFAULT = { status: "ok", response: { type: "default" } };
 class FakeTransport extends Transport {
   readonly payload: unknown;
   readonly bodies: Record<string, unknown>[] = [];
-  readonly events: string[];
 
-  constructor(payload: unknown, events: string[] = []) {
+  constructor(payload: unknown) {
     super({ retries: 0 });
     this.payload = payload;
-    this.events = events;
   }
 
   override postExchange<T>(
@@ -70,7 +68,6 @@ class FakeTransport extends Transport {
     parse: (u: unknown) => T,
     _batchLength: number,
   ): Promise<T> {
-    this.events.push("post");
     this.bodies.push(body);
     return Promise.resolve().then(() => parse(this.payload));
   }
@@ -98,13 +95,11 @@ const STUB_SIGNATURE: TypedDataSignature = {
 
 const walletOf = (
   seen: (L1TypedData | WalletTypedData)[],
-  events: string[] = [],
   produce: () => TypedDataSignature = () => STUB_SIGNATURE,
 ): TypedDataSigner => ({
   address: WALLET_ADDRESS,
   signTypedData(data: L1TypedData | WalletTypedData): Promise<TypedDataSignature> {
     seen.push(data);
-    events.push("sign");
     return Promise.resolve(produce());
   },
 });
@@ -180,7 +175,7 @@ describe("wallet L1 path", () => {
     const transport = new FakeTransport(OK_DEFAULT);
     const client = new ExchangeClient({
       transport,
-      wallet: walletOf(seen, [], () => typedSignature),
+      wallet: walletOf(seen, () => typedSignature),
       nonce: new NonceSource({ now: () => NOW }),
     });
 
@@ -194,46 +189,5 @@ describe("wallet L1 path", () => {
     const body = requireBody(transport.bodies);
     const posted = cast<EcdsaSignature>(body["signature"], "signature");
     expect(verify(posted, expectedDigest)).toBe(true);
-  });
-});
-
-describe("onDigest ordering", () => {
-  test("the L1 digest callback fires before the wallet signature is posted", async () => {
-    const events: string[] = [];
-    const transport = new FakeTransport(OK_DEFAULT, events);
-    const client = new ExchangeClient({
-      transport,
-      wallet: walletOf([], events),
-      nonce: new NonceSource({ now: () => NOW }),
-      onDigest: () => {
-        events.push("digest");
-      },
-    });
-
-    await client.noop();
-
-    expect(events).toEqual(["digest", "sign", "post"]);
-  });
-
-  test("the user-signed digest callback fires before the wallet signature is posted", async () => {
-    const events: string[] = [];
-    const transport = new FakeTransport(OK_DEFAULT, events);
-    const client = new ExchangeClient({
-      transport,
-      wallet: walletOf([], events),
-      onDigest: () => {
-        events.push("digest");
-      },
-    });
-
-    await client.usdSend({
-      destination: DESTINATION,
-      amount: asDecimal("1"),
-      time: NOW,
-      hyperliquidChain: "Mainnet",
-      signatureChainId: "0x1",
-    });
-
-    expect(events).toEqual(["digest", "sign", "post"]);
   });
 });

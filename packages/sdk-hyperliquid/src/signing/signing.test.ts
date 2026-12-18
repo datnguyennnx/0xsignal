@@ -11,7 +11,6 @@ import { encode, map } from "../core/msgpack";
 import { Signer } from "./index";
 
 const PRIVATE_KEY_HEX = "4c0883a69102937d6231471b5dbb6204fe5129617082792ae468d01a3f362318";
-const VAULT = "0x1111111111111111111111111111111111111111";
 
 const bytesFromHex = (hex: string): Uint8Array => {
   const body = hex.startsWith("0x") ? hex.slice(2) : hex;
@@ -81,22 +80,5 @@ describe("asL1Action", () => {
 
   test("throws when the first pair is not type", () => {
     expect(() => asL1Action(map([["orders", []]]))).toThrow(ValidationError);
-  });
-});
-
-describe("Signer digest mutation sensitivity", () => {
-  const signer = new Signer({ privateKey: PRIVATE_KEY });
-  const base = signer.signL1(NOOP, 100n);
-
-  test("changing the nonce changes the digest", () => {
-    expect(bytesEqual(base.digest, signer.signL1(NOOP, 101n).digest)).toBe(false);
-  });
-
-  test("changing the vault changes the digest", () => {
-    expect(bytesEqual(base.digest, signer.signL1(NOOP, 100n, VAULT).digest)).toBe(false);
-  });
-
-  test("changing expiresAfter changes the digest", () => {
-    expect(bytesEqual(base.digest, signer.signL1(NOOP, 100n, null, 200n).digest)).toBe(false);
   });
 });

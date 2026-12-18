@@ -3,10 +3,8 @@
  * @docs https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api
  */
 
-import type { DecimalString } from "./brands";
+import { isDecimal, type DecimalString } from "./brands";
 import { ValidationError } from "./errors";
-
-const decimalPattern = /^-?\d+(\.\d+)?$/;
 
 export function cast<T>(u: unknown, path: string): T {
   if (u === undefined) throw new ValidationError(path, "defined");
@@ -48,6 +46,6 @@ export const nullable =
 
 export const decimal = (u: unknown, path: string): DecimalString => {
   const s = str(u, path);
-  if (!decimalPattern.test(s)) throw new ValidationError(path, "decimal string");
-  return s as DecimalString;
+  if (!isDecimal(s)) throw new ValidationError(path, "decimal string");
+  return s;
 };

@@ -3,7 +3,7 @@
  * @docs https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/exchange-endpoint
  */
 
-import type { DecimalString, WirePx, WireSz } from "./brands";
+import { isDecimal, type DecimalString, type WirePx, type WireSz } from "./brands";
 import { countDecimals, countSignificantFigures, isIntegerString, normalize } from "./decimal";
 import { ValidationError } from "./errors";
 import { cast } from "./parse";
@@ -13,14 +13,13 @@ export const MAX_DECIMALS_SPOT = 8;
 
 const MAX_SIGNIFICANT_FIGURES = 5;
 const MAX_EXACT_DIGITS = 15;
-const decimalPattern = /^-?\d+(\.\d+)?$/;
 
 const maxDecimals = (kind: "perp" | "spot"): number =>
   kind === "perp" ? MAX_DECIMALS_PERP : MAX_DECIMALS_SPOT;
 
 const toDecimalString = (raw: DecimalString | number): string => {
   const s = typeof raw === "number" ? String(raw) : raw;
-  if (!decimalPattern.test(s)) {
+  if (!isDecimal(s)) {
     throw new ValidationError(`value "${s}"`, "plain decimal string without exponent");
   }
   if (typeof raw === "number" && countSignificantFigures(s) > MAX_EXACT_DIGITS) {
@@ -35,7 +34,7 @@ const priceRule = (szDecimals: number, kind: "perp" | "spot"): string =>
 const sizeRule = (szDecimals: number): string => `at most ${szDecimals} decimal places`;
 
 export const isValidPrice = (raw: string, szDecimals: number, kind: "perp" | "spot"): boolean => {
-  if (!decimalPattern.test(raw) || !Number.isInteger(szDecimals) || szDecimals < 0) return false;
+  if (!isDecimal(raw) || !Number.isInteger(szDecimals) || szDecimals < 0) return false;
   const limit = maxDecimals(kind) - szDecimals;
   if (countDecimals(raw) > limit) return false;
   if (isIntegerString(raw)) return true;
@@ -43,7 +42,7 @@ export const isValidPrice = (raw: string, szDecimals: number, kind: "perp" | "sp
 };
 
 export const isValidSize = (raw: string, szDecimals: number): boolean => {
-  if (!decimalPattern.test(raw) || !Number.isInteger(szDecimals) || szDecimals < 0) return false;
+  if (!isDecimal(raw) || !Number.isInteger(szDecimals) || szDecimals < 0) return false;
   return countDecimals(raw) <= szDecimals;
 };
 

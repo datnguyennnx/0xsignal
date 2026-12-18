@@ -26,7 +26,7 @@ const cloidPattern = /^0x[0-9a-fA-F]{32}$/;
 
 const isAddress = (u: string): u is Address => addressPattern.test(u);
 const isHex = (u: string): u is Hex => hexPattern.test(u);
-const isDecimal = (u: string): u is DecimalString => decimalPattern.test(u);
+export const isDecimal = (u: string): u is DecimalString => decimalPattern.test(u);
 const isCloid = (u: string): u is Cloid => cloidPattern.test(u);
 
 export const asAddress = (u: string): Address => {
