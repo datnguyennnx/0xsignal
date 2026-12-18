@@ -28,23 +28,25 @@ export const asHttpError = (
   retryable,
 });
 
-export const retryAfterHeader = (httpError: HttpError): Record<string, string> =>
+const retryAfterHeader = (httpError: HttpError): Record<string, string> =>
   httpError.retryAfterSeconds === undefined
     ? {}
     : { "Retry-After": String(httpError.retryAfterSeconds) };
 
+/** Wire body shared with `@0xsignal/shared`'s `ApiErrorBody`: message plus actionable code. */
+const errorBody = (httpError: HttpError): Record<string, unknown> => ({
+  error: httpError.message || "Internal server error",
+  ...(httpError.code !== undefined && httpError.code !== "" ? { code: httpError.code } : {}),
+});
+
 export const errorResponse = (
   httpError: HttpError,
-  corsHeaders: Record<string, string>,
-): Response => {
-  const body: Record<string, unknown> = {
-    error: httpError.message || "Internal server error",
-    status: httpError.status,
-    ...(httpError.code !== undefined && httpError.code !== "" ? { code: httpError.code } : {}),
-    retryable: httpError.retryable,
-  };
-  return new Response(JSON.stringify(body), {
-    status: httpError.status,
-    headers: { "Content-Type": "application/json", ...corsHeaders, ...retryAfterHeader(httpError) },
+  corsHeaders: Record<string, string> = {},
+): Response =>
+  json(errorBody(httpError), httpError.status, {
+    ...corsHeaders,
+    ...retryAfterHeader(httpError),
   });
-};
+
+export const internalErrorResponse = (): Response =>
+  errorResponse(asHttpError(500, "Internal server error"));

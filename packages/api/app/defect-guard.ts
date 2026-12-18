@@ -1,11 +1,6 @@
 import { Cause, Effect } from "effect";
+import { internalErrorResponse } from "../platform/http/error-response";
 import type { RouteEnvironment } from "./contracts";
-
-const internalErrorResponse = (): Response =>
-  new Response(JSON.stringify({ error: "Internal server error" }), {
-    status: 500,
-    headers: { "Content-Type": "application/json" },
-  });
 
 // Typed failures keep their own status via the router; only defects and
 // interruptions are indistinguishable from a crash and become 500s here.

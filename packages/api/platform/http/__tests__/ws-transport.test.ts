@@ -1,10 +1,15 @@
 import { describe, expect, it, mock } from "bun:test";
 import { Effect } from "effect";
-import type { Server, ServerWebSocket } from "bun";
+import type { ServerWebSocket } from "bun";
 import { asHttpError } from "../error-response";
 import { createConnectionCap, createFetchHandler } from "../fetch-handler";
 import { capWsHandlers, toBunWebSocketHandler } from "../server";
-import type { WsSetup } from "../ws";
+import {
+  defineWsEndpoint,
+  type WsEndpoint,
+  type WsTransportEndpoint,
+  type WsUpgradeServer,
+} from "../ws/upgrade";
 
 type Data = { readonly id: string };
 
@@ -21,21 +26,22 @@ const noopHandlers = {
   close: () => {},
 };
 
-const makeWs = (upgrade: WsSetup<Data>["upgrade"]): WsSetup<Data> => ({
-  path: "/api/ws/market",
-  idleTimeoutSeconds: 1,
-  upgrade,
-  handlers: noopHandlers,
-});
+const makeWs = (upgrade: WsEndpoint<Data>["upgrade"]): WsTransportEndpoint =>
+  defineWsEndpoint<Data>({
+    path: "/api/ws/market",
+    upgrade,
+    handlers: noopHandlers,
+    owns: (data): data is Data => typeof data === "object" && data !== null,
+  });
 
 const makeFetchHandler = (
-  upgrade: WsSetup<Data>["upgrade"],
+  upgrade: WsEndpoint<Data>["upgrade"],
   cap?: ReturnType<typeof createConnectionCap>,
 ) =>
   createFetchHandler(
     (effect) => Effect.runPromise(effect),
     cors,
-    makeWs(upgrade),
+    [makeWs(upgrade)],
     () => asHttpError(500, "unexpected"),
     () => Effect.succeed(new Response("ok")),
     cap,
@@ -63,7 +69,7 @@ describe("websocket transport limits", () => {
 
     const response = await fetchHandler(
       new Request("http://localhost/api/ws/market"),
-      {} as Server<Data>,
+      {} as WsUpgradeServer<unknown>,
     );
 
     expect(response?.status).toBe(503);
@@ -78,7 +84,7 @@ describe("websocket transport limits", () => {
 
     const response = await fetchHandler(
       new Request("http://localhost/api/ws/market"),
-      {} as Server<Data>,
+      {} as WsUpgradeServer<unknown>,
     );
 
     expect(response?.status).toBe(400);

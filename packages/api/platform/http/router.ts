@@ -2,8 +2,7 @@ import { Effect, Option, Schema } from "effect";
 import {
   asHttpError,
   errorResponse,
-  json,
-  retryAfterHeader,
+  internalErrorResponse,
   type HttpError,
 } from "./error-response";
 import type { Route } from "./route-contracts";
@@ -17,9 +16,6 @@ const HttpErrorSchema = Schema.Struct({
 });
 
 const decodeHttpError = Schema.decodeUnknownOption(HttpErrorSchema, { onExcessProperty: "error" });
-
-const internalErrorResponse = (): Response =>
-  errorResponse(asHttpError(500, "Internal server error"), {});
 
 const matchPath = (pattern: string, path: string): boolean => {
   if (pattern === path) return true;
@@ -46,9 +42,9 @@ export const createRouter = <R>(
       );
       if (!route) {
         if (routes.some((candidate) => matchPath(candidate.path, path))) {
-          return json({ error: `Method ${method} not allowed` }, 405);
+          return errorResponse(asHttpError(405, `Method ${method} not allowed`));
         }
-        return json({ error: "Not found" }, 404);
+        return errorResponse(asHttpError(404, "Not found"));
       }
 
       return yield* route.handler(request, url);
@@ -60,11 +56,7 @@ export const createRouter = <R>(
         }
 
         const httpError: HttpError = decoded.value;
-        const body: Record<string, unknown> = { error: httpError.message };
-        if (httpError.code !== undefined && httpError.code !== "") {
-          body.code = httpError.code;
-        }
-        return Effect.succeed(json(body, httpError.status, retryAfterHeader(httpError)));
+        return Effect.succeed(errorResponse(httpError));
       }),
     );
 };

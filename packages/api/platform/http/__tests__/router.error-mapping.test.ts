@@ -61,10 +61,7 @@ describe("HTTP router error mapping", () => {
     const response = await requestWithUnhandledFailure(new Error("boom"));
 
     expect(response.status).toBe(500);
-    const body = await bodyOf(response);
-    expect(body["error"]).toBe("Internal server error");
-    expect(body["status"]).toBe(500);
-    expect(JSON.stringify(body)).not.toContain("boom");
+    expect(await bodyOf(response)).toEqual({ error: "Internal server error" });
   });
 
   it("responds 500 for an HttpError-shaped value with a missing field", async () => {

@@ -1,3 +1,8 @@
+import type { ServerWebSocket } from "bun";
+import type { Effect } from "effect";
+import { asHttpError, errorResponse } from "../error-response";
+import type { WsEventHandlers } from "../ws";
+
 /** The slice of Bun's `Server` this handler needs, which keeps it testable. */
 export type WsUpgradeServer<D> = {
   readonly upgrade: (req: Request, options: { readonly data: D }) => boolean;
@@ -15,17 +20,10 @@ export type WsUpgradeOptions<S, D> = {
 };
 
 /**
- * Handles WebSocket upgrade for a given URL.
- *
- * - Returns `undefined` if `url` is not a WS path or the upgrade succeeded.
- * - Returns a `Response` with error details when validation or upgrade fails.
- *
- * A socket without a `channel` is legal: it starts with zero subscriptions and
- * registers them through `subscribe` frames.
- *
- * When `undefined` is returned for a non-WS path, the caller should continue
- * to HTTP routing. When `undefined` is returned after a successful upgrade,
- * Bun's Server handles the rest — the fetch handler must return `undefined`.
+ * Runs a path-matched WebSocket upgrade. Returns `undefined` for another path,
+ * or after a successful upgrade (the fetch handler must then return `undefined`
+ * so Bun owns the socket). A socket without a `channel` starts with zero
+ * subscriptions and registers them through `subscribe` frames.
  */
 export const handleWsUpgrade = <S, D>(
   url: URL,
@@ -38,10 +36,7 @@ export const handleWsUpgrade = <S, D>(
   const channel = (url.searchParams.get("channel") ?? url.searchParams.get("type") ?? "").trim();
   const parsed = channel === "" ? undefined : options.parseChannel(url.searchParams);
   if (parsed !== undefined && !parsed.ok) {
-    return new Response(JSON.stringify({ error: parsed.message, status: parsed.status }), {
-      status: parsed.status,
-      headers: { "Content-Type": "application/json" },
-    });
+    return errorResponse(asHttpError(parsed.status, parsed.message));
   }
 
   const upgraded = server.upgrade(req, {
@@ -50,54 +45,79 @@ export const handleWsUpgrade = <S, D>(
 
   if (upgraded) return undefined;
 
-  return new Response(JSON.stringify({ error: "WebSocket upgrade failed", status: 400 }), {
-    status: 400,
-    headers: { "Content-Type": "application/json" },
-  });
+  return errorResponse(asHttpError(400, "WebSocket upgrade failed"));
 };
 
-/** Connection data the alerts upgrade attaches; the socket handlers read it back. */
-export type AlertsWsConnectionData = {
-  readonly kind: "alerts";
-  readonly subjectKey: string;
+/** Runs socket setup work on the app runtime; services stay in the layer. */
+export type RunAppEffect = <A, E>(effect: Effect.Effect<A, E>) => Promise<A>;
+
+/** One socket path exposed by the transport. */
+export interface WsEndpoint<D> {
+  readonly path: string;
+  readonly upgrade: (
+    url: URL,
+    req: Request,
+    server: WsUpgradeServer<D>,
+  ) => Response | undefined | Promise<Response | undefined>;
+  readonly handlers: WsEventHandlers<D>;
+  readonly owns: (data: unknown) => data is D;
+}
+
+/** Transport view of an endpoint: connection data is opaque; `owns` dispatches. */
+export interface WsTransportEndpoint {
+  readonly path: string;
+  readonly upgrade: (
+    url: URL,
+    req: Request,
+    server: WsUpgradeServer<unknown>,
+  ) => Response | undefined | Promise<Response | undefined>;
+  readonly handlers: WsEventHandlers<unknown>;
+  readonly owns: (data: unknown) => boolean;
+}
+
+const eraseHandlers = <D>(
+  owns: (data: unknown) => data is D,
+  handlers: WsEventHandlers<D>,
+): WsEventHandlers<unknown> => {
+  const isOwnedSocket = (ws: ServerWebSocket<unknown>): ws is ServerWebSocket<D> => owns(ws.data);
+
+  const erased: WsEventHandlers<unknown> = {
+    open: (ws) => {
+      if (isOwnedSocket(ws)) handlers.open(ws);
+    },
+    message: (ws, message) => {
+      if (isOwnedSocket(ws)) handlers.message(ws, message);
+    },
+    pong: (ws) => {
+      if (isOwnedSocket(ws)) handlers.pong(ws);
+    },
+    close: (ws) => {
+      if (isOwnedSocket(ws)) handlers.close(ws);
+    },
+  };
+
+  const onError = handlers.error;
+  if (onError === undefined) return erased;
+  return {
+    ...erased,
+    error: (ws, error) => {
+      if (isOwnedSocket(ws)) onError(ws, error);
+    },
+  };
 };
 
-export const ALERTS_WS_PATH = "/api/ws/alerts";
+/** Erases the connection-data type where the shared Bun handler dispatches by `owns`. */
+export const defineWsEndpoint = <D>(endpoint: WsEndpoint<D>): WsTransportEndpoint => ({
+  path: endpoint.path,
+  owns: endpoint.owns,
+  upgrade: (url, req, server) =>
+    endpoint.upgrade(url, req, {
+      upgrade: (request, options) => server.upgrade(request, options),
+    }),
+  handlers: eraseHandlers(endpoint.owns, endpoint.handlers),
+});
 
-const alertError = (status: number, message: string): Response =>
-  new Response(JSON.stringify({ error: message, status }), {
-    status,
-    headers: { "Content-Type": "application/json" },
-  });
-
-/**
- * The alerts sibling of `handleWsUpgrade`. The subject is resolved before the
- * handshake, so a request without a usable identity is rejected with an HTTP
- * 401 and Bun never sees a socket. Returns `undefined` for other paths, which
- * lets a caller chain it with the market branch.
- */
-export const upgradeAlertsWs = async (
-  url: URL,
-  req: Request,
-  server: WsUpgradeServer<AlertsWsConnectionData>,
-  resolveSubjectKey: (request: Request) => Promise<string | null>,
-): Promise<Response | undefined> => {
-  if (url.pathname !== ALERTS_WS_PATH) return undefined;
-
-  let subjectKey: string | null;
-  try {
-    subjectKey = await resolveSubjectKey(req);
-  } catch {
-    subjectKey = null;
-  }
-
-  if (subjectKey === null || subjectKey === "") {
-    return alertError(401, "Unauthorized");
-  }
-
-  if (!server.upgrade(req, { data: { kind: "alerts", subjectKey } })) {
-    return alertError(400, "WebSocket upgrade failed");
-  }
-
-  return undefined;
-};
+/** An endpoint ready now, or one whose services resolve from the live runtime. */
+export type WsEndpointSource =
+  | WsTransportEndpoint
+  | { readonly prepare: (run: RunAppEffect) => Promise<WsTransportEndpoint> };

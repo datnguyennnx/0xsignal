@@ -6,8 +6,8 @@ import type { HttpError } from "./error-response";
 import { createConnectionCap, createFetchHandler, type ConnectionCap } from "./fetch-handler";
 import { createRouter } from "./router";
 import type { Route } from "./route-contracts";
-import type { WsEventHandlers, WsSetup } from "./ws";
-import type { AlertsWsConnectionData, WsUpgradeServer } from "./ws/upgrade";
+import type { WsEventHandlers } from "./ws";
+import type { RunAppEffect, WsEndpointSource, WsTransportEndpoint } from "./ws/upgrade";
 
 /** Matches the largest frame the app sends and bounds one inbound message. */
 const MAX_WS_PAYLOAD_BYTES = 1024 * 1024;
@@ -67,175 +67,81 @@ export const toBunWebSocketHandler = <D>(handlers: WsEventHandlers<D>): WebSocke
   return bun;
 };
 
-/** Runs socket setup work on the app runtime; services stay in the layer. */
-export type RunAppEffect = <A, E>(effect: Effect.Effect<A, E>) => Promise<A>;
-
-/** The alerts socket with its notifier and identity services already resolved. */
-export interface AlertsWsMount {
-  readonly path: string;
-  readonly upgrade: (
-    url: URL,
-    req: Request,
-    server: WsUpgradeServer<AlertsWsConnectionData>,
-  ) => Promise<Response | undefined>;
-  readonly handlers: WsEventHandlers<AlertsWsConnectionData>;
-}
-
-/** Deferred alerts wiring: the composition root binds it to the live runtime. */
-interface AlertsWsSource {
-  readonly path: string;
-  readonly prepare: (run: RunAppEffect) => Promise<AlertsWsMount>;
-}
-
-/** The market setup plus any additional socket paths the same server serves. */
-export interface WsSetupBundle<D> extends WsSetup<D> {
-  readonly alerts?: AlertsWsSource;
-}
-
-export interface ServerDeps<R, D> {
-  readonly runtime: ManagedRuntime<R, unknown>;
-  readonly routes: ReadonlyArray<Route<R, unknown>>;
-  readonly cors: CorsConfig;
-  readonly ws: WsSetupBundle<D>;
-  readonly mapError: (error: unknown) => HttpError;
-}
-
-const isAlertsData = (data: unknown): data is AlertsWsConnectionData =>
-  typeof data === "object" &&
-  data !== null &&
-  (data as { readonly kind?: unknown }).kind === "alerts";
-
 /**
- * One Bun socket handler serves every path, so the connection data decides
- * which per-path handler runs. Market data has no `kind`, hence the shape test.
+ * One Bun socket handler serves every path, so each socket's connection data
+ * picks its endpoint through `owns`.
  */
-const combineWsHandlers = <D>(
-  market: WsEventHandlers<D>,
-  alerts: WsEventHandlers<AlertsWsConnectionData> | undefined,
-): WsEventHandlers<D> => {
-  if (alerts === undefined) return market;
-
-  // Bun attaches the data the upgrade chose; only the socket type differs here.
-  const asAlertsSocket = (ws: ServerWebSocket<D>): ServerWebSocket<AlertsWsConnectionData> =>
-    ws as unknown as ServerWebSocket<AlertsWsConnectionData>;
+const combineWsHandlers = (
+  endpoints: ReadonlyArray<WsTransportEndpoint>,
+): WsEventHandlers<unknown> => {
+  const handlersFor = (data: unknown): WsEventHandlers<unknown> | undefined =>
+    endpoints.find((endpoint) => endpoint.owns(data))?.handlers;
 
   return {
     open: (ws) => {
-      if (isAlertsData(ws.data)) alerts.open(asAlertsSocket(ws));
-      else market.open(ws);
+      handlersFor(ws.data)?.open(ws);
     },
     message: (ws, message) => {
-      if (isAlertsData(ws.data)) alerts.message(asAlertsSocket(ws), message);
-      else market.message(ws, message);
+      handlersFor(ws.data)?.message(ws, message);
     },
     pong: (ws) => {
-      if (isAlertsData(ws.data)) alerts.pong(asAlertsSocket(ws));
-      else market.pong(ws);
+      handlersFor(ws.data)?.pong(ws);
     },
     close: (ws) => {
-      if (isAlertsData(ws.data)) alerts.close(asAlertsSocket(ws));
-      else market.close(ws);
+      handlersFor(ws.data)?.close(ws);
     },
     error: (ws, error) => {
-      if (isAlertsData(ws.data)) alerts.error?.(asAlertsSocket(ws), error);
-      else market.error?.(ws, error);
+      handlersFor(ws.data)?.error?.(ws, error);
     },
   };
 };
 
-/**
- * Routes the alerts path around the market-only fetch handler: subject lookup
- * is async, so this wrapper resolves it before handing the request to Bun's
- * upgrade. Market requests fall through untouched.
- */
-const createAlertsFetchHandler = <D>(
-  market: (req: Request, server: Server<D>) => Promise<Response | undefined>,
-  alerts: AlertsWsMount | undefined,
-  cors: CorsConfig,
-  cap: ConnectionCap,
-): ((req: Request, server: Server<D>) => Promise<Response | undefined>) => {
-  if (alerts === undefined) return market;
+export interface WsServerSetup {
+  readonly idleTimeoutSeconds: number;
+  readonly endpoints: ReadonlyArray<WsEndpointSource>;
+}
 
-  const reject = (status: number, error: string): Response =>
-    new Response(JSON.stringify({ error, status }), {
-      status,
-      headers: cors.applyTo(new Headers({ "Content-Type": "application/json" })),
-    });
-
-  return async (req, server) => {
-    const url = new URL(req.url);
-    if (url.pathname !== alerts.path) return market(req, server);
-
-    if (!cap.tryAcquire()) {
-      return reject(503, "Too many WebSocket connections");
-    }
-
-    let response: Response | undefined;
-    try {
-      // Bun types one data shape per server; the alerts branch attaches its own.
-      response = await alerts.upgrade(
-        url,
-        req,
-        server as unknown as WsUpgradeServer<AlertsWsConnectionData>,
-      );
-    } catch (error) {
-      cap.release();
-      throw error;
-    }
-
-    if (response !== undefined) {
-      cap.release();
-      response = new Response(response.body, {
-        status: response.status,
-        headers: cors.applyTo(new Headers(response.headers)),
-      });
-    }
-
-    return response;
-  };
-};
+export interface ServerDeps<R> {
+  readonly runtime: ManagedRuntime<R, unknown>;
+  readonly routes: ReadonlyArray<Route<R, unknown>>;
+  readonly cors: CorsConfig;
+  readonly ws: WsServerSetup;
+  readonly mapError: (error: unknown) => HttpError;
+}
 
 /**
  * Starts the Bun HTTP server. The app (routes + runtime) arrives as a
  * parameter so this transport layer never imports the composition root.
  */
-export const serve = async <R, D>(deps: ServerDeps<R, D>, signal: AbortSignal): Promise<void> => {
+export const serve = async <R>(deps: ServerDeps<R>, signal: AbortSignal): Promise<void> => {
   const handleRequest = createRouter(deps.routes);
   const connectionCap = createConnectionCap(MAX_WS_CONNECTIONS);
-  const alerts =
-    deps.ws.alerts === undefined
-      ? undefined
-      : await deps.ws.alerts.prepare((effect) => deps.runtime.runPromise(effect));
-
-  const ws: WsSetup<D> = {
-    path: deps.ws.path,
-    idleTimeoutSeconds: deps.ws.idleTimeoutSeconds,
-    upgrade: deps.ws.upgrade,
-    handlers: capWsHandlers(combineWsHandlers(deps.ws.handlers, alerts?.handlers), connectionCap),
-  };
-  const fetchHandler = createAlertsFetchHandler(
-    createFetchHandler(
-      (effect) => deps.runtime.runPromise(effect),
-      deps.cors,
-      ws,
-      deps.mapError,
-      handleRequest,
-      connectionCap,
+  const run: RunAppEffect = (effect) => deps.runtime.runPromise(effect);
+  const endpoints = await Promise.all(
+    deps.ws.endpoints.map((source) =>
+      "prepare" in source ? source.prepare(run) : Promise.resolve(source),
     ),
-    alerts,
+  );
+
+  const fetchHandler = createFetchHandler(
+    (effect) => deps.runtime.runPromise(effect),
     deps.cors,
+    endpoints,
+    deps.mapError,
+    handleRequest,
     connectionCap,
   );
+  const wsHandlers = capWsHandlers(combineWsHandlers(endpoints), connectionCap);
 
   const serverProgram = Effect.gen(function* () {
     const PORT = yield* Config.Int("PORT").pipe(Config.withDefault(9006));
 
     yield* Effect.acquireRelease(
       Effect.sync(() =>
-        Bun.serve<D>({
+        Bun.serve<unknown>({
           port: PORT,
           fetch: fetchHandler,
-          websocket: toBunWebSocketHandler(ws.handlers),
+          websocket: toBunWebSocketHandler(wsHandlers),
           reusePort: true,
           // Kept in step with the handler heartbeat so the transport and the
           // application agree on when a peer is gone.
@@ -243,7 +149,7 @@ export const serve = async <R, D>(deps: ServerDeps<R, D>, signal: AbortSignal): 
           ...WS_SERVE_OPTIONS,
         }),
       ),
-      (s: Server<D>) =>
+      (s: Server<unknown>) =>
         Effect.gen(function* () {
           yield* Effect.logInfo("Shutting down server...");
           yield* Effect.promise(() => s.stop());

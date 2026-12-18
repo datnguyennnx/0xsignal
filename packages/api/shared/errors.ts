@@ -1,4 +1,12 @@
 import { Data } from "effect";
+import { asRecord } from "./parsing";
+
+export const errorMessage = (cause: unknown): string => {
+  if (cause instanceof Error) return cause.message;
+  const record = asRecord(cause);
+  if (record !== null && "message" in record) return String(record.message);
+  return String(cause);
+};
 
 /**
  * Application-level failures. Each one maps to a single HTTP status in

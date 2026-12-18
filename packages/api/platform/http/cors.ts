@@ -6,14 +6,7 @@ export interface CorsConfig {
   readonly applyTo: (headers: Headers) => Headers;
 }
 
-export class CorsService extends Context.Service<
-  CorsService,
-  {
-    readonly headers: Record<string, string>;
-    readonly preflight: Response;
-    readonly applyTo: (headers: Headers) => Headers;
-  }
->()("CorsService") {}
+export class CorsService extends Context.Service<CorsService, CorsConfig>()("CorsService") {}
 
 export const CorsServiceLayer = Layer.effect(
   CorsService,

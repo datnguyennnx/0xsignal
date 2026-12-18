@@ -1,4 +1,4 @@
-import type { Server, ServerWebSocket } from "bun";
+import type { ServerWebSocket } from "bun";
 import type { Effect } from "effect";
 import type { HttpError } from "./error-response";
 
@@ -23,13 +23,6 @@ export interface WsEventHandlers<D> {
   // teardown opportunity the close callback gets.
   readonly error?: (ws: ServerWebSocket<D>, error: unknown) => void;
   readonly close: (ws: ServerWebSocket<D>) => void;
-}
-
-export interface WsSetup<D> {
-  readonly path: string;
-  readonly idleTimeoutSeconds: number;
-  readonly upgrade: (url: URL, req: Request, server: Server<D>) => Response | undefined;
-  readonly handlers: WsEventHandlers<D>;
 }
 
 /**
