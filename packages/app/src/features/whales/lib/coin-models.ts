@@ -332,10 +332,19 @@ export function whalePositionRowKey(position: WhalePosition): string {
   return `${position.userAddress}-${position.coin}-${position.entryTime}`;
 }
 
+const EMPTY_WHALE_POSITIONS: WhalePosition[] = [];
+const dedupedPositionsByPages = new WeakMap<
+  ReadonlyArray<WhalePositionsPageLike>,
+  WhalePosition[]
+>();
+
 export function dedupeWhalePositions(
   pages: ReadonlyArray<WhalePositionsPageLike> | undefined,
 ): WhalePosition[] {
-  if (pages === undefined) return [];
+  if (pages === undefined) return EMPTY_WHALE_POSITIONS;
+
+  const cached = dedupedPositionsByPages.get(pages);
+  if (cached !== undefined) return cached;
 
   const seen = new Set<string>();
   const rows: WhalePosition[] = [];
@@ -347,6 +356,7 @@ export function dedupeWhalePositions(
       rows.push(position);
     }
   }
+  dedupedPositionsByPages.set(pages, rows);
   return rows;
 }
 

@@ -79,4 +79,22 @@ describe("CoinPriceSparkline", () => {
     expect(strokeOf(markup)).toBe("var(--market-up)");
     expect(pathsOf(markup)[1]).toBe("M 0 100 L 50 0 L 100 100");
   });
+
+  test("overlays a positive live close on the final point", () => {
+    const markup = renderMarkup(
+      <CoinPriceSparkline candles={[candle(100, 1), candle(110, 2)]} liveClose={90} />,
+    );
+
+    expect(strokeOf(markup)).toBe("var(--market-down)");
+    expect(pathsOf(markup)[1]).toBe("M 0 0 L 100 100");
+  });
+
+  test("ignores a non-positive live close", () => {
+    const markup = renderMarkup(
+      <CoinPriceSparkline candles={[candle(100, 1), candle(110, 2)]} liveClose={0} />,
+    );
+
+    expect(strokeOf(markup)).toBe("var(--market-up)");
+    expect(pathsOf(markup)[1]).toBe("M 0 100 L 100 0");
+  });
 });

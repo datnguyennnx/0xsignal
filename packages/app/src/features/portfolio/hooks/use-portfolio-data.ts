@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type {
   ClearinghouseState,
@@ -47,42 +47,54 @@ type WhaleStatusMap = Readonly<Record<WhaleStreamChannel, WhaleChannelStatus>>;
 /** No bridge mounted (or a page without a whale): REST is the only source. */
 const IDLE_WHALE_STATUS: WhaleChannelStatus = { live: false, restAllowed: true };
 
-const whaleStatusByAddress = new Map<string, WhaleStatusMap>();
-const whaleStatusListeners = new Set<() => void>();
+const whaleStatusByUser = new Map<string, WhaleStatusMap>();
+const whaleStatusListeners = new Map<string, Set<() => void>>();
 
-function notifyWhaleStatus(): void {
-  for (const listener of whaleStatusListeners) listener();
+function notifyWhaleStatus(user: string): void {
+  const listeners = whaleStatusListeners.get(user);
+  if (listeners === undefined) return;
+  for (const listener of listeners) listener();
 }
 
-function subscribeWhaleStatus(listener: () => void): () => void {
-  whaleStatusListeners.add(listener);
+function subscribeWhaleStatus(user: string, listener: () => void): () => void {
+  const existing = whaleStatusListeners.get(user);
+  const listeners = existing ?? new Set<() => void>();
+  if (existing === undefined) whaleStatusListeners.set(user, listeners);
+  listeners.add(listener);
   return () => {
-    whaleStatusListeners.delete(listener);
+    listeners.delete(listener);
+    if (listeners.size === 0) whaleStatusListeners.delete(user);
   };
 }
 
-function readWhaleStatus(address: string, channel: WhaleStreamChannel): WhaleChannelStatus {
-  if (address === "") return IDLE_WHALE_STATUS;
-  return whaleStatusByAddress.get(address)?.[channel] ?? IDLE_WHALE_STATUS;
+function readWhaleChannelStatus(user: string, channel: WhaleStreamChannel): WhaleChannelStatus {
+  if (user === "") return IDLE_WHALE_STATUS;
+  return whaleStatusByUser.get(user)?.[channel] ?? IDLE_WHALE_STATUS;
 }
 
-/** Reads the stream status the bridge publishes; it never subscribes itself. */
 function useWhaleChannelStatus(
   address: string | undefined,
   channel: WhaleStreamChannel,
 ): WhaleChannelStatus {
   const user = address ?? "";
+  const subscribe = useCallback(
+    (onChange: () => void) => {
+      if (user === "") return () => {};
+      return subscribeWhaleStatus(user, onChange);
+    },
+    [user],
+  );
   return useSyncExternalStore(
-    subscribeWhaleStatus,
-    () => readWhaleStatus(user, channel),
+    subscribe,
+    () => readWhaleChannelStatus(user, channel),
     () => IDLE_WHALE_STATUS,
   );
 }
 
 /**
- * Mounts the one live account socket per address. It writes every whale query
- * key; the query hooks below only read the cache, so N consumers share one
- * subscription.
+ * Mounts the one live account socket per address and publishes its per-channel
+ * status to observers of the same address. Entries exist only while the bridge
+ * is mounted, so arbitrary addresses cannot accumulate cache state.
  */
 export function useWhaleStreamBridge(address?: string): void {
   const stream = useWhaleAccountStream(address);
@@ -93,23 +105,27 @@ export function useWhaleStreamBridge(address?: string): void {
   const { live: fillsLive, restAllowed: fillsRest } = stream.userFills;
 
   useEffect(() => {
-    if (user === "") return () => {};
-    const status: WhaleStatusMap = {
+    if (user === "") return;
+    whaleStatusByUser.set(user, {
       clearinghouseState: { live: chLive, restAllowed: chRest },
       spotState: { live: spotLive, restAllowed: spotRest },
       openOrders: { live: ordersLive, restAllowed: ordersRest },
       userFills: { live: fillsLive, restAllowed: fillsRest },
-    };
-    whaleStatusByAddress.set(user, status);
-    notifyWhaleStatus();
-    return () => {
-      if (whaleStatusByAddress.delete(user)) notifyWhaleStatus();
-    };
+    });
+    notifyWhaleStatus(user);
   }, [user, chLive, chRest, spotLive, spotRest, ordersLive, ordersRest, fillsLive, fillsRest]);
+
+  useEffect(() => {
+    if (user === "") return () => {};
+    return () => {
+      whaleStatusByUser.delete(user);
+      notifyWhaleStatus(user);
+    };
+  }, [user]);
 }
 
 /** Own-account reads are wallet-scoped and auth-scoped; either half missing means no request. */
-export function isOwnAccountQueryEnabled(
+function isOwnAccountQueryEnabled(
   enabled: boolean,
   ownAddress: string | undefined,
   isAuthenticated: boolean,
@@ -181,7 +197,7 @@ interface WhaleClearinghouseQuery {
   readonly refetchOnWindowFocus: boolean;
 }
 
-export function whaleClearinghouseStateQuery(address?: string): WhaleClearinghouseQuery {
+function whaleClearinghouseStateQuery(address?: string): WhaleClearinghouseQuery {
   return {
     queryKey: queryKeys.whales.clearinghouseState(address ?? ""),
     queryFn: () => getClearinghouseStatePublic(address ?? ""),

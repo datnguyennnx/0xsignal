@@ -1,9 +1,10 @@
 import type { PortfolioResponse } from "@0xsignal/shared";
 
 import { formatMonthDay } from "@/core/utils/formatters";
-import { toAsyncState, type AsyncState } from "@/lib/async-state";
+import type { AsyncState } from "@/lib/async-state";
 
 import { PERPS_PERIOD, periodSlot, type PortfolioPeriod } from "../utils/constants";
+import { selectWalletPanelState } from "../utils/summary-derivations";
 
 export type ChartView = "account-value" | "pnl" | "perps-pnl";
 
@@ -50,8 +51,8 @@ export interface PortfolioPanelInput {
 }
 
 export function toPortfolioPanelState(input: PortfolioPanelInput): AsyncState<PortfolioResponse> {
-  if (!input.hasWallet) return { status: "empty", reason: "first-use" };
-  return toAsyncState({
+  return selectWalletPanelState({
+    hasWallet: input.hasWallet,
     isPending: input.isPending,
     isError: input.isError,
     data: input.data,

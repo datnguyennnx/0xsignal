@@ -8,6 +8,7 @@ import { stubModule, type ModuleStubScope } from "../../../../test/isolate";
 import type { AsyncState } from "@/lib/async-state";
 import type { WhaleCoinView } from "../lib/coin-models";
 
+import * as preloadChartModule from "@/features/chart/lib/preload-chart";
 import * as candleHistoryModule from "@/features/trade/hooks/use-candle-history";
 import * as dialogModule from "./coin-price-dialog";
 
@@ -55,15 +56,23 @@ interface CandleCall {
 
 const candleCalls: CandleCall[] = [];
 const dialogCalls: Array<{ coin: string; markPx: number | null; open: boolean }> = [];
+let preloadCalls = 0;
 let candleResult: CandleResult = {
   data: CANDLES,
   state: { status: "ready", data: CANDLES, stale: false },
   refetch: async () => undefined,
 };
+let preloadScope: ModuleStubScope;
 let candleScope: ModuleStubScope;
 let dialogScope: ModuleStubScope;
 
 beforeAll(() => {
+  preloadScope = stubModule(preloadChartModule, () => ({
+    preloadChartChunk: () => {
+      preloadCalls += 1;
+      return Promise.resolve({});
+    },
+  }));
   candleScope = stubModule(candleHistoryModule, () => ({
     useCandleHistory: (
       symbol: string,
@@ -116,6 +125,7 @@ function chartElement({
 }
 
 beforeEach(() => {
+  preloadCalls = 0;
   candleCalls.length = 0;
   dialogCalls.length = 0;
   candleResult = {
@@ -130,6 +140,7 @@ afterEach(() => {
 });
 
 afterAll(() => {
+  preloadScope.restore();
   candleScope.restore();
   dialogScope.restore();
 });
@@ -210,6 +221,20 @@ describe("CoinPriceChart", () => {
     expect(text).toContain("$250.00");
     expect(text).not.toContain("%");
     expect(view.container.querySelector('[aria-busy="true"]')).toBeNull();
+  });
+
+  test("preloads the chart chunk on pointer, hover, and focus intent", () => {
+    const view = renderDom(chartElement());
+    const trigger = view.getByRole("button", { name: "Open BTC chart" });
+
+    expect(preloadCalls).toBe(0);
+
+    fireEvent.mouseEnter(trigger);
+    expect(preloadCalls).toBe(1);
+    fireEvent.focus(trigger);
+    expect(preloadCalls).toBe(2);
+    fireEvent.pointerDown(trigger);
+    expect(preloadCalls).toBe(3);
   });
 
   test("switching coin closes the dialog and queries the new symbol", () => {

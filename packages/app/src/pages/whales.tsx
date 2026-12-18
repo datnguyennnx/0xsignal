@@ -34,25 +34,57 @@ function isWhalePositionsQueryData(value: unknown): value is WhalePositionsQuery
   );
 }
 
+interface WalletCountSnapshot {
+  readonly refs: readonly unknown[];
+  readonly count: number;
+}
+
+const walletCounts = new WeakMap<QueryClient, WalletCountSnapshot>();
+
+function isWhalePositionsQueryKey(queryKey: unknown): boolean {
+  if (!Array.isArray(queryKey)) return false;
+  const parts: readonly unknown[] = queryKey;
+  return WHALE_POSITIONS_KEY.every((part, index) => parts[index] === part);
+}
+
+function sameDataRefs(left: readonly unknown[], right: readonly unknown[]): boolean {
+  if (left.length !== right.length) return false;
+  for (let index = 0; index < left.length; index += 1) {
+    if (left[index] !== right[index]) return false;
+  }
+  return true;
+}
+
 function countUniqueWallets(client: QueryClient): number {
+  const queries = client.getQueryCache().findAll({ queryKey: WHALE_POSITIONS_KEY });
+  const refs = queries.map((query) => query.state.data);
+  const cached = walletCounts.get(client);
+  if (cached !== undefined && sameDataRefs(cached.refs, refs)) return cached.count;
+
   const wallets = new Set<string>();
-  for (const query of client.getQueryCache().findAll({ queryKey: WHALE_POSITIONS_KEY })) {
+  for (const query of queries) {
     const data = query.state.data;
     if (!isWhalePositionsQueryData(data)) continue;
     for (const page of data.pages) {
       for (const position of page.positions) wallets.add(position.userAddress);
     }
   }
-  return wallets.size;
+  const count = wallets.size;
+  walletCounts.set(client, { refs, count });
+  return count;
 }
 
 function WhaleWalletMetric() {
   const client = useQueryClient();
-  const wallets = useSyncExternalStore(
-    (onChange) => client.getQueryCache().subscribe(onChange),
-    () => countUniqueWallets(client),
-    () => countUniqueWallets(client),
+  const subscribe = useCallback(
+    (onChange: () => void) =>
+      client.getQueryCache().subscribe((event) => {
+        if (isWhalePositionsQueryKey(event.query.queryKey)) onChange();
+      }),
+    [client],
   );
+  const getSnapshot = useCallback(() => countUniqueWallets(client), [client]);
+  const wallets = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 
   return (
     <>

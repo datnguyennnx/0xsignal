@@ -1,7 +1,6 @@
 import {
   useCallback,
   useEffect,
-  useLayoutEffect,
   useRef,
   useState,
   type CSSProperties,
@@ -32,6 +31,12 @@ interface RailMinStyle extends CSSProperties {
 
 const RAIL_MIN_STYLE: RailMinStyle = { "--whale-rail-min": `${RAIL_MIN_REM}rem` };
 
+function setSeparatorPercent(separator: Element, percent: number): void {
+  const rounded = Math.round(percent);
+  separator.setAttribute("aria-valuenow", String(rounded));
+  separator.setAttribute("aria-valuetext", `${rounded}% chart width`);
+}
+
 interface WhaleCoinSplitProps {
   coin: string;
   chart: ReactNode;
@@ -53,27 +58,47 @@ export function WhaleCoinSplit({ coin, chart, history }: WhaleCoinSplitProps): J
   const activePointerRef = useRef<number | null>(null);
   const livePercentRef = useRef<number | null>(null);
   const paintFrameRef = useRef<number | null>(null);
+  const chartPercentRef = useRef(DEFAULT_CHART_PERCENT);
   const [chartPercent, setChartPercent] = useState(DEFAULT_CHART_PERCENT);
-  const [containerWidth, setContainerWidth] = useState(0);
-  const [rootFontSizePx, setRootFontSizePx] = useState(getRootFontSizePx);
 
-  const railMinWidthPx = RAIL_MIN_REM * rootFontSizePx;
-  const effectiveMax = effectiveMaxPercent(containerWidth, railMinWidthPx);
-  const renderedPercent = clampChartPercent(chartPercent, effectiveMax);
+  const commitChartPercent = useCallback((value: number) => {
+    chartPercentRef.current = value;
+    setChartPercent(value);
+  }, []);
 
-  useLayoutEffect(() => {
+  const writeSeparatorAria = useCallback((percent: number, maxPercent: number) => {
+    const separator = separatorRef.current;
+    if (separator === null) return;
+    separator.setAttribute("aria-valuemax", String(Math.round(maxPercent)));
+    setSeparatorPercent(separator, percent);
+  }, []);
+
+  const syncSeparatorAria = useCallback(
+    (percent: number, widthPx?: number) => {
+      const width = widthPx ?? containerRef.current?.getBoundingClientRect().width ?? 0;
+      const maxPercent = effectiveMaxPercent(width, RAIL_MIN_REM * getRootFontSizePx());
+      writeSeparatorAria(clampChartPercent(percent, maxPercent), maxPercent);
+    },
+    [writeSeparatorAria],
+  );
+
+  useEffect(() => {
+    syncSeparatorAria(chartPercent);
+  }, [chartPercent, syncSeparatorAria]);
+
+  useEffect(() => {
     const container = containerRef.current;
     if (container === null) return () => {};
     return observeResize(container, (entry) => {
-      setContainerWidth(entry.contentRect.width);
+      syncSeparatorAria(chartPercentRef.current, entry.contentRect.width);
     });
-  }, []);
+  }, [syncSeparatorAria]);
 
   useEffect(() => {
     return subscribeRootFontSize(() => {
-      setRootFontSizePx(getRootFontSizePx());
+      syncSeparatorAria(chartPercentRef.current);
     });
-  }, []);
+  }, [syncSeparatorAria]);
 
   useEffect(() => {
     return () => {
@@ -85,9 +110,7 @@ export function WhaleCoinSplit({ coin, chart, history }: WhaleCoinSplitProps): J
     chartPaneRef.current?.style.setProperty("--whale-chart-split", `${percent}%`);
     const separator = separatorRef.current;
     if (separator === null) return;
-    const rounded = Math.round(percent);
-    separator.setAttribute("aria-valuenow", String(rounded));
-    separator.setAttribute("aria-valuetext", `${rounded}% chart width`);
+    setSeparatorPercent(separator, percent);
   }, []);
 
   const applyPointerPosition = useCallback(
@@ -98,7 +121,7 @@ export function WhaleCoinSplit({ coin, chart, history }: WhaleCoinSplitProps): J
       if (rect.width === 0) return;
       livePercentRef.current = clampChartPercent(
         ((clientX - rect.left) / rect.width) * 100,
-        effectiveMaxPercent(rect.width, railMinWidthPx),
+        effectiveMaxPercent(rect.width, RAIL_MIN_REM * getRootFontSizePx()),
       );
       if (paintFrameRef.current !== null) return;
       if (typeof requestAnimationFrame !== "function") {
@@ -111,7 +134,7 @@ export function WhaleCoinSplit({ coin, chart, history }: WhaleCoinSplitProps): J
         if (live !== null) paintLivePercent(live);
       });
     },
-    [paintLivePercent, railMinWidthPx],
+    [paintLivePercent],
   );
 
   const handlePointerDown = useCallback((event: PointerEvent<HTMLDivElement>) => {
@@ -130,43 +153,46 @@ export function WhaleCoinSplit({ coin, chart, history }: WhaleCoinSplitProps): J
     [applyPointerPosition],
   );
 
-  const handlePointerEnd = useCallback((event: PointerEvent<HTMLDivElement>) => {
-    if (activePointerRef.current !== event.pointerId) return;
-    activePointerRef.current = null;
-    const live = livePercentRef.current;
-    livePercentRef.current = null;
-    if (paintFrameRef.current !== null) {
-      cancelAnimationFrame(paintFrameRef.current);
-      paintFrameRef.current = null;
-    }
-    if (live !== null) setChartPercent(live);
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-      event.currentTarget.releasePointerCapture(event.pointerId);
-    }
-  }, []);
+  const handlePointerEnd = useCallback(
+    (event: PointerEvent<HTMLDivElement>) => {
+      if (activePointerRef.current !== event.pointerId) return;
+      activePointerRef.current = null;
+      const live = livePercentRef.current;
+      livePercentRef.current = null;
+      if (paintFrameRef.current !== null) {
+        cancelAnimationFrame(paintFrameRef.current);
+        paintFrameRef.current = null;
+      }
+      if (live !== null) commitChartPercent(live);
+      if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+        event.currentTarget.releasePointerCapture(event.pointerId);
+      }
+    },
+    [commitChartPercent],
+  );
 
   const handleKeyDown = useCallback(
     (event: KeyboardEvent<HTMLDivElement>) => {
       const direction = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
       if (direction === 0) return;
       event.preventDefault();
-      setChartPercent((current) => {
-        const maxPercent = effectiveMaxPercent(containerWidth, RAIL_MIN_REM * rootFontSizePx);
-        const rendered = clampChartPercent(current, maxPercent);
-        return stepRenderedPercent(
+      const width = containerRef.current?.getBoundingClientRect().width ?? 0;
+      const maxPercent = effectiveMaxPercent(width, RAIL_MIN_REM * getRootFontSizePx());
+      const rendered = clampChartPercent(chartPercentRef.current, maxPercent);
+      commitChartPercent(
+        stepRenderedPercent(
           rendered,
           direction * KEYBOARD_STEP_PERCENT,
           MIN_CHART_PERCENT,
           maxPercent,
-        );
-      });
+        ),
+      );
     },
-    [containerWidth, rootFontSizePx],
+    [commitChartPercent],
   );
 
-  const ariaValueNow = Math.round(renderedPercent);
-  const ariaValueMax = Math.round(effectiveMax);
-  const chartStyle: SplitStyle = { "--whale-chart-split": `${renderedPercent}%` };
+  // Basis carries the chosen share; the pane's max-width clamps it to the rail floor in CSS.
+  const chartStyle: SplitStyle = { "--whale-chart-split": `${chartPercent}%` };
 
   return (
     <div ref={containerRef} className="@container flex min-h-0 flex-1 flex-col">
@@ -188,10 +214,7 @@ export function WhaleCoinSplit({ coin, chart, history }: WhaleCoinSplitProps): J
           role="separator"
           aria-orientation="vertical"
           aria-label={`Resize ${coin} chart and history`}
-          aria-valuenow={ariaValueNow}
           aria-valuemin={MIN_CHART_PERCENT}
-          aria-valuemax={ariaValueMax}
-          aria-valuetext={`${ariaValueNow}% chart width`}
           tabIndex={0}
           className="group relative z-10 -mx-1.5 hidden w-3 shrink-0 cursor-col-resize touch-none select-none focus-ring @min-[72rem]:block"
           onPointerDown={handlePointerDown}

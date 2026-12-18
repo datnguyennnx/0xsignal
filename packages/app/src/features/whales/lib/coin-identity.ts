@@ -1,19 +1,21 @@
+import { normalizeSymbol } from "@0xsignal/shared";
+
 /**
- * Hyperliquid names are case-sensitive: `kPEPE` is not `KPEPE`, builder perps
- * carry a lowercase dex prefix (`xyz:GOLD`), and spot ids are `@`-prefixed.
- * The canonical display form only strips wire whitespace.
+ * Display form: Hyperliquid names are case-sensitive (`kPEPE` is not `KPEPE`),
+ * builder perps carry a lowercase dex prefix (`xyz:GOLD`), and spot ids are
+ * `@`-prefixed, so display only strips wire whitespace.
  */
 export function canonicalCoin(coin: string): string {
   return coin.trim();
 }
 
 /**
- * Equality form used by filters and query keys. The market index compares
- * `rawCoin` and `coin` upper-cased, so `BTC` and `btc` resolve to one market
- * while each display value keeps the case the wire sent.
+ * Equality form used by filters, query keys and the market index. Delegates to
+ * the shared wire normalizer, which folds case and suffix noise; `BTC` and `btc`
+ * resolve to one market while display values keep the case the wire sent.
  */
 export function coinKey(coin: string): string {
-  return canonicalCoin(coin).toUpperCase();
+  return normalizeSymbol(coin).toUpperCase();
 }
 
 export function sameCoin(left: string, right: string): boolean {

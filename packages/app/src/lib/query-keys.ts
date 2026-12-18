@@ -4,8 +4,6 @@ import { portfolioKeys, portfolioNamespacePolicy } from "./query-keys/portfolio"
 import { userKeys, userNamespacePolicy } from "./query-keys/user";
 import { whalesKeys, whalesNamespacePolicy } from "./query-keys/whales";
 
-export { markBucket } from "./query-keys/whales";
-
 /**
  * Query key hierarchy — single source of truth for all React Query keys.
  *

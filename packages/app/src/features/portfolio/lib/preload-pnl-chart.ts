@@ -1,6 +1,7 @@
+import { preloadPrefixFor } from "@/lib/route-manifest";
 import { hasWalletSession } from "@/lib/wallet-session";
 
-type PnlChartModule = typeof import("@/features/portfolio/components/portfolio-pnl-chart");
+type PnlChartModule = typeof import("../components/portfolio-pnl-chart");
 
 export class PreloadSkipped extends Error {
   constructor() {
@@ -9,9 +10,19 @@ export class PreloadSkipped extends Error {
   }
 }
 
-/** `/whales/:address` plots a third party's history, so it needs the chunk with no session. */
+let rechartsModule: Promise<typeof import("recharts")> | undefined;
+
+/** One module promise shared by the preload warmer and the chart component's `use()`. */
+export function loadRecharts(): Promise<typeof import("recharts")> {
+  return (rechartsModule ??= import("recharts"));
+}
+
+/** The whale detail route plots a third party's history, so it needs the chunk with no session. */
 function isReadOnlyChartRoute(): boolean {
-  return typeof window !== "undefined" && window.location.pathname.startsWith("/whales/");
+  return (
+    typeof window !== "undefined" &&
+    preloadPrefixFor(window.location.pathname)?.page === "whale-detail"
+  );
 }
 
 /**
@@ -26,7 +37,6 @@ export const preloadPnlChart = (): Promise<PnlChartModule> => {
     return Promise.reject(new PreloadSkipped());
   }
 
-  // Warm recharts alongside the chart chunk so the in-component `use()` resolves on first paint.
-  void import("recharts");
-  return import("@/features/portfolio/components/portfolio-pnl-chart");
+  void loadRecharts();
+  return import("../components/portfolio-pnl-chart");
 };

@@ -4,7 +4,14 @@ import type { WhaleSubjectRank } from "@0xsignal/shared";
 
 import { position } from "../../../test/fixtures";
 
-import { crowdState, parsePx, toWhaleCards, toWhaleRows } from "./coin-models";
+import {
+  crowdState,
+  dedupeWhalePositions,
+  parsePx,
+  selectWhalePositionsState,
+  toWhaleCards,
+  toWhaleRows,
+} from "./coin-models";
 
 const ALICE = "0x00000000000000000000000000000000000000a1";
 const BOB = "0x00000000000000000000000000000000000000b2";
@@ -108,6 +115,50 @@ describe("toWhaleCards", () => {
       subjectAddress: ALICE,
       subjectMeta: undefined,
     });
+  });
+});
+
+describe("dedupeWhalePositions", () => {
+  test("reuses the deduped rows for an unchanged pages snapshot", () => {
+    const pages = [
+      {
+        positions: [
+          position({ userAddress: ALICE, coin: "ETH" }),
+          position({ userAddress: ALICE, coin: "ETH" }),
+          position({ userAddress: BOB, coin: "ETH" }),
+        ],
+      },
+    ];
+
+    const first = dedupeWhalePositions(pages);
+
+    expect(first).toHaveLength(2);
+    expect(dedupeWhalePositions(pages)).toBe(first);
+    expect(dedupeWhalePositions(undefined)).toBe(dedupeWhalePositions(undefined));
+  });
+
+  test("keeps row identity when only fetch flags change", () => {
+    const pages = [{ positions: [position({ userAddress: ALICE })] }];
+    const first = selectWhalePositionsState({
+      data: pages,
+      isLoading: false,
+      isFetchingNextPage: false,
+      isError: false,
+      hasActiveFilters: false,
+    });
+    const second = selectWhalePositionsState({
+      data: pages,
+      isLoading: false,
+      isFetchingNextPage: true,
+      isError: false,
+      hasActiveFilters: false,
+    });
+
+    if (first.status !== "ready" || second.status !== "ready") {
+      throw new Error("expected ready states");
+    }
+    expect(second.data).toBe(first.data);
+    expect(second.stale).toBe(true);
   });
 });
 

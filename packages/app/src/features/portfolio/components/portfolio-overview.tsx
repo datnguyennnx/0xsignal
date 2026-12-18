@@ -11,16 +11,12 @@ import {
 import { Button } from "@/components/ui/button";
 import { useOwnAddress } from "@/hooks/use-effective-address";
 import { useAuthStore } from "@/stores/use-auth-store";
-import { PortfolioSummaryCard } from "@/features/portfolio/components/portfolio-summary-card";
-import { usePortfolio, useWhalePortfolio } from "@/features/portfolio/hooks/use-portfolio-data";
-import {
-  pnlValues,
-  toPortfolioPanelState,
-  type ChartView,
-} from "@/features/portfolio/lib/pnl-series";
-import { preloadPnlChart } from "@/features/portfolio/lib/preload-pnl-chart";
 
+import { usePortfolio, useWhalePortfolio } from "../hooks/use-portfolio-data";
+import { pnlValues, toPortfolioPanelState, type ChartView } from "../lib/pnl-series";
+import { preloadPnlChart } from "../lib/preload-pnl-chart";
 import { ChartSkeleton } from "./portfolio-chart-skeleton";
+import { PortfolioSummaryCard } from "./portfolio-summary-card";
 import { SURFACE } from "./portfolio-summary.constants";
 
 type PortfolioPeriod = Parameters<typeof pnlValues>[2];
@@ -102,11 +98,7 @@ export function PortfolioOverview({ readOnlyAddress }: PortfolioOverviewProps) {
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-panel">
       <div className="lg:col-span-5">
         <ErrorBoundary resetKey={pathname}>
-          <PortfolioSummaryCard
-            readOnlyAddress={readOnlyAddress}
-            period={period}
-            onPeriodChange={setPeriod}
-          />
+          <PortfolioSummaryCard readOnlyAddress={readOnlyAddress} period={period} />
         </ErrorBoundary>
       </div>
       <div className="lg:col-span-7">

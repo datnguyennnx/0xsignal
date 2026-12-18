@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, type JSX } from "react";
+import { lazy, memo, Suspense, useMemo, type JSX } from "react";
 import { useParams } from "react-router";
 
 import { ErrorState } from "@/components/error-state";
@@ -32,6 +32,18 @@ const CoinPriceChart = lazy(() =>
 const LongShortDonut = lazy(() =>
   import("./long-short-donut").then((donutModule) => ({ default: donutModule.LongShortDonut })),
 );
+
+interface SplitSide {
+  notional: number;
+  count: number;
+}
+
+function TrackedSplitDonut({ long, short }: { long: SplitSide; short: SplitSide }): JSX.Element {
+  return <LongShortDonut long={long} short={short} />;
+}
+
+const MemoTrackedSplitDonut = memo(TrackedSplitDonut);
+const MemoWhaleVolumeCard = memo(WhaleVolumeCard);
 
 const SKELETON_ROWS = ["coin-context-1", "coin-context-2", "coin-context-3"] as const;
 const GROUP_CLASS = "flex flex-col gap-inline";
@@ -139,14 +151,54 @@ export function CoinContextPanel({ id }: PanelComponentProps): JSX.Element {
   // Hyperliquid reports open interest in coin units; USD = units × mark.
   const openInterestUsd =
     openInterest === null || livePrice === null ? null : openInterest * livePrice;
+  // Retained: the summary caps topPositions at 10, while the whale cards need
+  // the full coin position list to append a subject row outside the top ten.
   const { rows, data: marketData, isLoading, isError, refetch } = useCoinMarket(coin);
   const whaleBreakdown = useMemo(() => toWhaleRows(rows), [rows]);
+  const whaleCards = useMemo(
+    () => toWhaleCards(whaleBreakdown, whaleAddress, view.subject),
+    [whaleBreakdown, whaleAddress, view.subject],
+  );
+  const longSplit = useMemo(
+    () => ({ notional: view.race.long.notionalUsd, count: view.race.long.positions }),
+    [view.race.long.notionalUsd, view.race.long.positions],
+  );
+  const shortSplit = useMemo(
+    () => ({ notional: view.race.short.notionalUsd, count: view.race.short.positions }),
+    [view.race.short.notionalUsd, view.race.short.positions],
+  );
+  const anchor = useMemo(
+    () =>
+      trackedInterestAnchor(
+        view.race.long.notionalUsd,
+        view.race.short.notionalUsd,
+        openInterestUsd,
+      ),
+    [view.race.long.notionalUsd, view.race.short.notionalUsd, openInterestUsd],
+  );
   const { data: clearinghouse } = useWhaleClearinghouseState(whaleAddress ?? undefined);
   // The whale's own row, not the crowd page: the subject may sit outside the
   // fetched ladder, and the dialog still pins its liquidation.
-  const subjectPosition = clearinghouse?.assetPositions.find(
-    ({ position }) => normalizeWhaleSymbol(position.coin) === normalizeWhaleSymbol(coin),
-  )?.position;
+  const subjectPosition = useMemo(
+    () =>
+      clearinghouse?.assetPositions.find(
+        ({ position }) => normalizeWhaleSymbol(position.coin) === normalizeWhaleSymbol(coin),
+      )?.position,
+    [clearinghouse, coin],
+  );
+  // The crowd page owns the panel only while the subject has nothing to draw.
+  const state = useMemo(
+    () =>
+      crowdState({
+        coin,
+        rows,
+        hasSubject: subjectPosition !== undefined,
+        hasData: marketData !== undefined,
+        isPending: isLoading || view.isLoading,
+        isError,
+      }),
+    [coin, rows, subjectPosition, marketData, isLoading, view.isLoading, isError],
+  );
 
   if (coin === "") {
     return (
@@ -156,23 +208,6 @@ export function CoinContextPanel({ id }: PanelComponentProps): JSX.Element {
       />
     );
   }
-
-  // The crowd page owns the panel only while the subject has nothing to draw.
-  const state = crowdState({
-    coin,
-    rows,
-    hasSubject: subjectPosition !== undefined,
-    hasData: marketData !== undefined,
-    isPending: isLoading || view.isLoading,
-    isError,
-  });
-
-  const whaleCards = toWhaleCards(whaleBreakdown, whaleAddress, view.subject);
-  const anchor = trackedInterestAnchor(
-    view.race.long.notionalUsd,
-    view.race.short.notionalUsd,
-    openInterestUsd,
-  );
 
   return (
     <Region
@@ -215,23 +250,14 @@ export function CoinContextPanel({ id }: PanelComponentProps): JSX.Element {
           <section className={GROUP_CLASS}>
             <GroupLabel>Tracked split</GroupLabel>
             <Suspense fallback={null}>
-              <LongShortDonut
-                long={{
-                  notional: view.race.long.notionalUsd,
-                  count: view.race.long.positions,
-                }}
-                short={{
-                  notional: view.race.short.notionalUsd,
-                  count: view.race.short.positions,
-                }}
-              />
+              <MemoTrackedSplitDonut long={longSplit} short={shortSplit} />
             </Suspense>
             {anchor !== null && <p className={CAPTION_CLASS}>{anchor}</p>}
           </section>
           {whaleCards.whales.length > 0 && (
             <section className={GROUP_CLASS}>
               <GroupLabel>Whales</GroupLabel>
-              <WhaleVolumeCard
+              <MemoWhaleVolumeCard
                 whales={whaleCards.whales}
                 subjectAddress={whaleCards.subjectAddress}
                 subjectMeta={whaleCards.subjectMeta}

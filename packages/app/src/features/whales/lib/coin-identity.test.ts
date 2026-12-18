@@ -28,6 +28,11 @@ describe("coinKey", () => {
     expect(coinKey("xyz:gold")).toBe("XYZ:GOLD");
   });
 
+  test("delegates suffix stripping to the shared wire normalizer", () => {
+    expect(coinKey(" btcusdt ")).toBe("BTC");
+    expect(coinKey(" xyz:gold-usdt ")).toBe("XYZ:GOLD");
+  });
+
   test("sameCoin only unifies symbols the meta lookup would unify", () => {
     expect(sameCoin("BTC", " btc ")).toBe(true);
     expect(sameCoin("kPEPE", "KPEPE")).toBe(true);

@@ -1,11 +1,36 @@
 /// <reference types="bun-types" />
-import { describe, expect, test } from "bun:test";
+import "../../../../test/setup";
+import { afterAll, afterEach, describe, expect, test } from "bun:test";
+import { createElement, Profiler } from "react";
+
+import { cleanup, renderDom } from "../../../../test/render";
+import { stubModule } from "../../../../test/isolate";
+import * as resizeObserverModule from "@/lib/resize-observer";
 
 import {
   MAX_CHART_PERCENT,
   effectiveMaxPercent,
   stepRenderedPercent,
 } from "./whale-coin-split-logic";
+
+let resizeListener: ((entry: ResizeObserverEntry) => void) | undefined;
+const resizeScope = stubModule(resizeObserverModule, () => ({
+  observeResize: (element: Element, listener: (entry: ResizeObserverEntry) => void) => {
+    if (element !== document.documentElement) resizeListener = listener;
+    return () => {};
+  },
+}));
+const splitSpecifier = "./whale-coin-split?isolated";
+const { WhaleCoinSplit } = (await import(splitSpecifier)) as typeof import("./whale-coin-split");
+
+afterEach(() => {
+  resizeListener = undefined;
+  cleanup();
+});
+
+afterAll(() => {
+  resizeScope.restore();
+});
 
 const ROOT_16_RAIL_PX = 16 * 16;
 const ROOT_24_RAIL_PX = 16 * 24;
@@ -30,13 +55,6 @@ describe("effectiveMaxPercent", () => {
   });
 });
 
-describe("aria rounding", () => {
-  test("rounded rendered share matches the aria value: 77.78 → 78 and 66.67 → 67", () => {
-    expect(Math.round(effectiveMaxPercent(1152, ROOT_16_RAIL_PX))).toBe(78);
-    expect(Math.round(effectiveMaxPercent(1152, ROOT_24_RAIL_PX))).toBe(67);
-  });
-});
-
 describe("stepRenderedPercent", () => {
   test("ArrowLeft steps immediately from the clamped rendered share", () => {
     const rendered = 66.6667;
@@ -53,5 +71,37 @@ describe("stepRenderedPercent", () => {
   test("ArrowLeft clamps at the 55% floor", () => {
     expect(stepRenderedPercent(56, -2, MIN_PERCENT, MAX_CHART_PERCENT)).toBe(MIN_PERCENT);
     expect(stepRenderedPercent(MIN_PERCENT, -2, MIN_PERCENT, MAX_CHART_PERCENT)).toBe(MIN_PERCENT);
+  });
+});
+
+describe("WhaleCoinSplit resize handling", () => {
+  test("updates separator bounds on resize without a React re-render", () => {
+    let commits = 0;
+    const view = renderDom(
+      createElement(
+        Profiler,
+        {
+          id: "whale-coin-split",
+          onRender: () => {
+            commits += 1;
+          },
+        },
+        createElement(WhaleCoinSplit, { coin: "BTC", chart: null, history: null }),
+      ),
+    );
+    const separator = view.container.querySelector<HTMLElement>('[role="separator"]');
+    if (separator === null) throw new Error("separator did not render");
+
+    expect(commits).toBe(1);
+    expect(separator.getAttribute("aria-valuenow")).toBe("70");
+    expect(separator.getAttribute("aria-valuemax")).toBe("80");
+    expect(separator.getAttribute("aria-valuetext")).toBe("70% chart width");
+
+    if (resizeListener === undefined) throw new Error("resize observer did not subscribe");
+    resizeListener({ contentRect: { width: 1152 } } as unknown as ResizeObserverEntry);
+
+    expect(commits).toBe(1);
+    expect(separator.getAttribute("aria-valuemax")).toBe("78");
+    expect(separator.getAttribute("aria-valuenow")).toBe("70");
   });
 });

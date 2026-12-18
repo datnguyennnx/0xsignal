@@ -81,11 +81,36 @@ export interface PortfolioSummaryGateInput {
   readonly portfolio: PortfolioResponse | undefined;
 }
 
+export interface WalletPanelStateInput<T> {
+  readonly hasWallet: boolean;
+  readonly isPending: boolean;
+  readonly isError: boolean;
+  readonly data: T | undefined;
+  readonly isEmpty?: (data: T) => boolean;
+}
+
 /**
- * A connected card that has finished loading without a portfolio is a
- * first-use account, not an idle region: idle would keep the skeleton forever.
- * An own card with no wallet has no query to wait on, so it is empty too.
+ * A card with no wallet has no query to wait on, so it is first-use empty
+ * rather than idle; with a wallet, the query state decides and idle still
+ * reads as first-use because idle would keep the skeleton forever.
  */
+export function selectWalletPanelState<T>({
+  hasWallet,
+  isPending,
+  isError,
+  data,
+  isEmpty,
+}: WalletPanelStateInput<T>): AsyncState<T> {
+  if (!hasWallet) return { status: "empty", reason: "first-use" };
+  const state = toAsyncState<T>({
+    isPending,
+    isError,
+    data,
+    ...(isEmpty === undefined ? {} : { isEmpty }),
+  });
+  return state.status === "idle" ? { status: "empty", reason: "first-use" } : state;
+}
+
 export function selectPortfolioSummaryState({
   isOwn,
   ownAddress,
@@ -93,13 +118,10 @@ export function selectPortfolioSummaryState({
   isError,
   portfolio,
 }: PortfolioSummaryGateInput): AsyncState<PortfolioResponse> {
-  if (isOwn && ownAddress === undefined) return { status: "empty", reason: "first-use" };
-
-  const state = toAsyncState<PortfolioResponse>({
+  return selectWalletPanelState({
+    hasWallet: !isOwn || ownAddress !== undefined,
     isPending: isLoading,
     isError,
     data: portfolio,
   });
-
-  return state.status === "idle" ? { status: "empty", reason: "first-use" } : state;
 }

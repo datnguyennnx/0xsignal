@@ -1,18 +1,5 @@
 import type { WhalePositionsQuery } from "@0xsignal/shared";
 
-const MARK_BUCKET_PRECISION = 4;
-
-/**
- * Four significant figures collapse adjacent ticks into one cache key; a missing
- * mark gets a stable sentinel instead of churning the key on every poll.
- */
-export function markBucket(markPx: number | null | undefined): string {
-  if (markPx === null || markPx === undefined || !Number.isFinite(markPx) || markPx <= 0) {
-    return "na";
-  }
-  return String(Number(markPx.toPrecision(MARK_BUCKET_PRECISION)));
-}
-
 export const whalesKeys = {
   whales: {
     all: ["whales"] as const,
@@ -43,8 +30,8 @@ export const whalesKeys = {
         q.cursor,
       ] as const,
     coin: (coin: string) => [...whalesKeys.whales.all, "coin", coin] as const,
-    coinSummary: (coin: string, markPx: number | null | undefined, address?: string | null) =>
-      [...whalesKeys.whales.all, "coinSummary", coin, markBucket(markPx), address ?? null] as const,
+    coinSummary: (coin: string, address?: string | null) =>
+      [...whalesKeys.whales.all, "coinSummary", coin, address ?? null] as const,
   },
 } as const;
 

@@ -7,9 +7,7 @@ import { MemoryRouter } from "react-router";
 
 import { stubFetch } from "../../../test/fixtures";
 import { captureGlobals, stubModule } from "../../../../test/isolate";
-import { queryKeys } from "@/lib/query-keys";
 import * as preloadPnlChartModule from "@/features/portfolio/lib/preload-pnl-chart";
-import { getClearinghouseStatePublic } from "@/services/hl-rest-client";
 
 const restoreGlobals = captureGlobals(["window", "document", "navigator"]);
 
@@ -57,18 +55,6 @@ beforeAll(async () => {
     useWhaleClearinghouseState: noQuery,
     useWhaleSpotClearinghouseState: noQuery,
     useWhaleVaultEquities: noQuery,
-    isOwnAccountQueryEnabled: (
-      enabled: boolean,
-      ownAddress: string | undefined,
-      isAuthenticated: boolean,
-    ) => enabled && isAuthenticated && ownAddress !== undefined,
-    whaleClearinghouseStateQuery: (address?: string) => ({
-      queryKey: queryKeys.whales.clearinghouseState(address ?? ""),
-      queryFn: () => getClearinghouseStatePublic(address ?? ""),
-      enabled: address !== undefined && address !== "",
-      staleTime: 10 * 1000,
-      refetchOnWindowFocus: false,
-    }),
   }));
 
   userData = stubModule(await import("@/features/trade/hooks/use-user-data"), () => ({

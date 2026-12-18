@@ -5,6 +5,7 @@ import { MobileSheet } from "@/components/ui/sheet";
 import { Surface } from "@/components/surface/surface";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
+import { preloadChartChunk } from "@/features/chart/lib/preload-chart";
 import { useFormFactor } from "@/lib/form-factor";
 
 import { parsePx, type WhaleCoinView } from "../lib/coin-models";
@@ -14,9 +15,7 @@ import { WhaleCoinHistory } from "./whale-coin-history";
 import { WhaleCoinSplit } from "./whale-coin-split";
 import { WhaleLiquidationCascade } from "./whale-liquidation-cascade";
 
-const TradingChart = lazy(() =>
-  import("@/features/chart/components/trading-chart").then((m) => ({ default: m.TradingChart })),
-);
+const TradingChart = lazy(() => preloadChartChunk().then((m) => ({ default: m.TradingChart })));
 
 const NO_ADDRESS_PROMPT = "Open from a whale profile to inspect orders and fills";
 

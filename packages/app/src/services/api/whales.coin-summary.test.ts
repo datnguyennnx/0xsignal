@@ -3,7 +3,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import type { WhaleCoinSummary } from "@0xsignal/shared";
 
 import { ApiError } from "../../lib/api-error";
-import { markBucket, queryKeys } from "../../lib/query-keys";
+import { queryKeys } from "../../lib/query-keys";
 import { getCoinSummary } from "./whales";
 
 const realFetch = globalThis.fetch;
@@ -99,51 +99,35 @@ describe("getCoinSummary", () => {
   });
 });
 
-describe("markBucket", () => {
-  test("groups adjacent ticks into one bucket", () => {
-    expect(markBucket(61240.1)).toBe(markBucket(61241.2));
-    expect(markBucket(61240.1)).toBe("61240");
-    expect(markBucket(0.123441)).toBe(markBucket(0.123449));
-  });
-
-  test("splits distant ticks into different buckets", () => {
-    expect(markBucket(61240.1)).not.toBe(markBucket(62000));
-  });
-
-  test("uses one sentinel for missing or unusable marks", () => {
-    expect(markBucket(null)).toBe("na");
-    expect(markBucket(undefined)).toBe("na");
-    expect(markBucket(0)).toBe("na");
-    expect(markBucket(Number.NaN)).toBe("na");
-  });
-});
-
 describe("queryKeys.whales.coinSummary", () => {
-  test("keeps a stable shape in argument order", () => {
-    expect(queryKeys.whales.coinSummary("BTC", 61240.1, "0xabc")).toEqual([
+  test("keys by coin and optional address only", () => {
+    expect(queryKeys.whales.coinSummary("BTC", "0xabc")).toEqual([
       "whales",
       "coinSummary",
       "BTC",
-      "61240",
       "0xabc",
     ]);
   });
 
-  test("does not churn when the mark moves inside a bucket", () => {
-    expect(queryKeys.whales.coinSummary("BTC", 61240.1, "0xabc")).toEqual(
-      queryKeys.whales.coinSummary("BTC", 61241.2, "0xabc"),
-    );
-    expect(queryKeys.whales.coinSummary("BTC", 62000, "0xabc")).not.toEqual(
-      queryKeys.whales.coinSummary("BTC", 61240.1, "0xabc"),
+  test("is stable across calls for the same coin and address", () => {
+    expect(queryKeys.whales.coinSummary("BTC", "0xabc")).toEqual(
+      queryKeys.whales.coinSummary("BTC", "0xabc"),
     );
   });
 
+  test("separates coins and addresses", () => {
+    const key = queryKeys.whales.coinSummary("BTC", "0xabc");
+    expect(queryKeys.whales.coinSummary("ETH", "0xabc")).not.toEqual(key);
+    expect(queryKeys.whales.coinSummary("BTC", "0xdef")).not.toEqual(key);
+    expect(queryKeys.whales.coinSummary("BTC")).not.toEqual(key);
+  });
+
   test("pads an omitted address with a null sentinel", () => {
+    expect(queryKeys.whales.coinSummary("BTC")).toEqual(["whales", "coinSummary", "BTC", null]);
     expect(queryKeys.whales.coinSummary("BTC", null)).toEqual([
       "whales",
       "coinSummary",
       "BTC",
-      "na",
       null,
     ]);
   });

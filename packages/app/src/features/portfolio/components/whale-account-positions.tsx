@@ -25,8 +25,8 @@ import { toneClass } from "@/lib/state-classes";
 import { derivePositionDisplay, type PositionDisplay } from "@/features/trade/lib/position-display";
 
 import { useWhaleClearinghouseState } from "../hooks/use-portfolio-data";
+import { SURFACE } from "./portfolio-summary.constants";
 
-const SURFACE = "h-full min-h-0 flex flex-col p-panel gap-stack";
 const CELL = "px-2 py-1";
 const CELL_NUM = "px-2 py-1 text-right tabular-nums";
 
@@ -187,7 +187,6 @@ function PositionsSkeleton() {
   );
 }
 
-/** Read-only open positions for one third-party account. */
 export function WhaleAccountPositions({ address }: { address: string }) {
   const { data, isLoading, isError, refetch } = useWhaleClearinghouseState(address);
   const openCoin = useOpenCoin();
@@ -206,7 +205,7 @@ export function WhaleAccountPositions({ address }: { address: string }) {
   });
 
   return (
-    <Surface surfaceRole="card" radius="panel" className={`${SURFACE} overflow-hidden`}>
+    <Surface surfaceRole="card" radius="panel" className={`${SURFACE} min-h-0 overflow-hidden`}>
       <Region
         state={state}
         label="Whale open positions"

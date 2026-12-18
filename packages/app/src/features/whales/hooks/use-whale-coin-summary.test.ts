@@ -1,5 +1,9 @@
 /// <reference types="bun-types" />
-import { describe, expect, test } from "bun:test";
+import { restoreDomGlobals } from "../../../../test/setup";
+import { afterEach, describe, expect, test } from "bun:test";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { renderHook, waitFor } from "@testing-library/react";
+import { createElement, type ReactNode } from "react";
 import type {
   WhaleCoinSummary,
   WhaleLiquidationRow,
@@ -7,9 +11,15 @@ import type {
   WhaleSubjectRank,
 } from "@0xsignal/shared";
 
-import { position } from "../../../test/fixtures";
+import { stubFetch, position } from "../../../test/fixtures";
+import { cleanup } from "../../../../test/render";
 
 import { buildWhaleCoinView } from "../lib/coin-models";
+import {
+  coinSummaryRefetchInterval,
+  useWhaleCoinSummary,
+  type UseWhaleCoinSummaryOptions,
+} from "./use-whale-coin-summary";
 
 const MARK = 1_000;
 
@@ -260,5 +270,98 @@ describe("buildWhaleCoinView", () => {
     expect(view.ladder.atRisk).toEqual([]);
     expect(view.subject).toBeNull();
     expect(view.markPx).toBeNull();
+  });
+});
+
+function installDocument(visibilityState: DocumentVisibilityState): void {
+  Object.defineProperty(globalThis, "document", {
+    configurable: true,
+    value: { visibilityState },
+  });
+}
+
+afterEach(() => {
+  cleanup();
+});
+
+function renderSummaryHook(initial: UseWhaleCoinSummaryOptions) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const wrapper = ({ children }: { children: ReactNode }) =>
+    createElement(QueryClientProvider, { client }, children);
+  const rendered = renderHook((props: UseWhaleCoinSummaryOptions) => useWhaleCoinSummary(props), {
+    initialProps: initial,
+    wrapper,
+  });
+  return { ...rendered, client };
+}
+
+describe("useWhaleCoinSummary query stability", () => {
+  test("uses one cache entry per coin and address while live marks move", async () => {
+    const calls = stubFetch({ data: coinSummary() });
+    const { rerender, result, client } = renderSummaryHook({
+      coin: "ETH",
+      address: "0xabc",
+      markPx: 1_000,
+    });
+
+    await waitFor(() => {
+      expect(result.current.summary).toBeDefined();
+    });
+    expect(calls).toHaveLength(1);
+    expect(new URL(calls[0]?.url ?? "", "http://localhost").searchParams.get("markPx")).toBe(
+      "1000",
+    );
+
+    rerender({ coin: "ETH", address: "0xabc", markPx: 1_001.5 });
+    rerender({ coin: "ETH", address: "0xabc", markPx: 2_000 });
+
+    expect(calls).toHaveLength(1);
+    const entries = client.getQueryCache().findAll({ queryKey: ["whales", "coinSummary"] });
+    expect(entries).toHaveLength(1);
+    expect(entries[0]?.queryKey).toEqual(["whales", "coinSummary", "ETH", "0xabc"]);
+  });
+
+  test("reuses the derived view when only the latest mark changes", async () => {
+    stubFetch({ data: coinSummary() });
+    const { rerender, result } = renderSummaryHook({ coin: "ETH", markPx: 1_000 });
+
+    await waitFor(() => {
+      expect(result.current.summary).toBeDefined();
+    });
+    const firstRace = result.current.race;
+    const firstLadder = result.current.ladder;
+
+    rerender({ coin: "ETH", markPx: 5_000 });
+
+    expect(result.current.race).toBe(firstRace);
+    expect(result.current.ladder).toBe(firstLadder);
+  });
+
+  test("sends the latest mark when the stable key refetches", async () => {
+    const calls = stubFetch({ data: coinSummary() });
+    const { rerender, result, client } = renderSummaryHook({ coin: "ETH", markPx: 1_000 });
+
+    await waitFor(() => {
+      expect(result.current.summary).toBeDefined();
+    });
+    rerender({ coin: "ETH", markPx: 2_500 });
+    await client.refetchQueries({ queryKey: ["whales", "coinSummary"] });
+
+    expect(calls).toHaveLength(2);
+    const refetched = new URL(calls[1]?.url ?? "", "http://localhost");
+    expect(refetched.searchParams.get("markPx")).toBe("2500");
+  });
+});
+
+describe("coinSummaryRefetchInterval", () => {
+  test("polls only while the page is visible", () => {
+    installDocument("visible");
+    try {
+      expect(coinSummaryRefetchInterval()).toBe(30_000);
+      installDocument("hidden");
+      expect(coinSummaryRefetchInterval()).toBe(false);
+    } finally {
+      restoreDomGlobals();
+    }
   });
 });

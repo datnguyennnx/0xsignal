@@ -11,8 +11,6 @@ const EMPTY_COPY = {
   description: "Connect your wallet to see your portfolio.",
 };
 
-const ignorePeriod = (): void => undefined;
-
 const gate = (state: Parameters<typeof PortfolioSummaryGate>[0]["state"]): string =>
   renderMarkup(
     <PortfolioSummaryGate state={state} empty={EMPTY_COPY}>
@@ -45,9 +43,7 @@ describe("PortfolioSummaryGate", () => {
 
 describe("PortfolioSummaryHeader", () => {
   test("renders the scope label without a second timeframe control", () => {
-    const html = renderMarkup(
-      <PortfolioSummaryHeader selectedPeriod="month" onPeriodChange={ignorePeriod} />,
-    );
+    const html = renderMarkup(<PortfolioSummaryHeader />);
 
     expect(html).toContain("Perps + Spot + Vaults");
     expect(html).not.toContain('aria-label="Timeframe"');
@@ -61,25 +57,14 @@ describe("PortfolioSummaryHeader", () => {
   });
 
   test("leaves period selection to the chart-owned timeframe control", () => {
-    let changes = 0;
-    const html = renderMarkup(
-      <PortfolioSummaryHeader
-        selectedPeriod="week"
-        onPeriodChange={() => {
-          changes += 1;
-        }}
-      />,
-    );
+    const html = renderMarkup(<PortfolioSummaryHeader />);
 
     expect(html).not.toContain('aria-label="Timeframe"');
     expect(html).not.toContain('type="radio"');
-    expect(changes).toBe(0);
   });
 
   test("expanded also omits the native timeframe select", () => {
-    const html = renderMarkup(
-      <PortfolioSummaryHeader selectedPeriod="month" onPeriodChange={ignorePeriod} />,
-    );
+    const html = renderMarkup(<PortfolioSummaryHeader />);
 
     expect(html).toContain("Perps + Spot + Vaults");
     expect(html).not.toContain('aria-label="Timeframe"');

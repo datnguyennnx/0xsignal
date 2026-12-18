@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import type { WhalePositionsQuery } from "@0xsignal/shared";
 
@@ -27,13 +28,19 @@ function useWhalePositions(query: WhalePositionsQuery = {}) {
 
 export function useWhalePositionsState(query: WhalePositionsQuery = {}, hasActiveFilters = false) {
   const positionsQuery = useWhalePositions(query);
-  const state = selectWhalePositionsState({
-    data: positionsQuery.data?.pages,
-    isLoading: positionsQuery.isLoading,
-    isFetchingNextPage: positionsQuery.isFetchingNextPage,
-    isError: positionsQuery.isError,
-    hasActiveFilters,
-  });
+  const pages = positionsQuery.data?.pages;
+  const { isLoading, isFetchingNextPage, isError } = positionsQuery;
+  const state = useMemo(
+    () =>
+      selectWhalePositionsState({
+        data: pages,
+        isLoading,
+        isFetchingNextPage,
+        isError,
+        hasActiveFilters,
+      }),
+    [pages, isLoading, isFetchingNextPage, isError, hasActiveFilters],
+  );
 
   return { ...positionsQuery, state };
 }

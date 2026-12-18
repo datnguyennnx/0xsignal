@@ -10,11 +10,9 @@ import { PortfolioSummaryGate } from "./portfolio-summary-states";
 export function PortfolioSummaryCard({
   readOnlyAddress,
   period: selectedPeriod,
-  onPeriodChange,
 }: {
   readOnlyAddress?: string | undefined;
   period: PortfolioPeriod;
-  onPeriodChange: (period: PortfolioPeriod) => void;
 }) {
   const { needsWallet, state, retryAll, perps, spot, vaults } = usePortfolioSummaryData(
     readOnlyAddress,
@@ -36,10 +34,7 @@ export function PortfolioSummaryCard({
       <PortfolioSummaryGate state={state} onRetry={retryAll} empty={empty}>
         {() => (
           <>
-            <PortfolioSummaryHeader
-              selectedPeriod={selectedPeriod}
-              onPeriodChange={onPeriodChange}
-            />
+            <PortfolioSummaryHeader />
 
             <PortfolioSummarySections perps={perps} spot={spot} vaults={vaults} />
           </>

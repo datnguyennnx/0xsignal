@@ -8,6 +8,7 @@ import { useFormFactor } from "@/lib/form-factor";
 import { CHART_FRAME } from "./portfolio-chart-skeleton";
 
 import { formatDayTick, type ChartView } from "../lib/pnl-series";
+import { loadRecharts } from "../lib/preload-pnl-chart";
 import {
   PERIOD_LABELS,
   PERIOD_KEYS,
@@ -16,9 +17,6 @@ import {
 } from "../utils/constants";
 import { formatAxis, formatCompactUsd, formatSignedUsd } from "@/core/utils/formatters";
 import { getRootFontSizePx, remToPxAt, subscribeRootFontSize } from "@/core/utils/rem";
-
-/** One module promise for every mount; the overview's boundary shows the skeleton until it resolves. */
-const recharts = import("recharts");
 
 const VIEW_KEYS: ChartView[] = ["account-value", "pnl", "perps-pnl"];
 const VIEW_LABELS: Record<ChartView, string> = {
@@ -79,7 +77,7 @@ export const PortfolioPnLChart = memo(function PortfolioPnLChart({
   onPeriodChange: (period: PortfolioPeriod) => void;
 }) {
   const { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } =
-    use(recharts);
+    use(loadRecharts());
   const expanded = useFormFactor() === "expanded";
   const selectPeriod = (value: string): void => {
     onPeriodChange(isPortfolioPeriod(value) ? value : "month");

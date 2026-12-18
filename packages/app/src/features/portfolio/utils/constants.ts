@@ -1,7 +1,7 @@
 import { PORTFOLIO_PERIOD_KEYS } from "@0xsignal/shared/schemas/user-data.ts";
 import type { PortfolioPeriodKey, PortfolioResponse } from "@0xsignal/shared";
 
-export type PortfolioPeriod = "day" | "week" | "month" | "allTime";
+export type PortfolioPeriod = Exclude<PortfolioPeriodKey, `perp${string}`>;
 
 export const PERIOD_LABELS: Record<PortfolioPeriod, string> = {
   day: "1D",
@@ -10,11 +10,12 @@ export const PERIOD_LABELS: Record<PortfolioPeriod, string> = {
   allTime: "All",
 };
 
-export const PERIOD_KEYS: readonly PortfolioPeriod[] = ["day", "week", "month", "allTime"];
-const VALID_PERIODS: readonly string[] = PERIOD_KEYS;
+export const PERIOD_KEYS: readonly PortfolioPeriod[] = PORTFOLIO_PERIOD_KEYS.filter(
+  (key): key is PortfolioPeriod => !key.startsWith("perp"),
+);
 
 export function isPortfolioPeriod(v: string): v is PortfolioPeriod {
-  return VALID_PERIODS.includes(v);
+  return PERIOD_KEYS.some((key) => key === v);
 }
 
 /** Name → tuple slot, derived from the single ordered list of wire periods. */
