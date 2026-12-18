@@ -19,6 +19,18 @@ interface IndicatorModalProps {
   onOpenChange: (open: boolean) => void;
 }
 
+interface IndicatorModalBodyProps {
+  activeIndicators: ActiveIndicator[];
+  onAddIndicator: (indicator: IndicatorConfig, params?: Record<string, number>) => void;
+  onRemoveIndicator: (indicatorId: string) => void;
+  category: IndicatorCategory;
+  selectedId: string | null;
+  query: string;
+  onSelectCategory: (category: IndicatorCategory) => void;
+  onQueryChange: (query: string) => void;
+  onSelectIndicator: (indicatorId: string) => void;
+}
+
 export function IndicatorModal({
   activeIndicators,
   onAddIndicator,
@@ -30,14 +42,6 @@ export function IndicatorModal({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
 
-  const data = useIndicatorModalData({ activeIndicators, category, query, selectedId });
-
-  const explorerHidden = isIndicatorExplorerHidden(
-    category,
-    data.activeIndicatorCount,
-    data.normalizedQuery,
-  );
-
   const handleOpenChange = useCallback(
     (next: boolean) => {
       onOpenChange(next);
@@ -46,70 +50,106 @@ export function IndicatorModal({
     [onOpenChange],
   );
 
-  const handleSelectCategory = (next: IndicatorCategory) => {
+  const handleSelectCategory = useCallback((next: IndicatorCategory) => {
     setCategory(next);
     setQuery("");
     setSelectedId(null);
-  };
+  }, []);
 
-  const handleQueryChange = (next: string) => {
+  const handleQueryChange = useCallback((next: string) => {
     setQuery(next);
-  };
+  }, []);
 
-  const handleSelectIndicator = (indicatorId: string) => {
+  const handleSelectIndicator = useCallback((indicatorId: string) => {
     setSelectedId(indicatorId);
-  };
+  }, []);
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent layout="workspace">
         <DialogTitle className="sr-only">Indicator Settings</DialogTitle>
 
-        <div className="@container flex h-full min-h-0 flex-col">
-          <div className="grid min-h-0 flex-1 grid-cols-1 divide-y divide-border overflow-y-auto @min-[72rem]:grid-cols-[minmax(11rem,16rem)_minmax(15rem,18rem)_minmax(0,1fr)_minmax(15rem,19rem)] @min-[72rem]:divide-x @min-[72rem]:divide-y-0 @min-[72rem]:overflow-hidden">
-            <IndicatorModalCategoryList
-              category={category}
-              counts={data.categoryCounts}
-              onSelectCategory={handleSelectCategory}
-            />
-
-            <IndicatorModalExplorer
-              category={category}
-              activeIndicatorCount={data.activeIndicatorCount}
-              searchId={data.searchId}
-              query={query}
-              normalizedQuery={data.normalizedQuery}
-              indicators={data.indicators}
-              selectedIndicator={data.selectedIndicator}
-              activeByBaseId={data.activeByBaseId}
-              onQueryChange={handleQueryChange}
-              onSelectIndicator={handleSelectIndicator}
-            />
-
-            {data.selectedIndicator && (
-              <IndicatorModalDetail
-                indicator={data.selectedIndicator}
-                activeIndicators={data.selectedActiveIndicators}
-                onAddIndicator={onAddIndicator}
-                onRemoveIndicator={onRemoveIndicator}
-              />
-            )}
-
-            {data.selectedIndicator === null && (
-              <IndicatorModalEmptyState
-                normalizedQuery={data.normalizedQuery}
-                explorerHidden={explorerHidden}
-                onClearSearch={() => {
-                  handleQueryChange("");
-                }}
-                onBrowseOverlays={() => {
-                  handleSelectCategory("overlays");
-                }}
-              />
-            )}
-          </div>
-        </div>
+        {open ? (
+          <IndicatorModalBody
+            activeIndicators={activeIndicators}
+            onAddIndicator={onAddIndicator}
+            onRemoveIndicator={onRemoveIndicator}
+            category={category}
+            selectedId={selectedId}
+            query={query}
+            onSelectCategory={handleSelectCategory}
+            onQueryChange={handleQueryChange}
+            onSelectIndicator={handleSelectIndicator}
+          />
+        ) : null}
       </DialogContent>
     </Dialog>
+  );
+}
+
+function IndicatorModalBody({
+  activeIndicators,
+  onAddIndicator,
+  onRemoveIndicator,
+  category,
+  selectedId,
+  query,
+  onSelectCategory,
+  onQueryChange,
+  onSelectIndicator,
+}: IndicatorModalBodyProps) {
+  const data = useIndicatorModalData({ activeIndicators, category, query, selectedId });
+
+  const explorerHidden = isIndicatorExplorerHidden(
+    category,
+    data.activeIndicatorCount,
+    data.normalizedQuery,
+  );
+
+  return (
+    <div className="@container flex h-full min-h-0 flex-col">
+      <div className="grid min-h-0 flex-1 grid-cols-1 divide-y divide-border overflow-y-auto @min-[72rem]:grid-cols-[minmax(11rem,16rem)_minmax(15rem,18rem)_minmax(0,1fr)_minmax(15rem,19rem)] @min-[72rem]:divide-x @min-[72rem]:divide-y-0 @min-[72rem]:overflow-hidden">
+        <IndicatorModalCategoryList
+          category={category}
+          counts={data.categoryCounts}
+          onSelectCategory={onSelectCategory}
+        />
+
+        <IndicatorModalExplorer
+          category={category}
+          activeIndicatorCount={data.activeIndicatorCount}
+          searchId={data.searchId}
+          query={query}
+          normalizedQuery={data.normalizedQuery}
+          indicators={data.indicators}
+          selectedIndicator={data.selectedIndicator}
+          activeByBaseId={data.activeByBaseId}
+          onQueryChange={onQueryChange}
+          onSelectIndicator={onSelectIndicator}
+        />
+
+        {data.selectedIndicator && (
+          <IndicatorModalDetail
+            indicator={data.selectedIndicator}
+            activeIndicators={data.selectedActiveIndicators}
+            onAddIndicator={onAddIndicator}
+            onRemoveIndicator={onRemoveIndicator}
+          />
+        )}
+
+        {data.selectedIndicator === null && (
+          <IndicatorModalEmptyState
+            normalizedQuery={data.normalizedQuery}
+            explorerHidden={explorerHidden}
+            onClearSearch={() => {
+              onQueryChange("");
+            }}
+            onBrowseOverlays={() => {
+              onSelectCategory("overlays");
+            }}
+          />
+        )}
+      </div>
+    </div>
   );
 }

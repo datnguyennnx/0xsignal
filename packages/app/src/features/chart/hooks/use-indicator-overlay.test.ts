@@ -164,4 +164,18 @@ describe("updateBandConversion", () => {
     expect(converted).not.toBe(cached.converted);
     expect(converted).toHaveLength(3);
   });
+
+  test("a trusted prefix skips the closed-prefix scan and swaps the tail", () => {
+    const base = bandPoints([1, 2, 3]);
+    const tail = base.at(-1);
+    if (tail === undefined) throw new Error("expected band tail");
+    const cached = bandCache("id#params#dataset#prev", base);
+    const next = [...base.slice(0, -1), { ...tail, middle: 9 }];
+
+    const converted = updateBandConversion(cached, "id#params#dataset#next", next, true);
+
+    expect(converted).toBe(cached.converted);
+    expect(converted.at(-1)?.middle).toBe(9);
+    expect(converted).toHaveLength(3);
+  });
 });

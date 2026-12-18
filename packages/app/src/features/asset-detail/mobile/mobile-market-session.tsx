@@ -6,6 +6,11 @@ import { Surface } from "@/components/surface/surface";
 import { NULL_PLACEHOLDER, formatSize } from "@/core/utils/formatters";
 import { useLiveMidPrice } from "@/features/trade/hooks/use-all-mids";
 import { useLiveAssetCtx } from "@/features/trade/hooks/use-live-asset-ctx";
+import {
+  lastPriceToneClass,
+  useBestBidAsk,
+  useLastPriceTone,
+} from "@/features/trade/utils/last-price-tone";
 import type { MarketPrice } from "@/services/api";
 
 import {
@@ -15,7 +20,6 @@ import {
   formatHeaderSignedPercent,
   resolveLivePrice,
 } from "../components/market-header-values";
-import { lastPriceToneClass, useBestBidAsk, useLastPriceTone } from "./last-price-tone";
 
 interface MarketSessionSectionProps {
   readonly symbol: string;

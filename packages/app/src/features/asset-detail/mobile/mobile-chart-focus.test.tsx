@@ -10,7 +10,7 @@ import { MemoryRouter } from "react-router";
 import type { AggregatedMarket } from "@0xsignal/shared";
 
 import { CONNECT_WALLET_KEYS } from "@/components/connect-wallet-loader";
-import { MobileShell } from "@/layouts/mobile/mobile-shell";
+import { MobileChromeProvider, MobileNavSlot } from "@/layouts/mobile/mobile-shell";
 import type { MarketPrice } from "@/services/api";
 import { useAuthStore } from "@/stores/use-auth-store";
 
@@ -297,9 +297,10 @@ installStubs();
 function screenTree(): ReactElement {
   return (
     <MemoryRouter initialEntries={["/trade/BTC"]}>
-      <MobileShell>
+      <MobileChromeProvider>
         <MobileAssetDetail asset={btcAsset} symbol="BTC" />
-      </MobileShell>
+        <MobileNavSlot />
+      </MobileChromeProvider>
     </MemoryRouter>
   );
 }

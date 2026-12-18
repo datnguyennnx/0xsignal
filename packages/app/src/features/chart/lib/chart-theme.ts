@@ -93,7 +93,7 @@ let snapshotRoot: Document | null = null;
 let observer: MutationObserver | null = null;
 let observedRoot: Document | null = null;
 let hydratedRoot: Document | null | undefined;
-const listeners = new Set<() => void>();
+const listeners = new Map<() => void, number>();
 
 const currentRoot = (): Document | null => (typeof document === "undefined" ? null : document);
 
@@ -115,7 +115,7 @@ export const getChartFontSize = (): number => resolveFontSize(readRootStyle());
 
 const notify = (): void => {
   rebuild();
-  for (const listener of listeners) listener();
+  for (const listener of listeners.keys()) listener();
 };
 
 let notifyHandle: number | null = null;
@@ -137,16 +137,19 @@ const scheduleNotify = (): void => {
   });
 };
 
+const cancelNotifyFrame = (): void => {
+  if (notifyHandle === null) return;
+  if (typeof cancelAnimationFrame === "function") cancelAnimationFrame(notifyHandle);
+  notifyHandle = null;
+};
+
 const observeTheme = (): void => {
   const root = currentRoot();
   if (root === null) return;
   if (typeof MutationObserver === "undefined") return;
   if (observer !== null && observedRoot === root) return;
   observer?.disconnect();
-  if (notifyHandle !== null) {
-    if (typeof cancelAnimationFrame === "function") cancelAnimationFrame(notifyHandle);
-    notifyHandle = null;
-  }
+  cancelNotifyFrame();
   observer = new MutationObserver(scheduleNotify);
   observedRoot = root;
   // Only attributes the chart palette depends on: theme class and market colours.
@@ -158,7 +161,7 @@ const observeTheme = (): void => {
 };
 
 export const subscribeChartTheme = (listener: () => void): (() => void) => {
-  listeners.add(listener);
+  listeners.set(listener, (listeners.get(listener) ?? 0) + 1);
   observeTheme();
   const root = currentRoot();
   if ((snapshot === null || snapshotRoot !== root) && hydratedRoot !== root) {
@@ -167,7 +170,19 @@ export const subscribeChartTheme = (listener: () => void): (() => void) => {
     scheduleNotify();
   }
   return () => {
+    const count = listeners.get(listener);
+    if (count === undefined) return;
+    if (count > 1) {
+      listeners.set(listener, count - 1);
+      return;
+    }
     listeners.delete(listener);
+    if (listeners.size > 0) return;
+    observer?.disconnect();
+    observer = null;
+    observedRoot = null;
+    hydratedRoot = undefined;
+    cancelNotifyFrame();
   };
 };
 

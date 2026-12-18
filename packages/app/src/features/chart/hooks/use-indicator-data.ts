@@ -1,12 +1,49 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
-import type { ChartDataPoint, ActiveIndicator } from "@0xsignal/shared";
-import { calculateLineIndicator, calculateBandIndicator, isBandIndicator } from "@0xsignal/shared";
+import type {
+  BandIndicatorDataPoint,
+  ChartDataPoint,
+  ActiveIndicator,
+  IndicatorDataPoint,
+} from "@0xsignal/shared";
+import {
+  calculateLineIndicator,
+  calculateBandIndicator,
+  getIndicatorBaseId,
+  isBandIndicator,
+} from "@0xsignal/shared";
 import type { IndicatorDataMeta, IndicatorRenderEntry } from "../utils/indicator-data";
 
 /** Hard ceiling on retained entries; the point budget below is the real bound. */
 const MAX_CACHE_ENTRIES = 50;
 /** Backstop for the whole cache: a 10k-bar series costs 10k points per indicator. */
 const MAX_CACHE_POINTS = 250_000;
+/** Bars replayed to evaluate the forming tail for bounded-lookback indicators. */
+const TAIL_REPLAY_BARS = 2048;
+
+const RECURSIVE_INDICATORS = new Set([
+  "ema",
+  "superTrend",
+  "parabolicSAR",
+  "adx",
+  "rsi",
+  "macd",
+  "tsi",
+  "stc",
+  "vzo",
+  "ppo",
+  "trix",
+  "stochRsi",
+  "chaikinOsc",
+  "volumeOsc",
+  "atr",
+  "atrp",
+  "keltnerChannels",
+  "vwap",
+  "obv",
+  "pvt",
+  "nvi",
+  "adLine",
+]);
 
 /** Shared empty result; consumers only read it. */
 const EMPTY_ENTRIES = new Map<string, IndicatorRenderEntry>();
@@ -18,45 +55,53 @@ const buildParamsKey = (params: Record<string, number>): string => {
     .join("|");
 };
 
-/**
- * Stable dataset signature: shape plus the last candle's OHLCV. Array identity is
- * deliberately excluded. Including the last (forming) candle is the conservative
- * choice: a tick that moves its close changes the key and recomputes, so the
- * forming bar is never served stale.
- */
+/** Dataset shape excludes the forming candle's OHLCV so a tick reuses its cache slot. */
 const buildDatasetKey = (data: ChartDataPoint[]): string => {
   const first = data[0];
   const last = data.at(-1);
   if (first === undefined || last === undefined) return "empty";
-  return `${data.length}#${first.time}#${first.close}#${last.time}#${last.open}#${last.high}#${last.low}#${last.close}#${last.volume}`;
+  return `${data.length}#${first.time}#${first.close}#${last.time}`;
 };
 
-/**
- * Lookup identity for one indicator over one dataset: the dataset signature plus
- * the indicator id and params.
- */
+const buildClosedKey = (data: ChartDataPoint[]): string => {
+  if (data.length <= 1) return "empty";
+  const first = data[0];
+  const last = data.at(-2);
+  if (first === undefined || last === undefined) return "empty";
+  return `${data.length - 1}#${first.time}#${first.close}#${last.time}#${last.open}#${last.high}#${last.low}#${last.close}#${last.volume}`;
+};
+
 const buildLookupKey = (indicatorId: string, paramsKey: string, datasetKey: string): string =>
   `${indicatorId}#${paramsKey}#${datasetKey}`;
 
-interface CacheSlot {
-  readonly entry: IndicatorRenderEntry;
-  readonly datasetKey: string;
-  readonly points: number;
+interface SeriesBase {
+  closedKey: string;
+  tailSignature: string;
+  hasTail: boolean;
 }
 
-/**
- * One LRU keyed by dataset signature, not array identity, so a re-created candle
- * array reuses the same entries. Bounded two ways: by entry count and by the
- * total number of retained points, because a handful of 10k-bar generations
- * already outweighs the arrays the chart is drawing.
- *
- * `datasetBySlot` records the dataset each mounted hook renders. Any cached
- * generation no mounted slot renders is dead weight: a symbol, interval, or
- * pagination change drops it immediately instead of ageing it out through the LRU.
- */
+interface BandSeriesState extends SeriesBase {
+  kind: "band";
+  prefix: BandIndicatorDataPoint[];
+}
+
+interface LineSeriesState extends SeriesBase {
+  kind: "line" | "histogram";
+  prefix: IndicatorDataPoint[];
+}
+
+type SeriesState = BandSeriesState | LineSeriesState;
+
+interface CacheSlot {
+  entry: IndicatorRenderEntry;
+  readonly datasetKey: string;
+  points: number;
+  series: SeriesState;
+}
+
 const entriesByKey = new Map<string, CacheSlot>();
 const pointsByDataset = new Map<string, number>();
-const datasetBySlot = new Map<object, string>();
+const datasetRefCounts = new Map<string, number>();
 
 let cachedPoints = 0;
 
@@ -78,7 +123,6 @@ const dropDataset = (datasetKey: string): void => {
   for (const cacheKey of doomed) dropEntry(cacheKey);
 };
 
-/** Oldest first, never the entry just written. */
 const overBudget = (): boolean =>
   entriesByKey.size > MAX_CACHE_ENTRIES || cachedPoints > MAX_CACHE_POINTS;
 
@@ -90,34 +134,66 @@ const evictToBudget = (): void => {
   }
 };
 
-const cacheEntry = (cacheKey: string, entry: IndicatorRenderEntry, datasetKey: string): void => {
+const cacheEntry = (
+  cacheKey: string,
+  entry: IndicatorRenderEntry,
+  datasetKey: string,
+  series: SeriesState,
+): void => {
   const points = entry.data.length;
-  // A single series larger than the whole budget is drawn but never retained.
   if (points > MAX_CACHE_POINTS) return;
   if (entriesByKey.has(cacheKey)) dropEntry(cacheKey);
-  entriesByKey.set(cacheKey, { entry, datasetKey, points });
+  entriesByKey.set(cacheKey, { entry, datasetKey, points, series });
   pointsByDataset.set(datasetKey, (pointsByDataset.get(datasetKey) ?? 0) + points);
   cachedPoints += points;
   evictToBudget();
 };
 
-const pruneDeadDatasets = (): void => {
-  if (pointsByDataset.size === 0) return;
-  const live = new Set(datasetBySlot.values());
-  for (const datasetKey of Array.from(pointsByDataset.keys())) {
-    if (live.has(datasetKey)) continue;
-    dropDataset(datasetKey);
+const touchCached = (cacheKey: string, slot: CacheSlot): void => {
+  entriesByKey.delete(cacheKey);
+  entriesByKey.set(cacheKey, slot);
+};
+
+const replaceCachedEntry = (
+  cacheKey: string,
+  slot: CacheSlot,
+  entry: IndicatorRenderEntry,
+  series: SeriesState,
+): void => {
+  const nextPoints = entry.data.length;
+  const delta = nextPoints - slot.points;
+  if (delta !== 0) {
+    cachedPoints += delta;
+    const total = (pointsByDataset.get(slot.datasetKey) ?? 0) + delta;
+    if (total > 0) pointsByDataset.set(slot.datasetKey, total);
+    else pointsByDataset.delete(slot.datasetKey);
+    slot.points = nextPoints;
   }
+  slot.entry = entry;
+  slot.series = series;
+  touchCached(cacheKey, slot);
+  if (slot.points > MAX_CACHE_POINTS) {
+    dropEntry(cacheKey);
+    return;
+  }
+  evictToBudget();
 };
 
-/** Pin a slot to the dataset it renders; every other dataset is released. */
-const bindSlotDataset = (slot: object, datasetKey: string): void => {
-  if (datasetBySlot.get(slot) === datasetKey) return;
-  datasetBySlot.set(slot, datasetKey);
-  pruneDeadDatasets();
+/** Owned only by committed effect lifetimes, never by an abandoned render. */
+const retainDataset = (datasetKey: string): void => {
+  datasetRefCounts.set(datasetKey, (datasetRefCounts.get(datasetKey) ?? 0) + 1);
 };
 
-/** Whole-input identity that excludes the per-tick OHLCV of the open candle. */
+const releaseDataset = (datasetKey: string): void => {
+  const next = (datasetRefCounts.get(datasetKey) ?? 0) - 1;
+  if (next > 0) {
+    datasetRefCounts.set(datasetKey, next);
+    return;
+  }
+  datasetRefCounts.delete(datasetKey);
+  dropDataset(datasetKey);
+};
+
 const describeInputs = (activeIndicators: ActiveIndicator[], data: ChartDataPoint[]): string => {
   const first = data[0];
   const last = data.at(-1);
@@ -132,11 +208,154 @@ const describeInputs = (activeIndicators: ActiveIndicator[], data: ChartDataPoin
   return `${data.length}|${firstTime}|${firstClose}|${lastTime}|${indicatorPart}`;
 };
 
-/** The only part of the dataset that changes between ticks. */
 const lastCandleSignature = (data: ChartDataPoint[]): string => {
   const last = data.at(-1);
   if (last === undefined) return "";
   return `${last.time}|${last.open}|${last.high}|${last.low}|${last.close}|${last.volume}`;
+};
+
+interface DatasetSlice {
+  data: ChartDataPoint[];
+  closedKey: string;
+  forming: ChartDataPoint | undefined;
+  signature: string;
+  datasetKey: string;
+}
+
+const sliceDataset = (data: ChartDataPoint[], datasetKey: string): DatasetSlice => {
+  return {
+    data,
+    closedKey: buildClosedKey(data),
+    forming: data.at(-1),
+    signature: lastCandleSignature(data),
+    datasetKey,
+  };
+};
+
+const metaFor = (lookupKey: string, signature: string): IndicatorDataMeta => ({
+  cacheKey: `${lookupKey}#${signature}`,
+});
+
+const replayWindow = (indicator: ActiveIndicator, data: ChartDataPoint[]): ChartDataPoint[] => {
+  if (RECURSIVE_INDICATORS.has(getIndicatorBaseId(indicator.instanceId))) return data;
+  return data.length > TAIL_REPLAY_BARS ? data.slice(-TAIL_REPLAY_BARS) : data;
+};
+
+const resolveBandEntry = (
+  indicator: ActiveIndicator,
+  slice: DatasetSlice,
+  lookupKey: string,
+): IndicatorRenderEntry | null => {
+  const cached = entriesByKey.get(lookupKey);
+  const cachedSeries = cached?.series;
+  if (
+    cached !== undefined &&
+    cachedSeries !== undefined &&
+    cachedSeries.kind === "band" &&
+    cachedSeries.closedKey === slice.closedKey
+  ) {
+    if (cachedSeries.tailSignature === slice.signature) {
+      touchCached(lookupKey, cached);
+      return cached.entry;
+    }
+
+    const tailResult = calculateBandIndicator(indicator, replayWindow(indicator, slice.data));
+    const tailLast = tailResult?.at(-1);
+    const tail =
+      slice.forming !== undefined && tailLast !== undefined && tailLast.time === slice.forming.time
+        ? tailLast
+        : undefined;
+
+    const lostTail = cachedSeries.hasTail ? tail === undefined : tail !== undefined;
+    if (!lostTail) {
+      const meta = metaFor(lookupKey, slice.signature);
+      const data = tail === undefined ? cachedSeries.prefix : [...cachedSeries.prefix, tail];
+      const entry: IndicatorRenderEntry = { type: "band", data, meta };
+      const series: BandSeriesState = { ...cachedSeries, tailSignature: slice.signature };
+      replaceCachedEntry(lookupKey, cached, entry, series);
+      return entry;
+    }
+  }
+
+  const full = calculateBandIndicator(indicator, slice.data);
+  if (full === null || full === undefined || full.length === 0) return null;
+  const last = full.at(-1);
+  const hasTail =
+    slice.forming !== undefined && last !== undefined && last.time === slice.forming.time;
+  const prefix = hasTail ? full.slice(0, -1) : full;
+  const series: BandSeriesState = {
+    kind: "band",
+    closedKey: slice.closedKey,
+    tailSignature: slice.signature,
+    hasTail,
+    prefix,
+  };
+  const entry: IndicatorRenderEntry = {
+    type: "band",
+    data: full,
+    meta: metaFor(lookupKey, slice.signature),
+  };
+  cacheEntry(lookupKey, entry, slice.datasetKey, series);
+  return entry;
+};
+
+const resolveLineEntry = (
+  indicator: ActiveIndicator,
+  slice: DatasetSlice,
+  lookupKey: string,
+): IndicatorRenderEntry | null => {
+  const outputKind = indicator.config.output === "histogram" ? "histogram" : "line";
+  const cached = entriesByKey.get(lookupKey);
+  const cachedSeries = cached?.series;
+  if (
+    cached !== undefined &&
+    cachedSeries !== undefined &&
+    cachedSeries.kind === outputKind &&
+    cachedSeries.closedKey === slice.closedKey
+  ) {
+    if (cachedSeries.tailSignature === slice.signature) {
+      touchCached(lookupKey, cached);
+      return cached.entry;
+    }
+
+    const tailResult = calculateLineIndicator(indicator, replayWindow(indicator, slice.data));
+    const tailLast = tailResult?.at(-1);
+    const tail =
+      slice.forming !== undefined && tailLast !== undefined && tailLast.time === slice.forming.time
+        ? tailLast
+        : undefined;
+
+    const lostTail = cachedSeries.hasTail ? tail === undefined : tail !== undefined;
+    if (!lostTail) {
+      const meta = metaFor(lookupKey, slice.signature);
+      const data = tail === undefined ? cachedSeries.prefix : [...cachedSeries.prefix, tail];
+      const entry: IndicatorRenderEntry = { type: outputKind, data, meta };
+      const series: LineSeriesState = { ...cachedSeries, tailSignature: slice.signature };
+      replaceCachedEntry(lookupKey, cached, entry, series);
+      return entry;
+    }
+  }
+
+  const full = calculateLineIndicator(indicator, slice.data);
+  if (full === null || full === undefined || full.length === 0) return null;
+  const last = full.at(-1);
+  const hasTail =
+    slice.forming !== undefined && last !== undefined && last.time === slice.forming.time;
+  const prefix = hasTail ? full.slice(0, -1) : full;
+  const series: LineSeriesState = {
+    kind: outputKind,
+    closedKey: slice.closedKey,
+    tailSignature: slice.signature,
+    hasTail,
+    prefix,
+  };
+  const entry: IndicatorRenderEntry = {
+    type: outputKind,
+    data: full,
+    meta: metaFor(lookupKey, slice.signature),
+  };
+  cacheEntry(lookupKey, entry, slice.datasetKey, series);
+  return entry;
 };
 
 const buildEntries = (
@@ -146,8 +365,7 @@ const buildEntries = (
 ): Map<string, IndicatorRenderEntry> => {
   if (data.length === 0) return EMPTY_ENTRIES;
 
-  const signature = lastCandleSignature(data);
-
+  const slice = sliceDataset(data, datasetKey);
   const results = new Map<string, IndicatorRenderEntry>();
 
   for (const indicator of activeIndicators) {
@@ -155,45 +373,10 @@ const buildEntries = (
 
     const paramsKey = buildParamsKey(indicator.params);
     const lookupKey = buildLookupKey(indicator.instanceId, paramsKey, datasetKey);
-
-    const cached = entriesByKey.get(lookupKey);
-    if (cached !== undefined) {
-      // Bump to front (re-insert to maintain LRU order)
-      entriesByKey.delete(lookupKey);
-      entriesByKey.set(lookupKey, cached);
-      results.set(indicator.instanceId, cached.entry);
-      continue;
-    }
-
-    const meta: IndicatorDataMeta = {
-      // Content version: the overlay re-applies when the open candle moves.
-      cacheKey: `${lookupKey}#${signature}`,
-    };
-
-    if (isBandIndicator(indicator.instanceId)) {
-      const bandData = calculateBandIndicator(indicator, data);
-      if (bandData === null || bandData === undefined || bandData.length === 0) continue;
-
-      const entry: IndicatorRenderEntry = {
-        type: "band",
-        data: bandData,
-        meta,
-      };
-      results.set(indicator.instanceId, entry);
-      cacheEntry(lookupKey, entry, datasetKey);
-      continue;
-    }
-
-    const lineData = calculateLineIndicator(indicator, data);
-    if (lineData === null || lineData === undefined || lineData.length === 0) continue;
-
-    const entry: IndicatorRenderEntry = {
-      type: indicator.config.output === "histogram" ? "histogram" : "line",
-      data: lineData,
-      meta,
-    };
-    results.set(indicator.instanceId, entry);
-    cacheEntry(lookupKey, entry, datasetKey);
+    const entry = isBandIndicator(indicator.instanceId)
+      ? resolveBandEntry(indicator, slice, lookupKey)
+      : resolveLineEntry(indicator, slice, lookupKey);
+    if (entry !== null) results.set(indicator.instanceId, entry);
   }
 
   return results;
@@ -214,11 +397,6 @@ export interface DeferredJob {
   data: ChartDataPoint[];
 }
 
-/**
- * Marks the decisions taken while rendering, keyed by a per-hook slot object.
- * A tick only moves the open candle, so the committed series is returned as-is
- * and the recompute is queued for the next painted frame.
- */
 const committedBySlot = new WeakMap<object, CommittedEntries>();
 const deferredJobs = new Map<object, DeferredJob>();
 const frameListeners = new Set<() => void>();
@@ -228,14 +406,11 @@ let frameVersion = 0;
 
 const flushFrame = (): void => {
   frameId = 0;
-  // Detach the queued jobs before recomputing: a throwing indicator must not keep
-  // a 10k-bar dataset reachable, and the frame must still notify its listeners.
   const jobs = Array.from(deferredJobs);
   deferredJobs.clear();
 
   try {
     for (const [slot, job] of jobs) {
-      bindSlotDataset(slot, job.datasetKey);
       committedBySlot.set(slot, {
         inputsKey: job.inputsKey,
         signature: job.signature,
@@ -254,17 +429,11 @@ const scheduleFrame = (): void => {
   frameId = requestAnimationFrame(flushFrame);
 };
 
-/** Queue the per-slot recompute and make sure a frame is pending. */
 const scheduleDeferredJob = (slot: object, job: DeferredJob): void => {
   deferredJobs.set(slot, job);
   scheduleFrame();
 };
 
-/**
- * Drop a slot's queued job before its frame runs. Once no job remains the frame
- * has nothing to paint, so cancel it instead of retaining the dataset until the
- * tab becomes visible again.
- */
 const disposeDeferredJob = (slot: object): void => {
   deferredJobs.delete(slot);
   if (deferredJobs.size === 0 && frameId !== 0) {
@@ -290,18 +459,20 @@ export const useIndicatorData = (activeIndicators: ActiveIndicator[], data: Char
     return () => {
       disposeDeferredJob(slot);
       committedBySlot.delete(slot);
-      datasetBySlot.delete(slot);
-      pruneDeadDatasets();
     };
   }, [slot]);
 
   const datasetKey = buildDatasetKey(data);
+
+  useEffect(() => {
+    retainDataset(datasetKey);
+    return () => {
+      releaseDataset(datasetKey);
+    };
+  }, [datasetKey]);
+
   const inputsKey = describeInputs(activeIndicators, data);
   const signature = lastCandleSignature(data);
-
-  // The dataset this render draws is the slot's live one; older generations drop.
-  bindSlotDataset(slot, datasetKey);
-
   const committed = committedBySlot.get(slot);
 
   if (committed === undefined || committed.inputsKey !== inputsKey) {

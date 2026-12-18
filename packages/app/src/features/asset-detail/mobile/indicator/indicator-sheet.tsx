@@ -20,14 +20,25 @@ interface IndicatorSheetProps {
   onRemoveIndicator: (indicatorId: string) => void;
 }
 
-export function IndicatorSheet({
-  open,
+interface IndicatorSheetBodyProps extends Omit<IndicatorSheetProps, "open"> {
+  category: IndicatorCategory;
+  onCategoryChange: (category: IndicatorCategory) => void;
+}
+
+export function IndicatorSheet({ open, ...props }: IndicatorSheetProps) {
+  const [category, setCategory] = useState<IndicatorCategory>("active");
+  if (!open) return null;
+  return <IndicatorSheetBody {...props} category={category} onCategoryChange={setCategory} />;
+}
+
+function IndicatorSheetBody({
   onOpenChange,
   activeIndicators,
   onAddIndicator,
   onRemoveIndicator,
-}: IndicatorSheetProps) {
-  const [category, setCategory] = useState<IndicatorCategory>("active");
+  category,
+  onCategoryChange,
+}: IndicatorSheetBodyProps) {
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [configuring, setConfiguring] = useState(false);
@@ -37,20 +48,8 @@ export function IndicatorSheet({
   const trimmedQuery = query.trim();
   const isSettings = configuring && selectedIndicator !== null;
 
-  const handleOpenChange = useCallback(
-    (next: boolean) => {
-      if (!next) {
-        setQuery("");
-        setSelectedId(null);
-        setConfiguring(false);
-      }
-      onOpenChange(next);
-    },
-    [onOpenChange],
-  );
-
   const selectCategory = (next: IndicatorCategory): void => {
-    setCategory(next);
+    onCategoryChange(next);
     setQuery("");
     setSelectedId(null);
     setConfiguring(false);
@@ -81,8 +80,8 @@ export function IndicatorSheet({
 
   return (
     <MobileSheet
-      open={open}
-      onOpenChange={handleOpenChange}
+      open
+      onOpenChange={onOpenChange}
       title={isSettings ? selectedIndicator.name : "Indicators"}
       titleClassName="text-[1.0625rem] leading-tight tracking-(--tracking-title)"
       description={`${activeIndicators.length} active`}

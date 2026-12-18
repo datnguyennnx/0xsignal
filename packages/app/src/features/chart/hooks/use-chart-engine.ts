@@ -148,7 +148,7 @@ export const useChartEngine = ({
   // The container can be remounted (e.g. fullscreen toggle) while the ref
   // object stays identical, so the actual element has to be tracked.
   const activeElementRef = useRef<HTMLDivElement | null>(null);
-  const teardownRef = useRef<(() => void) | null>(null);
+  const teardownRef = useRef<((resetResult: boolean) => void) | null>(null);
 
   useEffect(() => {
     loadMoreCallbackRef.current = onLoadMore;
@@ -162,7 +162,8 @@ export const useChartEngine = ({
     priceFormatRef.current = priceFormat;
   }, [priceFormat]);
 
-  const initChart = useCallback((container: HTMLDivElement) => {
+  const initChart = useCallback((container: HTMLDivElement): ((resetResult: boolean) => void) => {
+    let unlockTimer: ReturnType<typeof setTimeout> | null = null;
     const initialTheme = getChartTheme();
     const colors = initialTheme.colors;
     const grid = colors["--data-grid"];
@@ -286,7 +287,8 @@ export const useChartEngine = ({
           isLoadingMoreRef.current = false;
         });
       } else {
-        setTimeout(() => {
+        unlockTimer = setTimeout(() => {
+          unlockTimer = null;
           isLoadingMoreRef.current = false;
         }, CHART_LOAD_MORE_UNLOCK_MS);
       }
@@ -344,7 +346,11 @@ export const useChartEngine = ({
 
     chart.subscribeClick(handlePriceClick);
 
-    return () => {
+    return (resetResult: boolean) => {
+      if (unlockTimer !== null) {
+        clearTimeout(unlockTimer);
+        unlockTimer = null;
+      }
       chart.timeScale().unsubscribeVisibleLogicalRangeChange(handleVisibleRangeChange);
       chart.unsubscribeCrosshairMove(handleCrosshairMove);
       chart.unsubscribeClick(handlePriceClick);
@@ -353,7 +359,8 @@ export const useChartEngine = ({
       candlestickSeriesRef.current = null;
       volumeSeriesRef.current = null;
       hoveredCandleRef.current = null;
-      setChartResult({ chart: null, candlestickSeries: null, volumeSeries: null });
+      isLoadingMoreRef.current = false;
+      if (resetResult) setChartResult({ chart: null, candlestickSeries: null, volumeSeries: null });
     };
   }, []);
 
@@ -364,13 +371,13 @@ export const useChartEngine = ({
     chartRef.current?.applyOptions({ handleScroll: { vertTouchDrag: !isMobile } });
   }, [isMobile]);
 
-  // Runs after every commit: re-initializes the engine when the container
-  // element itself changes (remount), tearing the previous chart down first.
+  // Runs after every commit to notice a container element swap; the element
+  // identity check gates the actual teardown and re-init work.
   useEffect(() => {
     const container = containerRef.current;
-    if (container === activeElementRef.current && teardownRef.current !== null) return;
+    if (container === activeElementRef.current) return;
 
-    teardownRef.current?.();
+    teardownRef.current?.(true);
     teardownRef.current = null;
     activeElementRef.current = container;
 
@@ -380,9 +387,10 @@ export const useChartEngine = ({
 
   useEffect(() => {
     return () => {
-      teardownRef.current?.();
+      const teardown = teardownRef.current;
       teardownRef.current = null;
       activeElementRef.current = null;
+      teardown?.(false);
     };
   }, []);
 

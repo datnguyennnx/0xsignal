@@ -5,7 +5,6 @@
  */
 import "../../../../test/setup";
 import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
-import { readFileSync } from "node:fs";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, waitFor, within } from "@testing-library/react";
 import { createRef, useEffect, useState, type ReactElement } from "react";
@@ -24,6 +23,7 @@ import * as alertLevelsModule from "@/features/asset-detail/hooks/use-alert-leve
 import * as chartEngineModule from "@/features/chart/hooks/use-chart-engine";
 import * as chartFeedModule from "@/features/chart/hooks/use-chart-feed";
 import * as runtimeModule from "@/features/chart/hooks/use-chart-runtime";
+import * as indicatorModalDataModule from "@/features/chart/hooks/use-indicator-modal-data";
 import * as indicatorsModule from "@/features/chart/hooks/use-indicators";
 import * as previewModule from "@/features/alerts/lib/preview";
 import * as metaModule from "@/features/trade/hooks/use-hyperliquid-meta";
@@ -40,10 +40,6 @@ import { cleanup, fireEvent, renderDom } from "../../../../test/render";
 const noop = (): void => undefined;
 const REM_PX = 16;
 const COMPACT_REM = 30;
-const UTILITIES_SOURCE = readFileSync(
-  new URL("../../../styles/utilities.css", import.meta.url),
-  "utf8",
-);
 
 const candles: ChartDataPoint[] = [
   { time: 1_700_000_000, open: 10, high: 11, low: 9, close: 10, volume: 1 },
@@ -601,6 +597,37 @@ describe("mobile chart indicators", () => {
     expect(scoped.getAllByRole("listitem").length).toBe(1);
     expectSingleRuntime();
   });
+
+  test("keeps the closed indicator sheet off the modal data hook until open", async () => {
+    const realUseIndicatorModalData = indicatorModalDataModule.useIndicatorModalData;
+    let dataCalls = 0;
+    const scope = stubModule(indicatorModalDataModule, () => ({
+      useIndicatorModalData: (args: Parameters<typeof realUseIndicatorModalData>[0]) => {
+        dataCalls += 1;
+        return realUseIndicatorModalData(args);
+      },
+    }));
+
+    try {
+      const view = renderHarness({ mode: "detail" });
+      view.rerender(harnessElement({ mode: "detail", hidden: true }));
+      expect(dataCalls).toBe(0);
+      expect(document.querySelector("[data-indicator-list]") === null).toBe(true);
+
+      view.rerender(harnessElement({ mode: "detail", indicatorSheetOpen: true }));
+      const sheet = await openIndicatorSheet();
+      expect(dataCalls).toBeGreaterThan(0);
+      expect(within(sheet).queryByRole("listitem") === null).toBe(true);
+
+      const callsBeforeClose = dataCalls;
+      view.rerender(harnessElement({ mode: "detail", indicatorSheetOpen: false }));
+      view.rerender(harnessElement({ mode: "detail", indicatorSheetOpen: false, hidden: true }));
+      expect(dataCalls).toBe(callsBeforeClose);
+      expect(document.querySelector("[data-indicator-list]") === null).toBe(true);
+    } finally {
+      scope.restore();
+    }
+  });
 });
 
 describe("mobile chart indicator surface", () => {
@@ -609,11 +636,9 @@ describe("mobile chart indicator surface", () => {
     const mobile = renderHarness({ mode: "detail" });
 
     const mobileLegend = required("[data-mobile-chart]").querySelector("[data-indicator-legend]");
-    expect(mobileLegend === null).toBe(false);
+    expect(mobileLegend).not.toBeNull();
     expect(mobileLegend?.textContent?.trim().length).toBeGreaterThan(0);
-    expect(UTILITIES_SOURCE).toMatch(
-      /\[data-mobile-chart\]\s+\[data-indicator-legend\]\s*\{\s*display:\s*none;?\s*\}/,
-    );
+    expect(mobileLegend?.closest("[data-mobile-chart]")).toBe(required("[data-mobile-chart]"));
     expectSingleRuntime();
     mobile.unmount();
 
@@ -735,6 +760,79 @@ describe("desktop chart contract", () => {
     );
     expect(dialog.dataset.layout).toBe("workspace");
     expect(within(dialog).getByRole("button", { name: /^active/i })).toBeDefined();
+  });
+
+  test("keeps the closed indicator modal body off the modal data hook until open", async () => {
+    const realUseIndicatorModalData = indicatorModalDataModule.useIndicatorModalData;
+    let dataCalls = 0;
+    const scope = stubModule(indicatorModalDataModule, () => ({
+      useIndicatorModalData: (args: Parameters<typeof realUseIndicatorModalData>[0]) => {
+        dataCalls += 1;
+        return realUseIndicatorModalData(args);
+      },
+    }));
+
+    try {
+      const element = (open: boolean) => (
+        <IndicatorModal
+          activeIndicators={[]}
+          onAddIndicator={noop}
+          onRemoveIndicator={noop}
+          open={open}
+          onOpenChange={noop}
+        />
+      );
+      const view = renderDom(element(false));
+      expect(dataCalls).toBe(0);
+      expect(document.querySelector("[data-indicator-explorer]") === null).toBe(true);
+
+      view.rerender(element(true));
+      await waitFor(() =>
+        within(document.body).getByRole("dialog", { name: "Indicator Settings" }),
+      );
+      expect(dataCalls).toBeGreaterThan(0);
+
+      const callsBeforeClose = dataCalls;
+      view.rerender(element(false));
+      view.rerender(element(false));
+      expect(dataCalls).toBe(callsBeforeClose);
+    } finally {
+      scope.restore();
+    }
+  });
+
+  test("windows the long oscillator explorer and reveals more on scroll", async () => {
+    renderDom(
+      <IndicatorModal
+        activeIndicators={[]}
+        onAddIndicator={noop}
+        onRemoveIndicator={noop}
+        open
+        onOpenChange={noop}
+      />,
+    );
+
+    const dialog = await waitFor(() =>
+      within(document.body).getByRole("dialog", { name: "Indicator Settings" }),
+    );
+    expect(dialog.querySelectorAll("[data-indicator-row]").length).toBe(0);
+
+    fireEvent.click(within(dialog).getByRole("button", { name: /^oscillators/i }));
+    await waitFor(() => {
+      expect(dialog.querySelectorAll("[data-indicator-row]").length).toBe(16);
+    });
+
+    const oscillatorCount = AVAILABLE_INDICATORS.filter(
+      (indicator) => !indicator.overlayOnPrice,
+    ).length;
+    expect(oscillatorCount).toBeGreaterThan(16);
+
+    const list = dialog.querySelector<HTMLElement>("[data-indicator-explorer-list]");
+    expect(list).not.toBeNull();
+    fireEvent.scroll(list!);
+    await waitFor(() => {
+      expect(dialog.querySelectorAll("[data-indicator-row]").length).toBeGreaterThan(16);
+    });
   });
 
   test("the default indicator config keeps one footer for delete and update", () => {

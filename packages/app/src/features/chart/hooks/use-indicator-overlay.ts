@@ -27,6 +27,8 @@ interface IndicatorSeriesRef {
   indicatorId: string;
   /** Points the series currently shows; drives the update-vs-setData decision. */
   previousData?: readonly IndicatorDataPoint[];
+  /** Content version of `previousData`; the prefix before the last `#` names the closed generation. */
+  previousKey?: string;
 }
 
 interface BandPrimitiveRef {
@@ -49,26 +51,38 @@ export interface BandConversionCacheEntry {
 const sameBandPoint = (a: BandIndicatorDataPoint, b: BandIndicatorDataPoint): boolean =>
   a.time === b.time && a.upper === b.upper && a.middle === b.middle && a.lower === b.lower;
 
-// Reuse the converted array when the dataset only moved at its tail; a mid-series
-// edit, identity change, or dropped timestamps all force a full rebuild.
+const keyPrefix = (cacheKey: string): string => {
+  const separator = cacheKey.lastIndexOf("#");
+  return separator === -1 ? cacheKey : cacheKey.slice(0, separator);
+};
+
 export const updateBandConversion = (
   cached: BandConversionCacheEntry | undefined,
   cacheKey: string,
   source: readonly BandIndicatorDataPoint[],
+  prefixTrusted = false,
 ): UtcDated<BandIndicatorDataPoint>[] => {
   const rebuild = (): UtcDated<BandIndicatorDataPoint>[] => toUtcTimestamps(source);
-  if (cached === undefined || cached.cacheKey !== cacheKey) return rebuild();
+  if (cached === undefined) return rebuild();
+  if (
+    cached.cacheKey !== cacheKey &&
+    (!prefixTrusted || keyPrefix(cached.cacheKey) !== keyPrefix(cacheKey))
+  ) {
+    return rebuild();
+  }
   const { converted, source: previous } = cached;
   // Dropped non-finite timestamps break index alignment, so never reuse then.
   if (converted.length !== previous.length) return rebuild();
   const appended = source.length === previous.length + 1;
   if (!appended && source.length !== previous.length) return rebuild();
-  const stable = appended ? previous.length : previous.length - 1;
-  for (let i = 0; i < stable; i++) {
-    const before = previous[i];
-    const after = source[i];
-    if (before === undefined || after === undefined || !sameBandPoint(before, after)) {
-      return rebuild();
+  if (!prefixTrusted) {
+    const stable = appended ? previous.length : previous.length - 1;
+    for (let i = 0; i < stable; i++) {
+      const before = previous[i];
+      const after = source[i];
+      if (before === undefined || after === undefined || !sameBandPoint(before, after)) {
+        return rebuild();
+      }
     }
   }
   const last = source.at(-1);
@@ -176,9 +190,38 @@ export const syncSeriesData = (
 };
 
 /** Sync the series and remember what it now shows for the next tick. */
-const applyIndicatorData = (ref: IndicatorSeriesRef, data: readonly IndicatorDataPoint[]): void => {
-  syncSeriesData(ref.series, ref.previousData, data);
+const applyIndicatorData = (
+  ref: IndicatorSeriesRef,
+  data: readonly IndicatorDataPoint[],
+  cacheKey: string,
+): void => {
+  const previous = ref.previousData;
+  const previousKey = ref.previousKey;
+  const previousLast = previous?.at(-1);
+  const nextLast = data.at(-1);
+
+  if (
+    previous !== undefined &&
+    previousKey !== undefined &&
+    previousKey !== cacheKey &&
+    keyPrefix(previousKey) === keyPrefix(cacheKey) &&
+    previous.length === data.length &&
+    previousLast !== undefined &&
+    nextLast !== undefined &&
+    previousLast.time === nextLast.time
+  ) {
+    if (previousLast.value !== nextLast.value) {
+      const converted = toUtcTimestamps([nextLast])[0];
+      if (converted !== undefined) ref.series.update(converted);
+    }
+    ref.previousData = data;
+    ref.previousKey = cacheKey;
+    return;
+  }
+
+  syncSeriesData(ref.series, previous, data);
   ref.previousData = data;
+  ref.previousKey = cacheKey;
 };
 
 export const useIndicatorOverlay = ({
@@ -294,7 +337,7 @@ export const useIndicatorOverlay = ({
         lineSeriesRefs.current.set(instanceId, seriesRef);
       }
       if (color !== undefined) seriesRef.series.applyOptions({ color });
-      applyIndicatorData(seriesRef, data.data);
+      applyIndicatorData(seriesRef, data.data, data.meta.cacheKey);
     },
     [chart],
   );
@@ -303,7 +346,17 @@ export const useIndicatorOverlay = ({
     (instanceId: string, data: IndicatorRenderEntry, color?: string) => {
       if (data.type !== "band") return;
       let bandRef = bandPrimitiveRefs.current.get(instanceId);
-      const bandData = updateBandConversion(bandRef?.conversion, data.meta.cacheKey, data.data);
+      const previousCacheKey = bandRef?.conversion?.cacheKey;
+      const prefixTrusted =
+        previousCacheKey !== undefined &&
+        previousCacheKey !== data.meta.cacheKey &&
+        keyPrefix(previousCacheKey) === keyPrefix(data.meta.cacheKey);
+      const bandData = updateBandConversion(
+        bandRef?.conversion,
+        data.meta.cacheKey,
+        data.data,
+        prefixTrusted,
+      );
       const first = bandData[0];
       const last = bandData.at(-1);
       if (first === undefined || last === undefined) return;
@@ -393,7 +446,7 @@ export const useIndicatorOverlay = ({
       }
       if (color !== undefined) seriesRef.series.applyOptions({ color });
 
-      applyIndicatorData(seriesRef, data.data);
+      applyIndicatorData(seriesRef, data.data, data.meta.cacheKey);
     },
     [chart],
   );

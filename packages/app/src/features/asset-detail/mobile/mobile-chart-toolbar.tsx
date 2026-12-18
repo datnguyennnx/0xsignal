@@ -1,7 +1,11 @@
 import { memo } from "react";
 import { cn } from "cn";
 import { Picker } from "@/components/ui/picker";
-import { ALL_INTERVALS } from "@/features/chart/utils/constants";
+import {
+  MOBILE_MORE_INTERVALS,
+  MOBILE_PRESET_INTERVALS,
+  isMobilePresetInterval,
+} from "@/features/chart/utils/constants";
 
 interface MobileChartToolbarProps {
   interval: string;
@@ -9,14 +13,6 @@ interface MobileChartToolbarProps {
   volumeVisible: boolean;
   onToggleVolume: () => void;
 }
-
-const PRESET_INTERVAL_VALUES = new Set(["15m", "1h", "4h", "1d"]);
-const PRESET_INTERVAL_OPTIONS = ALL_INTERVALS.filter((option) =>
-  PRESET_INTERVAL_VALUES.has(option.value),
-);
-const MORE_INTERVAL_OPTIONS = ALL_INTERVALS.filter(
-  (option) => !PRESET_INTERVAL_VALUES.has(option.value),
-);
 
 const CHIP_CLASS =
   "hit-area motion-control inline-flex h-[2.125rem] min-w-(--hit-min) shrink-0 items-center justify-center gap-0.5 rounded-chip px-1 type-control font-medium tabular-nums select-none active:bg-(--state-hover-fill)";
@@ -66,13 +62,13 @@ export const MobileChartToolbar = memo(function MobileChartToolbar({
   volumeVisible,
   onToggleVolume,
 }: MobileChartToolbarProps) {
-  const isPreset = PRESET_INTERVAL_VALUES.has(interval);
+  const isPreset = isMobilePresetInterval(interval);
 
   return (
     <div data-mobile-chart-toolbar className="flex w-full min-w-0 shrink-0 flex-col">
       <div className="flex min-h-(--hit-min) min-w-0 flex-wrap items-center gap-x-0.5 gap-y-2 px-1">
         <fieldset aria-label="Chart interval" className="flex items-center gap-0.5">
-          {PRESET_INTERVAL_OPTIONS.map((option) => (
+          {MOBILE_PRESET_INTERVALS.map((option) => (
             <button
               key={option.value}
               type="button"
@@ -88,7 +84,7 @@ export const MobileChartToolbar = memo(function MobileChartToolbar({
           <Picker
             label="More intervals"
             value={isPreset ? "" : interval}
-            options={MORE_INTERVAL_OPTIONS}
+            options={MOBILE_MORE_INTERVALS}
             onChange={onIntervalChange}
             presentation="choice"
             placeholder="More"

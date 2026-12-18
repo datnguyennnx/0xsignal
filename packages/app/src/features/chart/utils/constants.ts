@@ -24,4 +24,23 @@ export const DEFAULT_INTERVALS = ALL_INTERVALS.filter((interval) =>
   DEFAULT_INTERVAL_VALUES.has(interval.value),
 );
 
+/** The mobile chart chips; the rest sit behind More. */
+const MOBILE_PRESET_INTERVAL_VALUES: ReadonlySet<string> = new Set([
+  "15m",
+  DEFAULT_INTERVAL,
+  "4h",
+  "1d",
+]);
+
+export const MOBILE_PRESET_INTERVALS = ALL_INTERVALS.filter((interval) =>
+  MOBILE_PRESET_INTERVAL_VALUES.has(interval.value),
+);
+
+export const MOBILE_MORE_INTERVALS = ALL_INTERVALS.filter(
+  (interval) => !MOBILE_PRESET_INTERVAL_VALUES.has(interval.value),
+);
+
+export const isMobilePresetInterval = (interval: string): boolean =>
+  MOBILE_PRESET_INTERVAL_VALUES.has(interval);
+
 export const getVolumePaneHeight = (): number => remToPx(6.25);

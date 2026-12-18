@@ -1,14 +1,26 @@
 /// <reference types="bun-types" />
 import { describe, expect, test } from "bun:test";
 
+import type { UTCTimestamp } from "lightweight-charts";
+
 import type { ChartDataPoint } from "@0xsignal/shared";
 
-import { toUtcTimestamps } from "../lib/time";
+import { isUtcTimestamp, toUtcTimestamps, type UtcDated } from "../lib/time";
 import { toLastUtcPoint } from "./use-chart-data";
 
 const TIMEFRAME_SEC = 60;
 const FIRST_CANDLE_SEC = 1_000_020;
 const BAR_COUNT = 10_000;
+
+const utcTimestamp = (seconds: number): UTCTimestamp => {
+  if (!isUtcTimestamp(seconds)) throw new Error(`invalid fixture timestamp: ${seconds}`);
+  return seconds;
+};
+
+const asUtcPoint = (point: ChartDataPoint): UtcDated<ChartDataPoint> => ({
+  ...point,
+  time: utcTimestamp(point.time),
+});
 
 const series = (count: number): ChartDataPoint[] =>
   Array.from({ length: count }, (_, index) => ({
@@ -21,20 +33,20 @@ const series = (count: number): ChartDataPoint[] =>
   }));
 
 describe("useChartData conversion shape", () => {
-  test("the tick path converts exactly one bar of a 10k-bar input", () => {
-    const data = series(BAR_COUNT);
-    const last = data.at(-1);
+  test("the tick path converts only the tail bar", () => {
+    const last = series(BAR_COUNT).at(-1);
+    if (last === undefined) throw new Error("fixture series is empty");
 
-    const converted = toLastUtcPoint(last);
-
-    expect(Number(converted?.time)).toBe(Number(last?.time));
-    expect(converted?.close).toBe(last?.close);
+    expect(toLastUtcPoint(last)).toEqual(asUtcPoint(last));
   });
 
-  test("a full-reload conversion still covers every bar", () => {
+  test("a full-reload conversion covers every bar with its content intact", () => {
     const data = series(BAR_COUNT);
+    const converted = toUtcTimestamps(data);
 
-    expect(toUtcTimestamps(data)).toHaveLength(BAR_COUNT);
+    expect(converted).toHaveLength(BAR_COUNT);
+    expect(converted[0]).toEqual(asUtcPoint(data[0]));
+    expect(converted[BAR_COUNT - 1]).toEqual(asUtcPoint(data[BAR_COUNT - 1]));
   });
 
   test("an invalid last timestamp yields no converted point", () => {

@@ -18,6 +18,9 @@ tokenValues["--market-up"] = "#111111";
 class FakeMutationObserver {
   static instances: FakeMutationObserver[] = [];
 
+  observeCalls = 0;
+  disconnectCalls = 0;
+
   private readonly callback: () => void;
 
   constructor(callback: () => void) {
@@ -25,9 +28,13 @@ class FakeMutationObserver {
     FakeMutationObserver.instances.push(this);
   }
 
-  observe(): void {}
+  observe(): void {
+    this.observeCalls += 1;
+  }
 
-  disconnect(): void {}
+  disconnect(): void {
+    this.disconnectCalls += 1;
+  }
 
   fire(): void {
     this.callback();
@@ -42,6 +49,7 @@ describe("chart theme", () => {
     const originalGetComputedStyle = getGlobal(COMPUTED_STYLE_KEY);
     const originalMutationObserver = getGlobal("MutationObserver");
     const originalRequestAnimationFrame = getGlobal("requestAnimationFrame");
+    const originalCancelAnimationFrame = getGlobal("cancelAnimationFrame");
 
     setGlobal("document", { documentElement: {} });
     setGlobal(COMPUTED_STYLE_KEY, () => ({
@@ -53,6 +61,7 @@ describe("chart theme", () => {
       callback(0);
       return 1;
     });
+    setGlobal("cancelAnimationFrame", () => {});
 
     try {
       const before = getChartTheme();
@@ -62,9 +71,11 @@ describe("chart theme", () => {
       const unsubscribe = subscribeChartTheme(() => {
         seen.push(getChartTheme().version);
       });
+      const observer = FakeMutationObserver.instances.at(-1);
+      expect(observer?.observeCalls).toBe(1);
 
       tokenValues["--market-up"] = "#222222";
-      for (const observer of FakeMutationObserver.instances) observer.fire();
+      observer?.fire();
 
       const after = getChartTheme();
       expect(after.version).toBe(before.version + 1);
@@ -72,11 +83,63 @@ describe("chart theme", () => {
       expect(seen).toEqual([after.version]);
 
       unsubscribe();
+      expect(observer?.disconnectCalls).toBe(1);
     } finally {
       setGlobal("document", originalDocument);
       setGlobal(COMPUTED_STYLE_KEY, originalGetComputedStyle);
       setGlobal("MutationObserver", originalMutationObserver);
       setGlobal("requestAnimationFrame", originalRequestAnimationFrame);
+      setGlobal("cancelAnimationFrame", originalCancelAnimationFrame);
+    }
+  });
+
+  test("last unsubscribe disconnects the observer, cancels the frame, and resubscribe reconnects", () => {
+    const originalDocument = getGlobal("document");
+    const originalGetComputedStyle = getGlobal(COMPUTED_STYLE_KEY);
+    const originalMutationObserver = getGlobal("MutationObserver");
+    const originalRequestAnimationFrame = getGlobal("requestAnimationFrame");
+    const originalCancelAnimationFrame = getGlobal("cancelAnimationFrame");
+
+    const cancelled: number[] = [];
+    let nextHandle = 1;
+
+    setGlobal("document", { documentElement: {} });
+    setGlobal(COMPUTED_STYLE_KEY, () => ({
+      getPropertyValue: (token: string) => tokenValues[token],
+    }));
+    setGlobal("MutationObserver", FakeMutationObserver);
+    setGlobal("requestAnimationFrame", () => nextHandle++);
+    setGlobal("cancelAnimationFrame", (handle: number) => {
+      cancelled.push(handle);
+    });
+
+    try {
+      const beforeCount = FakeMutationObserver.instances.length;
+      const unsubscribe = subscribeChartTheme(() => {});
+      const first = FakeMutationObserver.instances.at(-1);
+      expect(FakeMutationObserver.instances).toHaveLength(beforeCount + 1);
+      expect(first?.observeCalls).toBe(1);
+      expect(cancelled).toHaveLength(0);
+
+      unsubscribe();
+      expect(first?.disconnectCalls).toBe(1);
+      expect(cancelled).toEqual([1]);
+
+      const resubscribe = subscribeChartTheme(() => {});
+      const second = FakeMutationObserver.instances.at(-1);
+      expect(FakeMutationObserver.instances).toHaveLength(beforeCount + 2);
+      expect(second).not.toBe(first);
+      expect(second?.observeCalls).toBe(1);
+
+      resubscribe();
+      expect(second?.disconnectCalls).toBe(1);
+      expect(cancelled).toEqual([1, 2]);
+    } finally {
+      setGlobal("document", originalDocument);
+      setGlobal(COMPUTED_STYLE_KEY, originalGetComputedStyle);
+      setGlobal("MutationObserver", originalMutationObserver);
+      setGlobal("requestAnimationFrame", originalRequestAnimationFrame);
+      setGlobal("cancelAnimationFrame", originalCancelAnimationFrame);
     }
   });
 

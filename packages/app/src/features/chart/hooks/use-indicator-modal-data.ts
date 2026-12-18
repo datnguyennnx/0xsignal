@@ -1,4 +1,4 @@
-import { useDeferredValue, useId } from "react";
+import { useDeferredValue, useId, useMemo } from "react";
 import { AVAILABLE_INDICATORS, type ActiveIndicator, type IndicatorConfig } from "@0xsignal/shared";
 import type { IndicatorCategory } from "../components/indicator-modal-category-list";
 
@@ -57,30 +57,43 @@ export const useIndicatorModalData = ({
 }: UseIndicatorModalDataArgs): IndicatorModalData => {
   const deferredQuery = useDeferredValue(query);
   const searchId = useId();
+  const activeCount = activeIndicators.length;
 
-  const activeByBaseId = buildActiveByBaseId(activeIndicators);
-  const activeIndicatorConfigs = AVAILABLE_INDICATORS.filter((indicator) =>
-    activeByBaseId.has(indicator.id),
+  const activeByBaseId = useMemo(() => buildActiveByBaseId(activeIndicators), [activeIndicators]);
+  const activeIndicatorConfigs = useMemo(
+    () => AVAILABLE_INDICATORS.filter((indicator) => activeByBaseId.has(indicator.id)),
+    [activeByBaseId],
   );
 
   const currentIndicators = selectIndicatorsForCategory(category, activeIndicatorConfigs);
 
   const normalizedQuery = deferredQuery.trim().toLowerCase();
-  const indicators = normalizedQuery
-    ? currentIndicators.filter((indicator) => matchesQuery(indicator, normalizedQuery))
-    : currentIndicators;
+  const indicators = useMemo(
+    () =>
+      normalizedQuery
+        ? currentIndicators.filter((indicator) => matchesQuery(indicator, normalizedQuery))
+        : currentIndicators,
+    [currentIndicators, normalizedQuery],
+  );
 
-  const selectedIndicator =
-    indicators.find((indicator) => indicator.id === selectedId) ?? indicators.at(0) ?? null;
+  const selectedIndicator = useMemo(
+    () => indicators.find((indicator) => indicator.id === selectedId) ?? indicators.at(0) ?? null,
+    [indicators, selectedId],
+  );
 
-  const selectedActiveIndicators =
-    selectedIndicator === null ? [] : (activeByBaseId.get(selectedIndicator.id) ?? []);
+  const selectedActiveIndicators = useMemo(
+    () => (selectedIndicator === null ? [] : (activeByBaseId.get(selectedIndicator.id) ?? [])),
+    [selectedIndicator, activeByBaseId],
+  );
 
-  const categoryCounts: Record<IndicatorCategory, number> = {
-    active: activeIndicators.length,
-    overlays: overlayIndicators.length,
-    oscillators: oscillatorIndicators.length,
-  };
+  const categoryCounts = useMemo<Record<IndicatorCategory, number>>(
+    () => ({
+      active: activeCount,
+      overlays: overlayIndicators.length,
+      oscillators: oscillatorIndicators.length,
+    }),
+    [activeCount],
+  );
 
   return {
     searchId,

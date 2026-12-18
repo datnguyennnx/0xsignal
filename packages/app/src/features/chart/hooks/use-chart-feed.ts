@@ -39,12 +39,12 @@ export function useChartFeed({ symbol, interval, fillsEnabled = true }: UseChart
     await loadMoreCandles();
   }, [loadMoreCandles]);
 
-  // Trade markers: HTML overlay (B/S circles)
   const { data: rawFills } = useUserFills(fillsEnabled);
   const timeframeSec = useMemo(() => intervalToSeconds(interval), [interval]);
-  // Only the window bounds matter to selection; a candle tick inside the same
-  // window must not re-filter or re-sort the fills.
-  const fillWindow = markerFillWindow(candles, timeframeSec);
+  const fillWindow = useMemo(
+    () => markerFillWindow(candles, timeframeSec),
+    [candles, timeframeSec],
+  );
   const fillWindowStartMs = fillWindow?.startMs ?? null;
   const fillWindowEndMs = fillWindow?.endMs ?? null;
   const fills = useMemo<readonly HyperliquidFill[]>(() => {

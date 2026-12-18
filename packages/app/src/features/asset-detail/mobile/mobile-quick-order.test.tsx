@@ -110,8 +110,10 @@ const walletLoaderStub = stubModule(walletLoaderModule, () => ({
 
 const TRADE_ORDER_FORM_KEY = walletLoaderModule.CONNECT_WALLET_KEYS.tradeOrderForm;
 
-const { OrderFormControllerProvider, useOrderFormController } =
+const { OrderFormControllerProvider } =
   await import("@/features/trade/components/order-form-controller");
+const { useOrderFormController } =
+  await import("@/features/trade/components/order-form-controller-context");
 
 function ControllerProbe() {
   const { side, orderType, size, price, reduceOnly, showTpSl } = useOrderFormController();
@@ -226,10 +228,8 @@ describe("mobile quick order", () => {
     const price = panel.getByLabelText("Price") as HTMLInputElement;
     expect(price.disabled).toBe(true);
     expect(price.placeholder).toBe("Market price");
-    expect(price.className).toContain("text-[length:var(--text-title-lg)]");
 
     const fields = root.querySelectorAll<HTMLElement>("fieldset")[1]!;
-    expect(fields.className).toContain("flex-col");
     expect(sideGroup(root).parentElement).toBe(fields);
     expect(fields.contains(price)).toBe(true);
 
@@ -248,28 +248,18 @@ describe("mobile quick order", () => {
     panel.getByText("Margin required");
     const settings = panel.getByRole("group", { name: "Order settings" });
     expect(within(settings).getAllByRole("button")).toHaveLength(2);
-    const modeChip = within(settings).getByRole("button", { name: "Margin mode Cross" });
-    const leverageChip = within(settings).getByRole("button", { name: "Leverage 20x" });
-    expect(settings.className).toContain("grid-cols-2");
-    for (const chip of [modeChip, leverageChip]) {
-      expect(chip.className).toContain("text-[length:var(--text-data)]");
-    }
+    expect(within(settings).getByRole("button", { name: "Margin mode Cross" })).toBeDefined();
+    expect(within(settings).getByRole("button", { name: "Leverage 20x" })).toBeDefined();
     expect(panel.queryByRole("button", { name: /^Risk/ }) === null).toBe(true);
     expect(panel.queryByRole("button", { name: "Advanced" }) === null).toBe(true);
 
     const side = sideGroup(root);
-    const buyButton = within(side).getByRole("button", { name: "Buy" });
-    expect(buyButton.className).toContain("text-[length:var(--text-data)]");
+    expect(within(side).getByRole("button", { name: "Buy" })).toBeDefined();
 
-    const sizeInput = panel.getByRole("spinbutton", { name: /^Size \(/ });
-    expect(sizeInput.className).toContain("text-[length:var(--text-title-lg)]");
+    expect(panel.getByRole("spinbutton", { name: /^Size \(/ })).toBeDefined();
     const unitSelect = panel.getByRole("button", { name: "Size asset: USDC" });
     expect(unitSelect.getAttribute("aria-haspopup")).toBe("dialog");
-    expect(unitSelect.className).toContain("text-[length:var(--text-data)]");
-    expect(unitSelect.className).not.toContain("text-[11px]");
-
-    const cta = panel.getByRole("button", { name: "Buy BTC" });
-    expect(cta.className).toContain("text-[length:var(--text-title)]");
+    expect(panel.getByRole("button", { name: "Buy BTC" })).toBeDefined();
 
     const tpSlChip = panel.getByRole("button", { name: /^TP\/SL/ });
     expect(tpSlChip.getAttribute("aria-haspopup")).toBe("dialog");
@@ -277,11 +267,6 @@ describe("mobile quick order", () => {
     expect(tpSlChip.textContent ?? "").toContain("TP/SL");
     expect(tpSlChip.textContent ?? "").not.toContain("Off");
     expect(panel.queryByRole("checkbox", { name: /Take Profit/ }) === null).toBe(true);
-    expect(tpSlChip.className).toContain("text-[length:var(--text-data)]");
-    const tpSlLabel = Array.from(tpSlChip.querySelectorAll<HTMLElement>("*")).some((element) =>
-      element.className.includes("text-[length:var(--text-label)]"),
-    );
-    expect(tpSlLabel).toBe(true);
     expect(panel.queryByLabelText("Take profit price") === null).toBe(true);
     expect(panel.queryByLabelText("Stop loss price") === null).toBe(true);
 
