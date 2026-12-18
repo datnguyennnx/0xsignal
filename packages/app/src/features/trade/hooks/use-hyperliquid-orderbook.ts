@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   HTTP_MAINNET_URL,
   InfoClient,
@@ -11,7 +11,7 @@ import { normalizeSymbol } from "@0xsignal/shared";
 import { useMarketDataStore, useOrderbookData } from "@/stores/use-market-data-store";
 import { orderbookStoreKey } from "../lib/orderbook-book";
 import { queryKeys } from "@/lib/query-keys";
-import { isL2BookSnapshotPayload } from "../utils/market-stream-decoder";
+import { isL2BookSnapshotPayload, readWireBookFrame } from "../lib/hl-wire";
 import {
   DEFAULT_SIG_FIGS,
   MAX_SIG_FIGS,
@@ -49,6 +49,9 @@ interface UseHyperliquidOrderbookOptions {
   controlledNSigFigs?: number | null;
 }
 
+/** Wait for the live book snapshot before falling back to the REST seed. */
+const ORDERBOOK_SEED_TIMEOUT_MS = 1_500;
+
 let orderbookClient: InfoClient | null = null;
 
 const getOrderbookClient = (): InfoClient => {
@@ -75,8 +78,10 @@ export function useHyperliquidOrderbook(
 ) {
   const [rawError, setRawError] = useState<string | null>(null);
   const [retryToken, setRetryToken] = useState(0);
-  const [wsBookKey, setWsBookKey] = useState<string | null>(null);
+  const [fallbackSeed, setFallbackSeed] = useState<object | null>(null);
   const wsReceivedKey = useRef<string | null>(null);
+  const seedRequestedRef = useRef<object | null>(null);
+  const activeSeedTokenRef = useRef<object | null>(null);
 
   const controlledNSigFigs = options.controlledNSigFigs;
   const activeSigFigs = controlledNSigFigs === undefined ? DEFAULT_SIG_FIGS : controlledNSigFigs;
@@ -87,33 +92,51 @@ export function useHyperliquidOrderbook(
 
   const orderbook = useOrderbookData(orderbookKey);
   const applySnapshot = useMarketDataStore((s) => s.applyOrderbookSnapshot);
-  const hasWsBook = wsBookKey === orderbookKey;
+  const queryClient = useQueryClient();
+  const seedQueryKey = orderbookSeedQueryKey(coin, subscriptionSigFigs ?? null);
+  const seedToken = useMemo(
+    () => ({ orderbookKey, enabled, retryToken }),
+    [orderbookKey, enabled, retryToken],
+  );
+  const seedEnabled = fallbackSeed === seedToken;
 
-  const { data: restSnapshot } = useQuery({
-    queryKey: orderbookSeedQueryKey(coin, subscriptionSigFigs ?? null),
-    queryFn: () =>
-      getOrderbookClient().l2Book({
-        coin,
-        ...(subscriptionSigFigs !== undefined && { nSigFigs: subscriptionSigFigs }),
-      }),
-    enabled: enabled && coin !== "" && !hasWsBook,
-    staleTime: Infinity,
-    gcTime: 5 * 60 * 1000,
-  });
+  const applyRestSnapshot = useCallback(
+    (payload: unknown): void => {
+      const frame = readWireBookFrame(payload);
+      if (frame === null) return;
+      applySnapshot(orderbookKey, [[...frame.levels[0]], [...frame.levels[1]]]);
+    },
+    [applySnapshot, orderbookKey],
+  );
 
-  useEffect(() => {
-    if (restSnapshot === undefined || wsReceivedKey.current === orderbookKey) return;
-    applySnapshot(orderbookKey, [[...restSnapshot.levels[0]], [...restSnapshot.levels[1]]]);
-  }, [restSnapshot, applySnapshot, orderbookKey]);
+  const requestSeed = useCallback((): void => {
+    if (!enabled || coin === "" || wsReceivedKey.current === orderbookKey) return;
+    if (seedRequestedRef.current === seedToken) return;
+    const cached = queryClient.getQueryData(seedQueryKey);
+    if (cached !== undefined && cached !== null) {
+      seedRequestedRef.current = seedToken;
+      applyRestSnapshot(cached);
+      return;
+    }
+    seedRequestedRef.current = seedToken;
+    setFallbackSeed(seedToken);
+  }, [applyRestSnapshot, coin, enabled, orderbookKey, queryClient, seedQueryKey, seedToken]);
 
   const handleBookMessage = useCallback(
     (data: unknown, channel: string) => {
       if (channel !== "l2Book" || !isL2BookSnapshotPayload(data)) return;
       wsReceivedKey.current = orderbookKey;
-      setWsBookKey(orderbookKey);
       applySnapshot(orderbookKey, [[...data.levels[0]], [...data.levels[1]]], bookWriteMeta(data));
     },
     [applySnapshot, orderbookKey],
+  );
+
+  const handleWsError = useCallback(
+    (error: Error) => {
+      setRawError(error.message);
+      requestSeed();
+    },
+    [requestSeed],
   );
 
   const subscription = useMemo(
@@ -133,9 +156,56 @@ export function useHyperliquidOrderbook(
     subscription,
     enabled: enabled && symbol !== "",
     onMessage: handleBookMessage,
-    onError: (e) => {
-      setRawError(e.message);
+    onError: handleWsError,
+  });
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    if (enabled && coin !== "") {
+      activeSeedTokenRef.current = seedToken;
+      const cached = queryClient.getQueryData(seedQueryKey);
+      const hasCached = cached !== undefined && cached !== null;
+      if (hasCached && wsReceivedKey.current !== orderbookKey) {
+        seedRequestedRef.current = seedToken;
+        applyRestSnapshot(cached);
+      }
+      if (!hasCached && wsReceivedKey.current !== orderbookKey) {
+        timer = setTimeout(requestSeed, ORDERBOOK_SEED_TIMEOUT_MS);
+      }
+    }
+    return () => {
+      if (timer !== null) clearTimeout(timer);
+      wsReceivedKey.current = null;
+      if (activeSeedTokenRef.current === seedToken) activeSeedTokenRef.current = null;
+    };
+  }, [
+    applyRestSnapshot,
+    coin,
+    enabled,
+    orderbookKey,
+    queryClient,
+    requestSeed,
+    seedQueryKey,
+    seedToken,
+  ]);
+
+  useQuery({
+    queryKey: seedQueryKey,
+    queryFn: async () => {
+      if (wsReceivedKey.current === orderbookKey) return null;
+      const snapshot = await getOrderbookClient().l2Book({
+        coin,
+        ...(subscriptionSigFigs !== undefined && { nSigFigs: subscriptionSigFigs }),
+      });
+      if (activeSeedTokenRef.current === seedToken && wsReceivedKey.current !== orderbookKey) {
+        applyRestSnapshot(snapshot);
+      }
+      return snapshot;
     },
+    enabled: enabled && coin !== "" && seedEnabled,
+    staleTime: Infinity,
+    gcTime: 5 * 60 * 1000,
+    notifyOnChangeProps: [],
   });
 
   // A live socket means any last transient failure is already resolved.

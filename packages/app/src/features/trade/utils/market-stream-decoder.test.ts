@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import type { L2BookSnapshotPayload } from "./market-stream-decoder";
-import { decodeMarketWsMessage, isL2BookSnapshotPayload } from "./market-stream-decoder";
+import type { L2BookSnapshotPayload } from "../lib/hl-wire";
+import { decodeMarketWsMessage } from "./market-stream-decoder";
 
 const bids = [{ px: "100", sz: "1", n: 1 }];
 const asks = [{ px: "101", sz: "1", n: 1 }];
@@ -73,17 +73,5 @@ describe("decodeMarketWsMessage l2Book snapshot metadata", () => {
       payload: { type: "snapshot", levels: [bids, asks] },
       meta: { nSigFigs: 5 },
     });
-  });
-
-  test("isL2BookSnapshotPayload accepts the optional fields", () => {
-    expect(
-      isL2BookSnapshotPayload({
-        type: "snapshot",
-        levels: [bids, asks],
-        time: 1,
-        degraded: ["slow"],
-      }),
-    ).toBe(true);
-    expect(isL2BookSnapshotPayload({ type: "snapshot", levels: [bids, asks] })).toBe(true);
   });
 });

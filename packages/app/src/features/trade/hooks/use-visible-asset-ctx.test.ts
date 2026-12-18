@@ -1,20 +1,10 @@
 /// <reference types="bun-types" />
 import { describe, expect, mock, test } from "bun:test";
 
-import type { AssetCtxSnapshot } from "../lib/asset-ctx";
-import type { AssetCtxStream } from "../lib/asset-ctx-stream";
-import { createCtxBuffer, createVisibleCoinsSync, visibleCoinsKey } from "./use-visible-asset-ctx";
-
-const createFakeStream = () => {
-  const setVisible = mock((_coins: readonly string[]): void => undefined);
-  const dispose = mock((): void => undefined);
-  const stream: AssetCtxStream = { setVisible, dispose };
-  return { stream, setVisible, dispose };
-};
+import { createVisibleCtxRetainer, visibleCoinsKey } from "./use-visible-asset-ctx";
 
 describe("visibleCoinsKey", () => {
   test("is stable across calls and across a fresh array with the same coins", () => {
-    expect(visibleCoinsKey(["A", "B"])).toBe(visibleCoinsKey(["A", "B"]));
     expect(visibleCoinsKey(["A", "B"])).toBe(visibleCoinsKey(["A", "B"]));
   });
 
@@ -33,108 +23,109 @@ describe("visibleCoinsKey", () => {
   });
 });
 
-describe("createCtxBuffer", () => {
-  const snapshot = (markPx: number): AssetCtxSnapshot => ({
-    markPx,
-    prevDayPx: 92620,
-    funding: 0.00000625,
-    dayNtlVlm: 563592476.12,
-    openInterest: 2175,
-    oraclePx: 93730,
+const createHarness = (snapshots: readonly string[] = []) => {
+  const retained: string[] = [];
+  const released: string[] = [];
+  const pending = new Set<() => void>();
+  const store = new Set(snapshots);
+  const retain = mock((coin: string) => {
+    retained.push(coin);
+    return () => {
+      released.push(coin);
+    };
+  });
+  const schedule = mock((run: () => void) => {
+    pending.add(run);
+    return () => {
+      pending.delete(run);
+    };
+  });
+  const retainer = createVisibleCtxRetainer({
+    retain,
+    hasSnapshot: (coin) => store.has(coin),
+    schedule,
+  });
+  const flush = (): void => {
+    const runs = [...pending];
+    pending.clear();
+    for (const run of runs) run();
+  };
+  return { retainer, retain, schedule, pending, flush, retained, released, store };
+};
+
+describe("createVisibleCtxRetainer", () => {
+  test("defers subscriptions until the scheduled idle pass runs", () => {
+    const h = createHarness();
+
+    h.retainer.setVisible(["A", "B"]);
+
+    expect(h.retain).not.toHaveBeenCalled();
+    expect(h.schedule).toHaveBeenCalledTimes(1);
+
+    h.flush();
+
+    expect(h.retained).toEqual(["A", "B"]);
   });
 
-  test("three pushes over two coins flush as the last value per coin", () => {
-    const commits: (readonly (readonly [string, AssetCtxSnapshot])[])[] = [];
-    const buffer = createCtxBuffer((updates) => {
-      commits.push(updates);
-    });
+  test("coalesces window moves and reconciles the latest visible window once", () => {
+    const h = createHarness();
 
-    buffer.push("A", snapshot(1));
-    buffer.push("B", snapshot(2));
-    buffer.push("A", snapshot(3));
-    buffer.flush();
+    h.retainer.setVisible(["A", "B"]);
+    h.retainer.setVisible(["B", "C"]);
+    expect(h.schedule).toHaveBeenCalledTimes(1);
 
-    expect(commits).toHaveLength(1);
-    expect(commits[0]).toEqual([
-      ["A", snapshot(3)],
-      ["B", snapshot(2)],
-    ]);
+    h.flush();
+
+    expect(h.retained).toEqual(["B", "C"]);
   });
 
-  test("flushing an empty buffer emits nothing", () => {
-    let calls = 0;
-    const buffer = createCtxBuffer(() => {
-      calls++;
-    });
+  test("releases dropped coins while keeping coins that stay visible", () => {
+    const h = createHarness();
+    h.retainer.setVisible(["A", "B"]);
+    h.flush();
 
-    buffer.flush();
+    h.retainer.setVisible(["B", "C"]);
+    h.flush();
 
-    expect(calls).toBe(0);
+    expect(h.released).toEqual(["A"]);
+    expect(h.retained).toEqual(["A", "B", "C"]);
+    expect(h.retain).toHaveBeenCalledTimes(3);
   });
 
-  test("push, flush, push again starts a fresh batch", () => {
-    const commits: (readonly (readonly [string, AssetCtxSnapshot])[])[] = [];
-    const buffer = createCtxBuffer((updates) => {
-      commits.push(updates);
-    });
+  test("skips coins whose snapshot is already in the store", () => {
+    const h = createHarness(["A"]);
 
-    buffer.push("A", snapshot(1));
-    buffer.flush();
-    buffer.push("B", snapshot(2));
-    buffer.flush();
+    h.retainer.setVisible(["A", "B"]);
+    h.flush();
 
-    expect(commits).toHaveLength(2);
-    expect(commits[1]).toEqual([["B", snapshot(2)]]);
-  });
-});
-
-describe("createVisibleCoinsSync", () => {
-  test("delegates to setVisible with the caller's exact array reference", () => {
-    const { stream, setVisible } = createFakeStream();
-    const sync = createVisibleCoinsSync(stream);
-    const coins = ["A", "B"];
-
-    sync.apply(coins);
-
-    expect(setVisible).toHaveBeenCalledTimes(1);
-    expect(setVisible.mock.calls[0]?.[0]).toBe(coins);
+    expect(h.retained).toEqual(["B"]);
   });
 
-  test("calls setVisible once per distinct key, not per array identity", () => {
-    const { stream, setVisible } = createFakeStream();
-    const sync = createVisibleCoinsSync(stream);
+  test("clearing the window cancels pending idle work and releases live retains", () => {
+    const h = createHarness();
+    h.retainer.setVisible(["A"]);
+    h.retainer.setVisible([]);
 
-    sync.apply(["A", "B"]);
-    sync.apply(["A", "B"]);
-    sync.apply(["A", "A", "B"]);
+    expect(h.pending.size).toBe(0);
+    expect(h.retain).not.toHaveBeenCalled();
 
-    expect(setVisible).toHaveBeenCalledTimes(1);
+    h.retainer.setVisible(["B"]);
+    h.flush();
+    h.retainer.setVisible([]);
 
-    sync.apply(["B", "A"]);
-    sync.apply(["A", "B", "C"]);
-
-    expect(setVisible).toHaveBeenCalledTimes(3);
+    expect(h.released).toEqual(["B"]);
   });
 
-  test("dispose is idempotent and releases the stream exactly once", () => {
-    const { stream, dispose } = createFakeStream();
-    const sync = createVisibleCoinsSync(stream);
+  test("dispose is idempotent and ignores later window updates", () => {
+    const h = createHarness();
+    h.retainer.setVisible(["A"]);
+    h.flush();
 
-    sync.apply(["A"]);
-    sync.dispose();
-    sync.dispose();
+    h.retainer.dispose();
+    h.retainer.dispose();
+    h.retainer.setVisible(["B"]);
 
-    expect(dispose).toHaveBeenCalledTimes(1);
-  });
-
-  test("apply after dispose never touches the stream again", () => {
-    const { stream, setVisible, dispose } = createFakeStream();
-    const sync = createVisibleCoinsSync(stream);
-
-    sync.dispose();
-    sync.apply(["A"]);
-
-    expect(setVisible).not.toHaveBeenCalled();
-    expect(dispose).toHaveBeenCalledTimes(1);
+    expect(h.released).toEqual(["A"]);
+    expect(h.pending.size).toBe(0);
   });
 });

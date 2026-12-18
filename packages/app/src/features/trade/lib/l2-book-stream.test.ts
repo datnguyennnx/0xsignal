@@ -5,7 +5,7 @@ import {
   type MergedBook,
 } from "@0xsignal/sdk-hyperliquid/subscription";
 import { createBookStream } from "./l2-book-stream";
-import { toMarketFrame } from "./hl-market-stream";
+import { toMarketFrame } from "./hl-wire";
 
 type Level = { readonly px: string; readonly sz: string; readonly n: number };
 

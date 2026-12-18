@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import type { ClearinghouseState, SpotClearinghouseState } from "@0xsignal/shared";
 import { isQuoteAsset } from "@/core/utils/instrument";
 import { toAsyncState, type AsyncState } from "@/lib/async-state";
@@ -83,41 +83,35 @@ function useBalanceState(query: ClearinghouseQueryLike) {
   return { chData, isChLoading, state, refetch: query.refetch, isError: query.isError };
 }
 
+function useBalancesView(
+  chQuery: ClearinghouseQueryLike,
+  spotData: SpotClearinghouseState | undefined,
+): UserBalancesView {
+  const { chData, isChLoading, state, refetch, isError } = useBalanceState(chQuery);
+  const balances = useMemo(
+    () => buildUserBalances(chData, spotData, isChLoading),
+    [chData, spotData, isChLoading],
+  );
+  const refetchBalances = useCallback(() => {
+    void refetch();
+  }, [refetch]);
+  return useMemo(
+    () => ({ ...balances, state, isError, refetch: refetchBalances }),
+    [balances, state, isError, refetchBalances],
+  );
+}
+
 export function useUserBalances(enabled: boolean = true): UserBalancesView {
   const chQuery = useClearinghouseState(enabled);
   const { data: spotData } = useSpotClearinghouseState(enabled);
-  const { chData, isChLoading, state, refetch, isError } = useBalanceState(chQuery);
-
-  return useMemo(
-    () => ({
-      ...buildUserBalances(chData, spotData, isChLoading),
-      state,
-      isError,
-      refetch: () => {
-        void refetch();
-      },
-    }),
-    [chData, spotData, isChLoading, state, refetch, isError],
-  );
+  return useBalancesView(chQuery, spotData);
 }
 
 /** Read-only balance view for a third party, fed only by the public readers. */
 export function useWhaleBalances(address?: string): UserBalancesView {
   const chQuery = useWhaleClearinghouseState(address);
   const { data: spotData } = useWhaleSpotClearinghouseState(address);
-  const { chData, isChLoading, state, refetch, isError } = useBalanceState(chQuery);
-
-  return useMemo(
-    () => ({
-      ...buildUserBalances(chData, spotData, isChLoading),
-      state,
-      isError,
-      refetch: () => {
-        void refetch();
-      },
-    }),
-    [chData, spotData, isChLoading, state, refetch, isError],
-  );
+  return useBalancesView(chQuery, spotData);
 }
 
 function buildUserBalances(

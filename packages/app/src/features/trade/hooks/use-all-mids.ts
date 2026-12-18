@@ -1,19 +1,17 @@
-import { useMemo } from "react";
-import { useHyperliquidWs } from "./use-hyperliquid-ws";
-import { useStoredMidPrice } from "@/stores/use-market-data-store";
+import { useEffect } from "react";
+import { retainAllMids } from "./use-hyperliquid-ws";
+import { useMarketDataStore, useStoredMidPrice } from "@/stores/use-market-data-store";
+
+export { retainAllMids };
 
 export function reportAllMidsError(error: Error): void {
   console.error("allMids WS error:", error);
 }
 
-/** Stable subscription reference — prevents unsubscribe/resubscribe cycles. */
-function useAllMidsSubscription(enabled: boolean) {
-  return useMemo(() => (enabled ? ({ channel: "allMids" as const } as const) : null), [enabled]);
-}
-
 /**
  * Subscribe to a single coin's mid. The selector returns a scalar, so a frame
- * that moves another coin does not re-render this consumer (AU7-01).
+ * that moves another coin does not re-render this consumer (AU7-01). All coin
+ * consumers share one ref-counted `allMids` stream claim.
  *
  * @param coin - coin symbol as keyed in the `allMids` payload
  * @param enabled - whether the subscription is active (default true)
@@ -21,13 +19,12 @@ function useAllMidsSubscription(enabled: boolean) {
 export function useLiveMidPrice(coin: string, enabled = true): number | undefined {
   const active = enabled && coin !== "";
   const price = useStoredMidPrice(active ? coin : "");
-  const subscription = useAllMidsSubscription(active);
+  const client = useMarketDataStore((s) => s.marketStreamClient);
 
-  useHyperliquidWs({
-    subscription,
-    enabled: active,
-    onError: reportAllMidsError,
-  });
+  useEffect(() => {
+    if (!active || client === null) return () => {};
+    return retainAllMids(client, reportAllMidsError);
+  }, [active, client]);
 
   return price;
 }

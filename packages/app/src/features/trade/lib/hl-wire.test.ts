@@ -1,16 +1,17 @@
 import { describe, expect, test } from "bun:test";
 import {
   decodeBookFrame,
+  isL2BookSnapshotPayload,
+  isLevelsPair,
+  readBookDegraded,
   toCandleParams,
   toL2BookParams,
   toMarketFrame,
   toTradesParams,
 } from "./hl-wire";
+import type { LevelsPair } from "./hl-wire";
 
-const levels: [unknown[], unknown[]] = [
-  [{ px: "100", sz: "2", n: 1 }],
-  [{ px: "101", sz: "3", n: 2 }],
-];
+const levels: LevelsPair = [[{ px: "100", sz: "2", n: 1 }], [{ px: "101", sz: "3", n: 2 }]];
 
 describe("direct channel decode", () => {
   test("allMids yields the mid map and no meta", () => {
@@ -99,11 +100,33 @@ describe("direct channel decode", () => {
 
   test("a direct book event decodes to a snapshot with time and degraded legs", () => {
     expect(decodeBookFrame({ levels, time: 7, degraded: ["slow"] })).toEqual({
-      levels,
+      levels: [[{ px: "100", sz: "2", n: 1 }], [{ px: "101", sz: "3", n: 2 }]],
       time: 7,
       degraded: ["slow"],
     });
     expect(decodeBookFrame({ levels: [[], null], time: 7 })).toBeNull();
+  });
+});
+
+describe("wire book contract helpers", () => {
+  test("isLevelsPair and readBookDegraded reject malformed containers", () => {
+    expect(isLevelsPair(levels)).toBe(true);
+    expect(isLevelsPair([[], null])).toBe(false);
+    expect(readBookDegraded(["fast", "slow"])).toEqual(["fast", "slow"]);
+    expect(readBookDegraded(["fast", "stale"])).toBeUndefined();
+  });
+
+  test("isL2BookSnapshotPayload accepts the optional fields", () => {
+    expect(
+      isL2BookSnapshotPayload({
+        type: "snapshot",
+        levels,
+        time: 1,
+        degraded: ["slow"],
+      }),
+    ).toBe(true);
+    expect(isL2BookSnapshotPayload({ type: "snapshot", levels })).toBe(true);
+    expect(isL2BookSnapshotPayload({ type: "delta", levels })).toBe(false);
   });
 });
 

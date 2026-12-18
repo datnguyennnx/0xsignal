@@ -6,13 +6,13 @@ import {
   createBrowserMarketStreamClient,
   createDirectMarketStream,
   setCoinIndexLoader,
-  toMarketFrame,
   useMarketStreamStatus,
   type DirectMarketSink,
   type MarketStreamCallbacks,
 } from "./hl-market-stream";
-import { orderbookStoreKey, replaceBookLevels } from "./orderbook-book";
-import type { L2BookLevel } from "../../../core/utils/hyperliquid";
+import { toMarketFrame } from "./hl-wire";
+import { orderbookStoreKey } from "./orderbook-book";
+import { replaceBookLevels, type L2BookLevel } from "../../../core/utils/hyperliquid";
 import { isRecord } from "../../../core/utils/identity";
 import { useMarketDataStore } from "../../../stores/use-market-data-store";
 

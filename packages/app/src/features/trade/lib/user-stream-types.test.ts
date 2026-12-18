@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 
 import type { UserFill } from "@0xsignal/shared";
 
-import { mergeUserFills } from "./user-stream-types";
+import { mergeUserFills, mergeUserFillsBatch } from "./user-stream-types";
 
 const MAX_MERGED_FILLS = 2000;
 
@@ -73,5 +73,59 @@ describe("mergeUserFills", () => {
 
     const tied = mergeUserFills([fill(1, 200)], { data: [fill(2, 200)], isSnapshot: false });
     expect(tids(tied)).toEqual([2, 1]);
+  });
+
+  test("ordered insert replaces an older duplicate and appends at the tail", () => {
+    const current = [fill(4, 400), fill(2, 200)];
+
+    expect(tids(mergeUserFills(current, { data: [fill(3, 300)], isSnapshot: false }))).toEqual([
+      4, 3, 2,
+    ]);
+
+    const replaced = mergeUserFills(current, { data: [fill(2, 250)], isSnapshot: false });
+    expect(tids(replaced)).toEqual([4, 2]);
+    expect(replaced[1]?.time).toBe(250);
+
+    expect(
+      tids(mergeUserFills([fill(2, 200)], { data: [fill(1, 100)], isSnapshot: false })),
+    ).toEqual([2, 1]);
+  });
+
+  test("drops a single fill older than the capped tail without reordering history", () => {
+    const current = Array.from({ length: MAX_MERGED_FILLS }, (_, index) =>
+      fill(MAX_MERGED_FILLS - index, 5_000 - index),
+    );
+
+    const merged = mergeUserFills(current, { data: [fill(9_999, 1)], isSnapshot: false });
+
+    expect(merged.length).toBe(MAX_MERGED_FILLS);
+    expect(tids(merged)).toEqual(tids(current));
+    expect(merged).not.toBe(current);
+  });
+});
+
+describe("mergeUserFillsBatch", () => {
+  test("folds multiple updates in arrival order with later ties winning", () => {
+    const merged = mergeUserFillsBatch(
+      [fill(3, 150)],
+      [
+        { data: [fill(1, 200)], isSnapshot: false },
+        { data: [fill(2, 200)], isSnapshot: false },
+      ],
+    );
+
+    expect(tids(merged)).toEqual([2, 1, 3]);
+  });
+
+  test("a later snapshot replaces earlier queued frames and current state", () => {
+    const merged = mergeUserFillsBatch(
+      [fill(9, 900)],
+      [
+        { data: [fill(1, 100)], isSnapshot: true },
+        { data: [fill(2, 200)], isSnapshot: false },
+      ],
+    );
+
+    expect(tids(merged)).toEqual([2, 1]);
   });
 });

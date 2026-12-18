@@ -1,6 +1,11 @@
-import type { MarketStreamPort } from "@/core/market-stream-port";
+import type {
+  MarketStreamCallbacks,
+  MarketStreamMeta,
+  MarketStreamPort,
+  MarketStreamSubscription,
+} from "@/core/market-stream-port";
 
-export type { MarketStreamStatus } from "@/core/market-stream-port";
+export type { MarketStreamMeta } from "@/core/market-stream-port";
 import { mapToHLInterval } from "@/core/utils/hyperliquid";
 import { isRecord } from "@/core/utils/identity";
 import { API_BASE } from "@/lib/api-base";
@@ -10,17 +15,17 @@ import { normalizeSymbol, type WsMarketSubscription } from "@0xsignal/shared";
 import { SubscriptionKey } from "./stream-identity";
 import {
   decodeMarketWsMessage,
-  convertToCandlePayload,
+  getControlType,
+  parseIncomingMessage,
   unwrapTickerPayload,
-  type MarketStreamMeta,
+  type ControlType,
 } from "../utils/market-stream-decoder";
+import { convertToCandlePayload } from "./hl-wire";
 
 /**
- * Build the WebSocket URL for the market stream.
- *
- * - When `VITE_API_URL` is explicitly configured (even in dev mode), connect
- *   directly to the API server — no dev proxy.
- * - Otherwise, construct a relative URL through the Vite dev proxy.
+ * When `VITE_API_URL` is explicitly configured (even in dev mode), connect
+ * directly to the API server — no dev proxy. Otherwise, construct a relative
+ * URL through the Vite dev proxy.
  */
 const createMarketStreamWsUrl = (
   apiBase: string,
@@ -40,29 +45,10 @@ const createMarketStreamWsUrl = (
   return wsUrl.toString();
 };
 
-/**
- * Resolve the API base for WebSocket connections.
- *
- * If `VITE_API_URL` is configured, use it directly (connects straight to the
- * API server, bypassing the Vite dev proxy). Otherwise, fall back to the
- * relative path for Vite proxy routing.
- */
 const resolveWsApiBase = (): string => API_BASE;
 
 const WS_API_BASE = resolveWsApiBase();
 const MARKET_STREAM_WS_URL = createMarketStreamWsUrl(WS_API_BASE, globalThis.location);
-
-/**
- * A socket that produced no inbound frame for this long is presumed dead even
- * when it still reports `readyState === OPEN` (OS sleep, network change). The
- * threshold is 2× the 30s SDK keepalive plus margin.
- */
-
-interface MarketStreamCallbacks {
-  onMessage: (data: unknown, channel: string, meta?: MarketStreamMeta) => void;
-  onConnectionChange?: (connected: boolean) => void;
-  onError?: (error: Error) => void;
-}
 
 // ── Subscription identity ────────────────────────────────────────────
 // One socket carries every subscription for an endpoint, so frames are
@@ -86,17 +72,17 @@ const toWireSubscription = (subscription: WireSubscription): WireSubscription =>
   return { channel: "candle", symbol, interval: subscription.interval ?? "1m" };
 };
 
-interface MarketStreamSubscription {
-  unsubscribe(): void;
-}
-
 // ── Shared WebSocket connection pool ─────────────────────────────────
 // One socket per server endpoint carries every subscription. Individual
 // subscriptions are released by key; the socket closes when none remain.
 
+type SubscriptionChannel = WsMarketSubscription["channel"];
+
+const isSubscriptionChannel = (value: string): value is SubscriptionChannel =>
+  value === "candle" || value === "l2Book" || value === "allMids" || value === "trades";
+
 interface SubscriptionRegistration {
   readonly callbacks: MarketStreamCallbacks;
-  /** Newest frame coalesced while the tab is hidden; delivered once on visible. */
   pendingDelivery: (() => void) | null;
 }
 
@@ -106,20 +92,87 @@ interface SharedSubscription {
   readonly registrations: Set<SubscriptionRegistration>;
 }
 
+interface ChannelSubscriptionIndex {
+  readonly all: Set<SharedSubscription>;
+  readonly byCoin: Map<string, Set<SharedSubscription>>;
+  readonly byInterval: Map<string, Set<SharedSubscription>>;
+  readonly byPrecision: Map<number | null, Set<SharedSubscription>>;
+}
+
 interface SharedConnection {
   readonly url: string;
   socket: WebSocket | null;
   readonly subscriptions: Map<string, SharedSubscription>;
+  readonly subscriptionsByChannel: Map<SubscriptionChannel, ChannelSubscriptionIndex>;
   reconnectTimer: ReturnType<typeof setTimeout> | null;
   reconnectAttempt: number;
   cancelled: boolean;
-  /** `Date.now()` of the newest inbound frame; staleness probe on resume. */
   lastInboundAt: number;
-  /** Removes every listener from `socket`; replaced whenever the socket is. */
   detachListeners: (() => void) | null;
 }
 
 const connectionPool = new Map<string, SharedConnection>();
+
+const createChannelIndex = (): ChannelSubscriptionIndex => ({
+  all: new Set(),
+  byCoin: new Map(),
+  byInterval: new Map(),
+  byPrecision: new Map(),
+});
+
+const addToBucket = <K>(
+  buckets: Map<K, Set<SharedSubscription>>,
+  key: K,
+  shared: SharedSubscription,
+): void => {
+  let bucket = buckets.get(key);
+  if (bucket === undefined) {
+    bucket = new Set();
+    buckets.set(key, bucket);
+  }
+  bucket.add(shared);
+};
+
+const removeFromBucket = <K>(
+  buckets: Map<K, Set<SharedSubscription>>,
+  key: K,
+  shared: SharedSubscription,
+): void => {
+  const bucket = buckets.get(key);
+  if (bucket === undefined) return;
+  bucket.delete(shared);
+  if (bucket.size === 0) buckets.delete(key);
+};
+
+const indexSubscription = (entry: SharedConnection, shared: SharedSubscription): void => {
+  const subscription = shared.subscription;
+  let index = entry.subscriptionsByChannel.get(subscription.channel);
+  if (index === undefined) {
+    index = createChannelIndex();
+    entry.subscriptionsByChannel.set(subscription.channel, index);
+  }
+  index.all.add(shared);
+  if (subscription.symbol !== undefined) addToBucket(index.byCoin, subscription.symbol, shared);
+  if (subscription.interval !== undefined) {
+    addToBucket(index.byInterval, subscription.interval, shared);
+  }
+  addToBucket(index.byPrecision, subscription.nSigFigs ?? null, shared);
+};
+
+const unindexSubscription = (entry: SharedConnection, shared: SharedSubscription): void => {
+  const subscription = shared.subscription;
+  const index = entry.subscriptionsByChannel.get(subscription.channel);
+  if (index === undefined) return;
+  index.all.delete(shared);
+  if (subscription.symbol !== undefined) {
+    removeFromBucket(index.byCoin, subscription.symbol, shared);
+  }
+  if (subscription.interval !== undefined) {
+    removeFromBucket(index.byInterval, subscription.interval, shared);
+  }
+  removeFromBucket(index.byPrecision, subscription.nSigFigs ?? null, shared);
+  if (index.all.size === 0) entry.subscriptionsByChannel.delete(subscription.channel);
+};
 
 const forEachRegistration = (
   entry: SharedConnection,
@@ -141,7 +194,19 @@ const sendSubscriptionFrame = (
 };
 
 type DecodedMarketMessage = Extract<ReturnType<typeof decodeMarketWsMessage>, { kind: "market" }>;
-type DecodedFrame = ReturnType<typeof decodeMarketWsMessage>;
+
+type PreparedMarketMessage =
+  | {
+      readonly channel: "l2Book";
+      readonly payload: unknown;
+      readonly meta: MarketStreamMeta | undefined;
+    }
+  | { readonly channel: "allMids"; readonly payload: unknown }
+  | {
+      readonly channel: "candle";
+      readonly payload: unknown;
+      readonly meta: MarketStreamMeta | undefined;
+    };
 
 const matchesSubscription = (
   subscription: WsMarketSubscription,
@@ -156,42 +221,40 @@ const matchesSubscription = (
   return true;
 };
 
-const deliverMarketMessage = (
-  decoded: DecodedMarketMessage,
-  callbacks: MarketStreamCallbacks,
-): void => {
+const prepareMarketMessage = (decoded: DecodedMarketMessage): PreparedMarketMessage | null => {
   if (decoded.channel === "l2Book") {
-    callbacks.onMessage(decoded.payload, "l2Book", decoded.meta);
-    return;
+    return { channel: "l2Book", payload: decoded.payload, meta: decoded.meta };
   }
-
   if (decoded.channel === "allMids") {
-    callbacks.onMessage(unwrapTickerPayload(decoded.payload), "allMids");
-    return;
+    return { channel: "allMids", payload: unwrapTickerPayload(decoded.payload) };
   }
-
   const candles = convertToCandlePayload(decoded.payload);
-  if (candles.length > 0) {
-    callbacks.onMessage(candles, "candle", decoded.meta);
-  }
+  if (candles.length === 0) return null;
+  return { channel: "candle", payload: candles, meta: decoded.meta };
 };
 
-/**
- * A hidden tab keeps decoding, but each registration retains only its newest
- * frame. Retention is bounded by the number of live registrations, and the
- * frame is delivered exactly once when the tab becomes visible.
- */
+const deliverMarketMessage = (
+  prepared: PreparedMarketMessage,
+  callbacks: MarketStreamCallbacks,
+): void => {
+  if (prepared.channel === "allMids") {
+    callbacks.onMessage(prepared.payload, "allMids");
+    return;
+  }
+  callbacks.onMessage(prepared.payload, prepared.channel, prepared.meta);
+};
+
 const deliverOrCoalesce = (
-  decoded: DecodedMarketMessage,
+  prepared: PreparedMarketMessage,
   registration: SubscriptionRegistration,
 ): void => {
   if (isPageHidden()) {
     registration.pendingDelivery = () => {
-      deliverMarketMessage(decoded, registration.callbacks);
+      deliverMarketMessage(prepared, registration.callbacks);
     };
     return;
   }
-  deliverMarketMessage(decoded, registration.callbacks);
+  deliverMarketMessage(prepared, registration.callbacks);
 };
 
 const flushRetainedFrames = (): void => {
@@ -208,7 +271,6 @@ const flushRetainedFrames = (): void => {
 
 let visibilityWatcherAttached = false;
 
-/** Attach the module-lifetime visibility listener on first socket use. */
 const ensureVisibilityWatcher = (): void => {
   if (visibilityWatcherAttached) return;
   if (typeof document === "undefined" || typeof document.addEventListener !== "function") return;
@@ -218,11 +280,6 @@ const ensureVisibilityWatcher = (): void => {
   });
 };
 
-/**
- * The channel a frame declares on the wire, read without decoding. Pooled
- * subscriptions differ only in channel and meta, so this one read decides
- * which decoder inputs are even reachable.
- */
 const declaredChannelOf = (parsed: unknown): string | null => {
   if (!isRecord(parsed)) return null;
   const channel = parsed.channel;
@@ -232,59 +289,52 @@ const declaredChannelOf = (parsed: unknown): string | null => {
   return null;
 };
 
-/**
- * Decode a frame once, then route it by the decoded channel and meta to every
- * pooled subscription it matches. A frame that declares no channel (legacy
- * direct shape) keeps the old attribution: one decode per distinct subscribed
- * channel, never one per registration.
- */
+const EMPTY_SUBSCRIPTIONS: ReadonlySet<SharedSubscription> = new Set();
+
+const candidateSubscriptions = (
+  index: ChannelSubscriptionIndex,
+  meta: MarketStreamMeta | undefined,
+): ReadonlySet<SharedSubscription> => {
+  if (meta === undefined) return index.all;
+  if (meta.coin !== undefined) return index.byCoin.get(meta.coin) ?? EMPTY_SUBSCRIPTIONS;
+  if (meta.nSigFigs !== undefined) {
+    return index.byPrecision.get(meta.nSigFigs) ?? EMPTY_SUBSCRIPTIONS;
+  }
+  if (meta.interval !== undefined) {
+    return index.byInterval.get(meta.interval) ?? EMPTY_SUBSCRIPTIONS;
+  }
+  return index.all;
+};
+
 const dispatchMarketMessage = (entry: SharedConnection, parsed: unknown): void => {
   ensureVisibilityWatcher();
   const declared = declaredChannelOf(parsed);
-  const decodedByChannel = new Map<string, DecodedFrame>();
-
-  for (const shared of entry.subscriptions.values()) {
-    const channel = shared.subscription.channel;
-    if (declared !== null && declared !== channel) continue;
-
-    let decoded = decodedByChannel.get(channel);
-    if (decoded === undefined) {
-      decoded = decodeMarketWsMessage(parsed, channel);
-      decodedByChannel.set(channel, decoded);
-    }
-    if (decoded.kind !== "market") continue;
-    if (!matchesSubscription(shared.subscription, decoded.meta)) continue;
-    for (const registration of shared.registrations) {
-      deliverOrCoalesce(decoded, registration);
-    }
+  const channels: SubscriptionChannel[] = [];
+  if (declared === null) {
+    channels.push(...entry.subscriptionsByChannel.keys());
+  } else if (isSubscriptionChannel(declared) && entry.subscriptionsByChannel.has(declared)) {
+    channels.push(declared);
   }
-};
 
-type ControlType = "ready" | "pong" | "reconnecting" | "error";
-
-/** Control frames carry no channel, so they are recognised on the envelope. */
-const controlTypeOf = (parsed: unknown): ControlType | null => {
-  if (!isRecord(parsed)) return null;
-  switch (parsed.type) {
-    case "ready":
-    case "pong":
-    case "reconnecting":
-    case "error":
-      return parsed.type;
-    default:
-      return null;
+  for (const channel of channels) {
+    const index = entry.subscriptionsByChannel.get(channel);
+    if (index === undefined) continue;
+    const decoded = decodeMarketWsMessage(parsed, channel);
+    if (decoded.kind !== "market") continue;
+    const prepared = prepareMarketMessage(decoded);
+    if (prepared === null) continue;
+    for (const shared of candidateSubscriptions(index, decoded.meta)) {
+      if (!matchesSubscription(shared.subscription, decoded.meta)) continue;
+      for (const registration of shared.registrations) {
+        deliverOrCoalesce(prepared, registration);
+      }
+    }
   }
 };
 
 const dispatchMessage = (entry: SharedConnection, raw: string): void => {
-  let parsed: unknown = raw;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    parsed = raw;
-  }
-
-  const control = controlTypeOf(parsed);
+  const parsed = parseIncomingMessage(raw);
+  const control: ControlType | null = getControlType(parsed);
   if (control !== null) {
     if (control === "ready") {
       forEachRegistration(entry, (callbacks) => callbacks.onConnectionChange?.(true));
@@ -310,7 +360,6 @@ function attachSharedListeners(entry: SharedConnection, socket: WebSocket): () =
     if (entry.cancelled || entry.socket !== socket) return;
     entry.reconnectAttempt = 0;
 
-    // Re-register every active subscription before notifying reconnect handlers.
     for (const shared of entry.subscriptions.values()) {
       sendSubscriptionFrame(socket, "subscribe", shared.subscription);
     }
@@ -355,11 +404,17 @@ function attachSharedListeners(entry: SharedConnection, socket: WebSocket): () =
   };
 }
 
-/** Single connect routine shared by the backoff timer and resume recovery. */
 function openConnection(entry: SharedConnection): void {
   const socket = new WebSocket(entry.url);
   entry.socket = socket;
-  entry.detachListeners = attachSharedListeners(entry, socket);
+  try {
+    entry.detachListeners = attachSharedListeners(entry, socket);
+  } catch (error) {
+    entry.socket = null;
+    entry.detachListeners = null;
+    if (socket.readyState <= WebSocket.OPEN) socket.close();
+    throw error;
+  }
 }
 
 function scheduleReconnect(entry: SharedConnection): void {
@@ -401,11 +456,14 @@ const replaceStaleConnection = (entry: SharedConnection): void => {
   openConnection(entry);
 };
 
-/** Hard-reconnect every pooled socket whose newest inbound frame is too old. */
+/**
+ * A socket that produced no inbound frame for this long is presumed dead even
+ * when it still reports `readyState === OPEN` (OS sleep, network change). The
+ * threshold is 2× the 30s SDK keepalive plus margin.
+ */
 const reconnectStaleConnections = (maxAgeMs: number = MARKET_STALE_MS): void => {
   const now = Date.now();
   for (const entry of connectionPool.values()) {
-    // Entries with no subscriptions are closing; leave them alone.
     if (entry.cancelled || entry.subscriptions.size === 0) continue;
     if (now - entry.lastInboundAt <= maxAgeMs) continue;
     replaceStaleConnection(entry);
@@ -428,6 +486,36 @@ const ensureResumeReconnect = (): void => {
   });
 };
 
+const rollbackAcquisition = (
+  entry: SharedConnection,
+  key: string,
+  shared: SharedSubscription,
+  registration: SubscriptionRegistration,
+  isNewSubscription: boolean,
+): void => {
+  shared.registrations.delete(registration);
+  registration.pendingDelivery = null;
+  shared.refCount--;
+  if (isNewSubscription) {
+    entry.subscriptions.delete(key);
+    unindexSubscription(entry, shared);
+  }
+  if (entry.subscriptions.size > 0) return;
+
+  entry.cancelled = true;
+  if (entry.reconnectTimer !== null) {
+    clearTimeout(entry.reconnectTimer);
+    entry.reconnectTimer = null;
+  }
+  const socket = entry.socket;
+  entry.socket = null;
+  const detach = entry.detachListeners;
+  entry.detachListeners = null;
+  detach?.();
+  if (socket !== null && socket.readyState <= WebSocket.OPEN) socket.close();
+  connectionPool.delete(entry.url);
+};
+
 function acquireConnection(
   subscription: WsMarketSubscription,
   callbacks: MarketStreamCallbacks,
@@ -438,6 +526,7 @@ function acquireConnection(
       url: MARKET_STREAM_WS_URL,
       socket: null,
       subscriptions: new Map(),
+      subscriptionsByChannel: new Map(),
       reconnectTimer: null,
       reconnectAttempt: 0,
       cancelled: false,
@@ -454,21 +543,27 @@ function acquireConnection(
   if (shared === undefined) {
     shared = { subscription, refCount: 0, registrations: new Set() };
     connection.subscriptions.set(key, shared);
+    indexSubscription(connection, shared);
   }
 
-  shared.refCount++;
   const registration: SubscriptionRegistration = { callbacks, pendingDelivery: null };
+  shared.refCount++;
   shared.registrations.add(registration);
   ensureVisibilityWatcher();
 
-  const socket = connection.socket;
-  if (socket === null) {
-    if (connection.reconnectTimer === null) openConnection(connection);
-  } else if (socket.readyState === WebSocket.OPEN) {
-    if (isNewSubscription) {
-      sendSubscriptionFrame(socket, "subscribe", subscription);
+  try {
+    const socket = connection.socket;
+    if (socket === null) {
+      if (connection.reconnectTimer === null) openConnection(connection);
+    } else if (socket.readyState === WebSocket.OPEN) {
+      if (isNewSubscription) {
+        sendSubscriptionFrame(socket, "subscribe", subscription);
+      }
+      callbacks.onConnectionChange?.(true);
     }
-    callbacks.onConnectionChange?.(true);
+  } catch (error) {
+    rollbackAcquisition(connection, key, shared, registration, isNewSubscription);
+    throw error;
   }
 
   return {
@@ -490,6 +585,7 @@ function releaseSubscription(
   shared.refCount--;
   if (shared.refCount <= 0) {
     entry.subscriptions.delete(key);
+    unindexSubscription(entry, shared);
 
     const socket = entry.socket;
     if (socket !== null && socket.readyState === WebSocket.OPEN) {
@@ -513,8 +609,6 @@ function releaseSubscription(
   registration.callbacks.onConnectionChange?.(false);
 }
 
-// ── Subscription factory ─────────────────────────────────────────────
-
 const createWebSocketSubscription = (
   subscription: WsMarketSubscription,
   callbacks: MarketStreamCallbacks,
@@ -531,19 +625,14 @@ const createWebSocketSubscription = (
   };
 };
 
-export interface MarketStreamClient extends Pick<MarketStreamPort, "subscribe"> {
-  /**
-   * Hard-reconnect pooled sockets with no inbound frame within `maxAgeMs`.
-   * Optional so delegating wrappers that only implement `subscribe` remain
-   * assignable; every client from `createMarketStreamClient` provides it.
-   */
-  reconnectIfStale?: (maxAgeMs?: number) => void;
-}
+/**
+ * Optional so delegating wrappers that only implement `subscribe` remain
+ * assignable; every client from `createMarketStreamClient` provides it.
+ */
+export type MarketStreamClient = Pick<MarketStreamPort, "subscribe" | "reconnectIfStale">;
 
 /** The concrete tab-lifetime client always exposes the liveness probe. */
-type ResilientMarketStreamClient = MarketStreamClient & {
-  reconnectIfStale: (maxAgeMs?: number) => void;
-};
+type ResilientMarketStreamClient = Required<MarketStreamClient>;
 
 export function createMarketStreamClient(): ResilientMarketStreamClient {
   ensureResumeReconnect();
@@ -556,12 +645,12 @@ export function createMarketStreamClient(): ResilientMarketStreamClient {
         subscription.channel === "candle"
           ? { ...subscription, interval: mapToHLInterval(subscription.interval ?? "1m") }
           : subscription;
-      return Promise.resolve(createWebSocketSubscription(normalizedSubscription, callbacks));
+      return new Promise<MarketStreamSubscription>((resolve) => {
+        resolve(createWebSocketSubscription(normalizedSubscription, callbacks));
+      });
     },
     reconnectIfStale: (maxAgeMs) => {
       reconnectStaleConnections(maxAgeMs);
     },
   };
 }
-
-export type { MarketStreamMeta };

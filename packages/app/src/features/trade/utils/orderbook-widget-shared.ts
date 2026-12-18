@@ -1,5 +1,9 @@
 import type { CSSProperties } from "react";
+import { normalizeSymbol } from "@0xsignal/shared";
 import { RAW_PRICE_NSIG_FIGS } from "@/core/utils/formatters";
+
+const sameSymbol = (left: string, right: string): boolean =>
+  normalizeSymbol(left).toUpperCase() === normalizeSymbol(right).toUpperCase();
 
 interface ScalingOptionLike {
   value: number;
@@ -34,7 +38,7 @@ export function shouldApplyInitialPrecisionSync({
     return false;
   }
 
-  return userPriceScaling?.symbol !== symbol;
+  return userPriceScaling === null || !sameSymbol(userPriceScaling.symbol, symbol);
 }
 
 function getEffectivePriceScaling(
@@ -42,7 +46,7 @@ function getEffectivePriceScaling(
   symbol: string,
   scalingOptions: ScalingOptionLike[],
 ): number {
-  if (userPriceScaling?.symbol === symbol) {
+  if (userPriceScaling !== null && sameSymbol(userPriceScaling.symbol, symbol)) {
     return userPriceScaling.value;
   }
   return scalingOptions.length > 0 ? scalingOptions[0].value : 0;

@@ -19,11 +19,14 @@ import {
   type L2BookLevel,
 } from "@/core/utils/hyperliquid";
 import type { ChartDataPoint } from "@0xsignal/shared";
+import {
+  MAX_BUFFERED_CANDLES,
+  mergeSortedBars,
+  writeCandleKey,
+} from "./use-market-data-store-helpers";
 
 // ── Constants ──────────────────────────────────────────────────────
 
-const MAX_BUFFERED_CANDLES = 10_000;
-const EVICT_TARGET = 5_000;
 /** Active candle key + the previously viewed ones (bounded LRU). */
 const MAX_CANDLE_KEYS = 4;
 /** Bounded orderbook state per symbol (active + recently viewed). */
@@ -121,6 +124,20 @@ let flushRafId: number | null = null;
 let pendingMids: Record<string, number> | null = null;
 let midsRafId: number | null = null;
 
+/** Trade batches waiting for the next paint, grouped per coin. */
+const pendingTrades = new Map<string, TradeTick[]>();
+let tradesRafId: number | null = null;
+
+interface TradeTapeIndex {
+  source: readonly TradeTick[];
+  readonly tids: Set<number>;
+  readonly keys: Set<string>;
+  sorted: boolean;
+}
+
+/** Per-coin dedupe sets mirror the stored tape so a frame does not rebuild them. */
+const tradeTapeIndex = new Map<string, TradeTapeIndex>();
+
 /** Bounded LRU order for candle keys and orderbook symbols. */
 const candleKeyOrder: string[] = [];
 const orderbookSymbolOrder: string[] = [];
@@ -173,6 +190,7 @@ function evictOrderbookSymbol(symbol: string): void {
     delete orderbookData[symbol];
     delete orderbookMeta[symbol];
     if (!hadTrades) return { orderbookData, orderbookMeta };
+    tradeTapeIndex.delete(coin);
     const trades = { ...state.trades };
     delete trades[coin];
     return { orderbookData, orderbookMeta, trades };
@@ -326,47 +344,6 @@ function scheduleFlush() {
 }
 
 /**
- * O(n) merge of two time-sorted arrays, emitting each timestamp once. `preferExisting`
- * keeps the bar already stored on a tie; otherwise the incoming bar wins.
- */
-function mergeSortedBars(
-  existing: readonly ChartDataPoint[],
-  incoming: readonly ChartDataPoint[],
-  preferExisting: boolean,
-): ChartDataPoint[] {
-  const result: ChartDataPoint[] = [];
-  const push = (item: ChartDataPoint): void => {
-    const previous = result.at(-1);
-    if (previous !== undefined && previous.time === item.time) {
-      if (!preferExisting) result[result.length - 1] = item;
-      return;
-    }
-    result.push(item);
-  };
-
-  let i = 0;
-  let j = 0;
-  while (i < existing.length && j < incoming.length) {
-    const left = existing[i];
-    const right = incoming[j];
-    if (left.time < right.time) {
-      push(left);
-      i++;
-    } else if (left.time > right.time) {
-      push(right);
-      j++;
-    } else {
-      push(preferExisting ? left : right);
-      i++;
-      j++;
-    }
-  }
-  while (i < existing.length) push(existing[i++]);
-  while (j < incoming.length) push(incoming[j++]);
-  return result;
-}
-
-/**
  * Apply the newest mid map, skipping the write when no value or key changed.
  * Every `allMids` frame is a full snapshot, so the latest frame wins.
  */
@@ -402,38 +379,185 @@ function sameAssetCtx(a: AssetCtxSnapshot, b: AssetCtxSnapshot): boolean {
 /** A tick without `tid` (replay/partial frames) is identified by its time, price, size, and side. */
 const tradeKey = (tick: TradeTick): string => `${tick.time}:${tick.px}:${tick.sz}:${tick.side}`;
 
-function mergeTrades(
+const addTickToIndex = (index: TradeTapeIndex, tick: TradeTick): void => {
+  if (tick.tid === null) index.keys.add(tradeKey(tick));
+  else index.tids.add(tick.tid);
+};
+
+const removeTickFromIndex = (index: TradeTapeIndex, tick: TradeTick): void => {
+  if (tick.tid === null) index.keys.delete(tradeKey(tick));
+  else index.tids.delete(tick.tid);
+};
+
+function buildTradeTapeIndex(tape: readonly TradeTick[]): TradeTapeIndex {
+  const index: TradeTapeIndex = {
+    source: tape,
+    tids: new Set<number>(),
+    keys: new Set<string>(),
+    sorted: true,
+  };
+  for (let i = 0; i < tape.length; i += 1) {
+    const tick = tape[i];
+    if (tick === undefined) continue;
+    addTickToIndex(index, tick);
+    const previous = tape[i - 1];
+    if (previous !== undefined && previous.time < tick.time) index.sorted = false;
+  }
+  return index;
+}
+
+function getTradeTapeIndex(coin: string, current: readonly TradeTick[]): TradeTapeIndex {
+  const cached = tradeTapeIndex.get(coin);
+  if (cached !== undefined && cached.source === current) return cached;
+  const built = buildTradeTapeIndex(current);
+  tradeTapeIndex.set(coin, built);
+  return built;
+}
+
+function mergeTradesUnsorted(
+  coin: string,
   current: readonly TradeTick[],
-  incoming: readonly TradeTick[],
+  fresh: readonly TradeTick[],
 ): readonly TradeTick[] | null {
-  const seenTids = new Set<number>();
-  const seenKeys = new Set<string>();
-  for (const tick of current) {
-    if (tick.tid === null) seenKeys.add(tradeKey(tick));
-    else seenTids.add(tick.tid);
-  }
-
-  const fresh: TradeTick[] = [];
-  for (const tick of incoming) {
-    if (tick.tid === null) {
-      const key = tradeKey(tick);
-      if (seenKeys.has(key)) continue;
-      seenKeys.add(key);
-    } else {
-      if (seenTids.has(tick.tid)) continue;
-      seenTids.add(tick.tid);
-    }
-    fresh.push(tick);
-  }
-
-  if (fresh.length === 0) return null;
-
   const merged = [...current, ...fresh];
   merged.sort((a, b) => b.time - a.time);
   const bounded = merged.slice(0, MAX_TRADE_TICKS);
   const unchanged =
     bounded.length === current.length && bounded.every((tick, index) => tick === current[index]);
-  return unchanged ? null : bounded;
+  if (unchanged) return null;
+  tradeTapeIndex.set(coin, buildTradeTapeIndex(bounded));
+  return bounded;
+}
+
+function mergeTrades(
+  coin: string,
+  current: readonly TradeTick[],
+  incoming: readonly TradeTick[],
+): readonly TradeTick[] | null {
+  const index = getTradeTapeIndex(coin, current);
+  const batchTids = new Set<number>();
+  const batchKeys = new Set<string>();
+  const fresh: TradeTick[] = [];
+
+  for (const tick of incoming) {
+    if (tick.tid === null) {
+      const key = tradeKey(tick);
+      if (index.keys.has(key) || batchKeys.has(key)) continue;
+      batchKeys.add(key);
+    } else {
+      if (index.tids.has(tick.tid) || batchTids.has(tick.tid)) continue;
+      batchTids.add(tick.tid);
+    }
+    fresh.push(tick);
+  }
+
+  if (fresh.length === 0) return null;
+  if (!index.sorted) return mergeTradesUnsorted(coin, current, fresh);
+
+  let freshSorted = true;
+  for (let i = 1; i < fresh.length; i += 1) {
+    const previous = fresh[i - 1];
+    const currentTick = fresh[i];
+    if (previous !== undefined && currentTick !== undefined && previous.time < currentTick.time) {
+      freshSorted = false;
+      break;
+    }
+  }
+  if (!freshSorted) fresh.sort((a, b) => b.time - a.time);
+
+  const result: TradeTick[] = [];
+  let currentIndex = 0;
+  let freshIndex = 0;
+  while (
+    result.length < MAX_TRADE_TICKS &&
+    currentIndex < current.length &&
+    freshIndex < fresh.length
+  ) {
+    const left = current[currentIndex];
+    const right = fresh[freshIndex];
+    if (left === undefined || right === undefined) break;
+    if (left.time >= right.time) {
+      result.push(left);
+      currentIndex += 1;
+    } else {
+      result.push(right);
+      freshIndex += 1;
+    }
+  }
+  while (result.length < MAX_TRADE_TICKS && currentIndex < current.length) {
+    const left = current[currentIndex];
+    if (left === undefined) break;
+    result.push(left);
+    currentIndex += 1;
+  }
+  while (result.length < MAX_TRADE_TICKS && freshIndex < fresh.length) {
+    const right = fresh[freshIndex];
+    if (right === undefined) break;
+    result.push(right);
+    freshIndex += 1;
+  }
+
+  // Every fresh tick sorted at or below a full tape is dropped by the bound.
+  if (
+    freshIndex === 0 &&
+    current.length <= MAX_TRADE_TICKS &&
+    result.every((tick, position) => tick === current[position])
+  ) {
+    return null;
+  }
+
+  for (let i = currentIndex; i < current.length; i += 1) {
+    const dropped = current[i];
+    if (dropped !== undefined) removeTickFromIndex(index, dropped);
+  }
+  for (let i = 0; i < freshIndex; i += 1) {
+    const added = fresh[i];
+    if (added !== undefined) addTickToIndex(index, added);
+  }
+  index.source = result;
+  return result;
+}
+
+function flushPendingTrades(): void {
+  if (pendingTrades.size === 0) return;
+  const entries = [...pendingTrades];
+  pendingTrades.clear();
+  useMarketDataStore.setState((state) => {
+    let trades: Record<string, readonly TradeTick[]> | null = null;
+    for (const [coin, ticks] of entries) {
+      const merged = mergeTrades(coin, state.trades[coin] ?? [], ticks);
+      if (merged === null) continue;
+      trades ??= { ...state.trades };
+      trades[coin] = merged;
+    }
+    return trades === null ? state : { trades };
+  });
+}
+
+function scheduleTradesFlush(): void {
+  ensureVisibilityWatcher();
+  if (isPageHidden()) return;
+  if (typeof requestAnimationFrame !== "function") {
+    flushPendingTrades();
+    return;
+  }
+  if (tradesRafId !== null) return;
+  tradesRafId = requestAnimationFrame(() => {
+    tradesRafId = null;
+    flushPendingTrades();
+  });
+}
+
+function cancelTradesFrame(): void {
+  if (tradesRafId === null) return;
+  if (typeof cancelAnimationFrame === "function") cancelAnimationFrame(tradesRafId);
+  tradesRafId = null;
+}
+
+/** Drop queued trade frames and pending ticks (idempotent). */
+export function cancelTradesFlush(): void {
+  cancelTradesFrame();
+  pendingTrades.clear();
 }
 
 /** Apply the newest pending mid snapshot, if any. */
@@ -477,6 +601,8 @@ function flushPendingOnVisible(): void {
     midsRafId = null;
   }
   commitPendingMids();
+  cancelTradesFrame();
+  flushPendingTrades();
 }
 
 let visibilityWatcherAttached = false;
@@ -498,6 +624,7 @@ function ensureVisibilityWatcher(): void {
     if (hidden) {
       cancelScheduledFlush();
       cancelMidsFlush();
+      cancelTradesFrame();
       return;
     }
     flushPendingOnVisible();
@@ -507,20 +634,7 @@ function ensureVisibilityWatcher(): void {
 // One module-level listener: registering per render would leak a handler per mount.
 if (typeof window !== "undefined") {
   window.addEventListener("pagehide", cancelMidsFlush);
-}
-
-/** Write one key and apply the candle LRU eviction, bounding the buffer. */
-function writeCandleKey(
-  current: Record<string, ChartDataPoint[]>,
-  key: string,
-  bars: ChartDataPoint[],
-  evictedKeys: readonly string[],
-): Record<string, ChartDataPoint[]> {
-  const bounded =
-    bars.length > MAX_BUFFERED_CANDLES ? bars.slice(bars.length - EVICT_TARGET) : bars;
-  const candleData = { ...current, [key]: bounded };
-  for (const evictedKey of evictedKeys) delete candleData[evictedKey];
-  return candleData;
+  window.addEventListener("pagehide", cancelTradesFlush);
 }
 
 // ── Store ────────────────────────────────────────────────────────────
@@ -640,37 +754,42 @@ export const useMarketDataStore = create<MarketDataState>()(
     // ── Public tape ─────────────────────────────────────────────
     pushTrades: (coin, ticks) => {
       if (coin === "" || ticks.length === 0) return;
-      set((state) => {
-        const merged = mergeTrades(state.trades[coin] ?? [], ticks);
-        return merged === null ? state : { trades: { ...state.trades, [coin]: merged } };
-      });
+      const pending = pendingTrades.get(coin);
+      if (pending === undefined) {
+        pendingTrades.set(coin, [...ticks]);
+      } else {
+        for (const tick of ticks) pending.push(tick);
+      }
+      scheduleTradesFlush();
     },
 
     // ── Candle append (O(n) merge of time-sorted arrays) ────────
     appendCandles: (key, candles) => {
       const evictedKeys = touchCandleKey(key);
-      set((state) => ({
-        candleData: writeCandleKey(
-          state.candleData,
-          key,
-          mergeSortedBars(state.candleData[key] ?? [], candles, false),
-          evictedKeys,
-        ),
-      }));
+      set((state) => {
+        const existing = state.candleData[key] ?? [];
+        const merged = mergeSortedBars(existing, candles, false);
+        const hasEvictedKey = evictedKeys.some((evictedKey) => evictedKey in state.candleData);
+        if (merged === existing && !hasEvictedKey && existing.length <= MAX_BUFFERED_CANDLES) {
+          return state;
+        }
+        return { candleData: writeCandleKey(state.candleData, key, merged, evictedKeys) };
+      });
       evictRetiredSymbols(evictedKeys);
     },
 
     // ── History merge: stored bars win ties, live frames are never regressed ──
     mergeHistoryCandles: (key, candles) => {
       const evictedKeys = touchCandleKey(key);
-      set((state) => ({
-        candleData: writeCandleKey(
-          state.candleData,
-          key,
-          mergeSortedBars(state.candleData[key] ?? [], candles, true),
-          evictedKeys,
-        ),
-      }));
+      set((state) => {
+        const existing = state.candleData[key] ?? [];
+        const merged = mergeSortedBars(existing, candles, true);
+        const hasEvictedKey = evictedKeys.some((evictedKey) => evictedKey in state.candleData);
+        if (merged === existing && !hasEvictedKey && existing.length <= MAX_BUFFERED_CANDLES) {
+          return state;
+        }
+        return { candleData: writeCandleKey(state.candleData, key, merged, evictedKeys) };
+      });
       evictRetiredSymbols(evictedKeys);
     },
   })),

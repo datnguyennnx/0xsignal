@@ -3,8 +3,13 @@ import { describe, expect, test } from "bun:test";
 
 import type { MarketRowData } from "../lib/market-row-data";
 import { computeWindow } from "../lib/market-window";
+import { PANEL_LIST_ROW_COUNT } from "../lib/overlay-position";
 import { visibleCoinsOf } from "../lib/visible-coins";
-import { computeVisibleCoinWindow, scrollOffsetOf } from "./use-visible-coin-window";
+import {
+  computeVisibleCoinWindow,
+  scrollOffsetOf,
+  viewportHeightForRows,
+} from "./use-visible-coin-window";
 
 const VISIBLE_COIN_OVERSCAN = 8;
 
@@ -82,5 +87,17 @@ describe("computeVisibleCoinWindow", () => {
 
     expect(result.visibleCoins).toEqual([]);
     expect(result.range).toEqual({ start: 0, end: 0, topSpacer: 0, bottomSpacer: 0 });
+  });
+});
+
+describe("viewportHeightForRows", () => {
+  test("derives the viewport from the constant row count and fixed row height", () => {
+    const rowHeight = 29;
+    const viewportHeight = viewportHeightForRows(rowHeight);
+    const result = computeVisibleCoinWindow(rows, { scrollTop: 0, viewportHeight, rowHeight });
+
+    expect(viewportHeight).toBe(PANEL_LIST_ROW_COUNT * rowHeight);
+    expect(result.range.end).toBe(PANEL_LIST_ROW_COUNT + 2 * VISIBLE_COIN_OVERSCAN);
+    expect(result.visibleCoins).toEqual(expectedCoins({ scrollTop: 0 }));
   });
 });

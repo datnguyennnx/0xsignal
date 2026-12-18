@@ -1,17 +1,11 @@
 /// <reference types="bun-types" />
 import { afterEach, beforeEach, describe, expect, spyOn, test, type Mock } from "bun:test";
 
+import type { MarketStreamPort } from "@/core/market-stream-port";
 import * as marketDataStore from "@/stores/use-market-data-store";
 
-/**
- * `useHyperliquidWs` is where every `allMids` subscription in the app is
- * registered (`use-all-mids.ts` and `positions-tab.tsx` both go through it),
- * so its consumer count is the global count M3 needs. Driving the real effect
- * cleanup would need a DOM renderer (bun test ships without one), so the
- * cleanup proxy under test is the release callback that effect returns — the
- * same seam use-lift-and-float.test.ts uses for its listeners.
- */
 const { acquireAllMidsConsumer } = await import("./use-hyperliquid-ws");
+const { retainAllMids } = await import("./use-all-mids");
 
 type Cleanup = () => void;
 
@@ -78,5 +72,65 @@ describe("allMids consumer cleanup", () => {
     previous();
 
     expect(cancelCalls()).toBe(0);
+  });
+});
+
+describe("retainAllMids", () => {
+  const fakeClient = (): {
+    client: MarketStreamPort;
+    subscribeCalls: () => number;
+    unsubscribeCalls: () => number;
+  } => {
+    let subscribes = 0;
+    let unsubscribes = 0;
+    const client: MarketStreamPort = {
+      subscribe: () => {
+        subscribes += 1;
+        return Promise.resolve({
+          unsubscribe: () => {
+            unsubscribes += 1;
+          },
+        });
+      },
+      getStatus: () => ({ source: "backend", state: "idle", reason: null }),
+    };
+    return {
+      client,
+      subscribeCalls: () => subscribes,
+      unsubscribeCalls: () => unsubscribes,
+    };
+  };
+
+  const retain = (client: MarketStreamPort): Cleanup => {
+    const cleanup = retainAllMids(client);
+    cleanups.push(cleanup);
+    return cleanup;
+  };
+
+  test("shares one stream subscription across consumers until the last cleanup", async () => {
+    const fake = fakeClient();
+    const first = retain(fake.client);
+    const second = retain(fake.client);
+
+    expect(fake.subscribeCalls()).toBe(1);
+
+    first();
+    expect(fake.unsubscribeCalls()).toBe(0);
+
+    second();
+    await Promise.resolve();
+
+    expect(fake.unsubscribeCalls()).toBe(1);
+    expect(cancelCalls()).toBe(1);
+  });
+
+  test("a cleanup is idempotent and a null client is a no-op", () => {
+    const fake = fakeClient();
+    const release = retain(fake.client);
+
+    release();
+    release();
+
+    expect(() => retainAllMids(null)()).not.toThrow();
   });
 });

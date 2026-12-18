@@ -1,7 +1,6 @@
 import {
   useCallback,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -9,10 +8,15 @@ import {
   type UIEvent,
 } from "react";
 import { computeWindow, type MarketWindow } from "../lib/market-window";
-import { defaultRowHeightPx } from "../lib/overlay-position";
+import { defaultRowHeightPx, PANEL_LIST_ROW_COUNT } from "../lib/overlay-position";
 import { type VisibleCoinRows, visibleCoinsOf } from "../lib/visible-coins";
 
 const VISIBLE_COIN_OVERSCAN = 8;
+
+/** The scroller is capped at this many fixed-height rows, so it needs no DOM measurement. */
+export function viewportHeightForRows(rowHeight: number): number {
+  return PANEL_LIST_ROW_COUNT * rowHeight;
+}
 
 interface ScrollOffsetEvent {
   readonly currentTarget: { readonly scrollTop: number };
@@ -51,17 +55,14 @@ interface VisibleCoinWindowResult extends VisibleCoinWindow {
   readonly scrollTop: number;
   readonly onScroll: (event: UIEvent<HTMLDivElement>) => void;
   readonly scrollRef: RefObject<HTMLDivElement | null>;
-  readonly firstRowRef: RefObject<HTMLButtonElement | null>;
   readonly rowHeight: number;
   readonly resetScroll: () => void;
 }
 
 export function useVisibleCoinWindow(rows: VisibleCoinRows): VisibleCoinWindowResult {
   const scrollRef = useRef<HTMLDivElement>(null);
-  const firstRowRef = useRef<HTMLButtonElement>(null);
   const [scrollTop, setScrollTop] = useState(0);
-  const [viewportHeight, setViewportHeight] = useState(0);
-  const [rowHeight, setRowHeight] = useState(defaultRowHeightPx);
+  const [rowHeight] = useState(defaultRowHeightPx);
 
   // Scroll fires faster than the list can paint: keep only the newest offset and
   // commit it once per frame, so a scroll gesture costs at most one render a frame.
@@ -102,35 +103,7 @@ export function useVisibleCoinWindow(rows: VisibleCoinRows): VisibleCoinWindowRe
 
   useEffect(() => cancelScrollFrame, [cancelScrollFrame]);
 
-  // The observer only measures two elements; neither is replaced by a re-sorted
-  // row array. Keying it on the first row's key re-binds when the list identity
-  // changes without re-creating the observer on every scroll or data tick.
-  const firstRowKey = rows.at(0)?.key ?? null;
-
-  useLayoutEffect(() => {
-    const element = scrollRef.current;
-    if (element === null) return () => {};
-
-    const observer = new ResizeObserver((entries) => {
-      for (const entry of entries) {
-        if (entry.target === element) {
-          setViewportHeight(element.clientHeight);
-          continue;
-        }
-        if (!(entry.target instanceof HTMLElement)) continue;
-        const measured = entry.target.offsetHeight;
-        if (measured > 0) setRowHeight(measured);
-      }
-    });
-
-    observer.observe(element);
-    const firstRow = firstRowKey === null ? null : firstRowRef.current;
-    if (firstRow !== null) observer.observe(firstRow);
-    return () => {
-      observer.disconnect();
-    };
-  }, [firstRowKey]);
-
+  const viewportHeight = viewportHeightForRows(rowHeight);
   const { range, visibleCoins } = useMemo(
     () => computeVisibleCoinWindow(rows, { scrollTop, viewportHeight, rowHeight }),
     [rows, scrollTop, viewportHeight, rowHeight],
@@ -140,7 +113,6 @@ export function useVisibleCoinWindow(rows: VisibleCoinRows): VisibleCoinWindowRe
     scrollTop,
     onScroll,
     scrollRef,
-    firstRowRef,
     rowHeight,
     resetScroll,
     visibleCoins,

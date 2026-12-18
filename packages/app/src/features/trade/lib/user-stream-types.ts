@@ -227,61 +227,188 @@ const MAX_MERGED_FILLS = 2000;
 
 const byTimeDescending = (a: UserFill, b: UserFill): number => b.time - a.time;
 
-/** Snapshot replaces, update merges newest-first and de-duplicates by fill id. */
-export function mergeUserFills(
-  current: readonly UserFill[] | undefined,
-  event: UserFillsStreamEvent,
-): UserFill[] {
-  if (event.isSnapshot || current === undefined) {
+const isNonIncreasing = (fills: readonly UserFill[]): boolean => {
+  for (let index = 1; index < fills.length; index += 1) {
+    if (fills[index].time > fills[index - 1].time) return false;
+  }
+  return true;
+};
+
+/** Snapshot path: de-duplicate by input order, sort newest-first, then cap. */
+const replaceFills = (fills: readonly UserFill[]): UserFill[] => {
+  const seen = new Set<number>();
+  const unique: UserFill[] = [];
+  for (const fill of fills) {
+    if (seen.has(fill.tid)) continue;
+    seen.add(fill.tid);
+    unique.push(fill);
+  }
+  if (isNonIncreasing(unique)) return unique.slice(0, MAX_MERGED_FILLS);
+  return unique.toSorted(byTimeDescending).slice(0, MAX_MERGED_FILLS);
+};
+
+const insertSingleFill = (current: readonly UserFill[], next: UserFill): UserFill[] => {
+  const newest = current[0];
+  if (newest === undefined) return [next];
+
+  if (next.time >= newest.time) {
+    const merged: UserFill[] = [next];
+    for (const fill of current) {
+      if (fill.tid === next.tid) continue;
+      merged.push(fill);
+      if (merged.length === MAX_MERGED_FILLS) break;
+    }
+    return merged;
+  }
+
+  const oldest = current.at(-1) ?? newest;
+  if (next.time < oldest.time) {
+    if (current.length >= MAX_MERGED_FILLS) return current.slice(0, MAX_MERGED_FILLS);
+    for (const fill of current) {
+      if (fill.tid === next.tid) return current.slice(0, MAX_MERGED_FILLS);
+    }
+    return [...current, next];
+  }
+
+  let low = 0;
+  let high = current.length;
+  while (low < high) {
+    const mid = (low + high) >>> 1;
+    if (current[mid].time > next.time) low = mid + 1;
+    else high = mid;
+  }
+  const insertAt = low;
+
+  let duplicateIndex = -1;
+  for (let index = 0; index < current.length; index += 1) {
+    if (current[index].tid === next.tid) {
+      duplicateIndex = index;
+      break;
+    }
+  }
+  if (duplicateIndex !== -1 && current[duplicateIndex].time > next.time) {
+    return current.slice(0, MAX_MERGED_FILLS);
+  }
+
+  const merged: UserFill[] = [];
+  for (let index = 0; index < insertAt && merged.length < MAX_MERGED_FILLS; index += 1) {
+    merged.push(current[index]);
+  }
+  merged.push(next);
+  for (let index = insertAt; index < current.length; index += 1) {
+    if (index === duplicateIndex) continue;
+    merged.push(current[index]);
+    if (merged.length === MAX_MERGED_FILLS) break;
+  }
+  return merged;
+};
+
+const mergeUpdateFills = (current: readonly UserFill[], data: readonly UserFill[]): UserFill[] => {
+  if (data.length === 0) return current.slice(0, MAX_MERGED_FILLS);
+  if (data.length === 1) return insertSingleFill(current, data[0]);
+
+  const incoming = isNonIncreasing(data) ? data : data.toSorted(byTimeDescending);
+  if (current.length === 0) {
     const seen = new Set<number>();
-    const unique: UserFill[] = [];
-    for (const fill of event.data) {
+    const merged: UserFill[] = [];
+    for (const fill of incoming) {
       if (seen.has(fill.tid)) continue;
       seen.add(fill.tid);
-      unique.push(fill);
+      merged.push(fill);
+      if (merged.length === MAX_MERGED_FILLS) break;
     }
-    return unique.toSorted(byTimeDescending).slice(0, MAX_MERGED_FILLS);
+    return merged;
   }
 
-  if (event.data.length === 1) {
-    const next = event.data[0];
-    const newestCurrent = current[0];
-    if (newestCurrent === undefined || next.time > newestCurrent.time) {
-      const merged = [next];
-      for (const fill of current) {
-        if (fill.tid === next.tid) continue;
-        merged.push(fill);
-        if (merged.length === MAX_MERGED_FILLS) break;
-      }
-      return merged;
+  const newestCurrent = current[0];
+  const oldestIncoming = incoming.at(-1) ?? incoming[0];
+  if (oldestIncoming.time >= newestCurrent.time) {
+    const incomingTids = new Set<number>();
+    const merged: UserFill[] = [];
+    for (const fill of incoming) {
+      if (incomingTids.has(fill.tid)) continue;
+      incomingTids.add(fill.tid);
+      merged.push(fill);
+      if (merged.length === MAX_MERGED_FILLS) return merged;
     }
+    for (const fill of current) {
+      if (incomingTids.has(fill.tid)) continue;
+      merged.push(fill);
+      if (merged.length === MAX_MERGED_FILLS) break;
+    }
+    return merged;
   }
 
-  // Only the incoming batch is sorted: `current` is already newest-first. Merge
-  // the two descending runs and stop once the cap is reached.
-  const incoming = event.data.toSorted(byTimeDescending);
+  const oldestCurrent = current.at(-1) ?? newestCurrent;
+  if (current.length >= MAX_MERGED_FILLS && incoming[0].time < oldestCurrent.time) {
+    return current.slice(0, MAX_MERGED_FILLS);
+  }
+
   const merged: UserFill[] = [];
   const seen = new Set<number>();
   let incomingIndex = 0;
   let currentIndex = 0;
-
   while (
     merged.length < MAX_MERGED_FILLS &&
     (incomingIndex < incoming.length || currentIndex < current.length)
   ) {
-    // Ties favour the incoming batch, matching the previous stable sort where
-    // new fills were prepended before `current`.
     const incomingIsNewer =
       incomingIndex < incoming.length &&
       currentIndex < current.length &&
       incoming[incomingIndex].time >= current[currentIndex].time;
     const takeIncoming = currentIndex >= current.length || incomingIsNewer;
     const next = takeIncoming ? incoming[incomingIndex++] : current[currentIndex++];
-
     if (seen.has(next.tid)) continue;
     seen.add(next.tid);
     merged.push(next);
   }
-
   return merged;
+};
+
+/** Snapshot replaces, update merges newest-first and de-duplicates by fill id. */
+export function mergeUserFills(
+  current: readonly UserFill[] | undefined,
+  event: UserFillsStreamEvent,
+): UserFill[] {
+  if (event.isSnapshot || current === undefined) return replaceFills(event.data);
+  return mergeUpdateFills(current, event.data);
+}
+
+/** Coalesce all frames queued for one paint into at most one merge per snapshot boundary. */
+export function mergeUserFillsBatch(
+  current: readonly UserFill[] | undefined,
+  events: readonly UserFillsStreamEvent[],
+): UserFill[] {
+  if (events.length === 0) return current === undefined ? [] : current.slice(0, MAX_MERGED_FILLS);
+
+  let lastSnapshotIndex = -1;
+  for (let index = events.length - 1; index >= 0; index -= 1) {
+    if (events[index].isSnapshot) {
+      lastSnapshotIndex = index;
+      break;
+    }
+  }
+
+  let result: readonly UserFill[] | undefined;
+  let updateIndex: number;
+  if (lastSnapshotIndex >= 0) {
+    result = replaceFills(events[lastSnapshotIndex].data);
+    updateIndex = lastSnapshotIndex + 1;
+  } else {
+    result = current;
+    updateIndex = 0;
+  }
+
+  if (result === undefined && updateIndex < events.length) {
+    result = replaceFills(events[updateIndex].data);
+    updateIndex += 1;
+  }
+  if (updateIndex >= events.length) return result === undefined ? [] : result.slice();
+  if (events.length - updateIndex === 1) return mergeUserFills(result, events[updateIndex]);
+
+  const combined: UserFill[] = [];
+  for (let index = events.length - 1; index >= updateIndex; index -= 1) {
+    combined.push(...events[index].data);
+  }
+  return mergeUserFills(result, { data: combined, isSnapshot: false });
 }

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { MarketStreamClient, MarketStreamMeta } from "../lib/market-stream-client";
+import type { MarketStreamPort } from "@/core/market-stream-port";
 import { isRecord } from "@/core/utils/identity";
 import {
   cancelMidsFlush,
@@ -8,7 +9,7 @@ import {
 } from "@/stores/use-market-data-store";
 import { orderbookStoreKey } from "../lib/orderbook-book";
 import { normalizeSymbol } from "@0xsignal/shared";
-import { isL2BookSnapshotPayload } from "../utils/market-stream-decoder";
+import { isL2BookSnapshotPayload, readBookDegraded, readWireTime } from "../lib/hl-wire";
 import { isTradeBatch, toTradeTicks } from "../lib/trade-tick";
 import type { WsMarketSubscription } from "@0xsignal/shared";
 import type { WsTrade } from "@0xsignal/sdk-hyperliquid/subscription";
@@ -48,22 +49,12 @@ function parseMidsPayload(data: Record<string, unknown>): Record<string, number>
   return parsed;
 }
 
-const readDegradedLegs = (value: unknown): readonly ("fast" | "slow")[] | undefined => {
-  if (!Array.isArray(value)) return undefined;
-  const candidates: unknown[] = value;
-  const legs: ("fast" | "slow")[] = [];
-  for (const leg of candidates) {
-    if (leg !== "fast" && leg !== "slow") return undefined;
-    legs.push(leg);
-  }
-  return legs;
-};
-
 export function bookWriteMeta(payload: unknown): OrderbookSnapshotMeta {
   if (!isRecord(payload)) return {};
   const meta: { time?: number; degraded?: readonly ("fast" | "slow")[] } = {};
-  if (typeof payload.time === "number" && Number.isFinite(payload.time)) meta.time = payload.time;
-  const degraded = readDegradedLegs(payload.degraded);
+  const time = readWireTime(payload.time);
+  if (time !== undefined) meta.time = time;
+  const degraded = readBookDegraded(payload.degraded);
   if (degraded !== undefined) meta.degraded = degraded;
   return meta;
 }
@@ -97,9 +88,6 @@ const UNSUPPORTED_STORE_CHANNELS: Readonly<Record<UnsupportedStoreChannel, strin
 const isUnsupportedStoreChannel = (ch: string): ch is UnsupportedStoreChannel =>
   Object.hasOwn(UNSUPPORTED_STORE_CHANNELS, ch);
 
-/**
- * Shared auto-routing logic: routes market stream messages to the Zustand store.
- */
 export function routeMarketMessageToStore(
   data: unknown,
   ch: string,
@@ -143,13 +131,6 @@ function openSubscription(
   return client.subscribe({ channel, symbol, interval, nSigFigs }, callbacks);
 }
 
-/**
- * `allMids` subscriptions are shared: `use-all-mids.ts` and `positions-tab.tsx`
- * both register through this hook, and the store coalesces every mids frame
- * into one module-level pending snapshot. So the queued frame belongs to the
- * whole app, not to one hook instance — it may only be dropped when the last
- * live `allMids` registration goes away (M3).
- */
 let liveAllMidsConsumers = 0;
 
 /**
@@ -169,6 +150,162 @@ export function acquireAllMidsConsumer(cancelFlush: () => void = cancelMidsFlush
   };
 }
 
+type MessageHandler = (data: unknown, channel: string, meta?: MarketStreamMeta) => void;
+type ConnectionHandler = (connected: boolean) => void;
+type ErrorHandler = (error: Error) => void;
+
+interface AllMidsRegistrationCallbacks {
+  readonly getMessage?: () => MessageHandler | undefined;
+  readonly getConnection?: () => ConnectionHandler | undefined;
+  readonly getError?: () => ErrorHandler | undefined;
+}
+
+interface AllMidsRegistration {
+  active: boolean;
+  readonly callbacks: AllMidsRegistrationCallbacks;
+}
+
+interface SharedAllMids {
+  readonly client: MarketStreamPort;
+  readonly registrations: Set<AllMidsRegistration>;
+  readonly releaseFlush: () => void;
+  subscription: WsSubscription | null;
+  connected: boolean | null;
+  released: boolean;
+}
+
+const sharedAllMids = new Map<MarketStreamPort, SharedAllMids>();
+
+function dispatchAllMidsMessage(
+  state: SharedAllMids,
+  data: unknown,
+  channel: string,
+  meta?: MarketStreamMeta,
+): void {
+  let routed = false;
+  for (const registration of state.registrations) {
+    if (!registration.active) continue;
+    const handler = registration.callbacks.getMessage?.();
+    if (handler !== undefined) {
+      handler(data, channel, meta);
+    } else if (!routed) {
+      routeMarketMessageToStore(data, channel, meta);
+      routed = true;
+    }
+  }
+}
+
+function dispatchAllMidsConnection(state: SharedAllMids, connected: boolean): void {
+  state.connected = connected;
+  for (const registration of state.registrations) {
+    if (registration.active) registration.callbacks.getConnection?.()?.(connected);
+  }
+}
+
+function dispatchAllMidsError(state: SharedAllMids, error: Error): void {
+  for (const registration of state.registrations) {
+    if (registration.active) registration.callbacks.getError?.()?.(error);
+  }
+}
+
+function openSharedAllMids(state: SharedAllMids): void {
+  let pending: Promise<WsSubscription>;
+  try {
+    pending = state.client.subscribe(
+      { channel: "allMids" },
+      {
+        onMessage: (data, channel, meta) => {
+          if (!state.released) dispatchAllMidsMessage(state, data, channel, meta);
+        },
+        onConnectionChange: (connected) => {
+          if (!state.released) dispatchAllMidsConnection(state, connected);
+        },
+        onError: (error) => {
+          if (!state.released) dispatchAllMidsError(state, error);
+        },
+      },
+    );
+  } catch (error) {
+    const normalized = error instanceof Error ? error : new Error(String(error));
+    if (!state.released) {
+      dispatchAllMidsConnection(state, false);
+      dispatchAllMidsError(state, normalized);
+    }
+    return;
+  }
+
+  void (async () => {
+    try {
+      const subscription = await pending;
+      if (state.released) {
+        subscription.unsubscribe();
+        return;
+      }
+      state.subscription = subscription;
+    } catch (error) {
+      if (state.released) return;
+      const normalized = error instanceof Error ? error : new Error(String(error));
+      dispatchAllMidsConnection(state, false);
+      dispatchAllMidsError(state, normalized);
+    }
+  })();
+}
+
+function registerAllMids(
+  client: MarketStreamPort,
+  callbacks: AllMidsRegistrationCallbacks = {},
+): () => void {
+  const existing = sharedAllMids.get(client);
+  const isNew = existing === undefined;
+  let state: SharedAllMids;
+  if (existing === undefined) {
+    state = {
+      client,
+      registrations: new Set(),
+      releaseFlush: acquireAllMidsConsumer(),
+      subscription: null,
+      connected: null,
+      released: false,
+    };
+    sharedAllMids.set(client, state);
+  } else {
+    state = existing;
+  }
+
+  const registration: AllMidsRegistration = { active: true, callbacks };
+  state.registrations.add(registration);
+  if (state.connected === true) {
+    registration.callbacks.getConnection?.()?.(true);
+  }
+  if (isNew) openSharedAllMids(state);
+
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    registration.active = false;
+    state.registrations.delete(registration);
+    if (state.registrations.size > 0) return;
+    state.released = true;
+    if (sharedAllMids.get(client) === state) sharedAllMids.delete(client);
+    state.releaseFlush();
+    const subscription = state.subscription;
+    state.subscription = null;
+    subscription?.unsubscribe();
+  };
+}
+
+/** Share one `allMids` stream claim across every consumer until the last releases. */
+export function retainAllMids(
+  client: MarketStreamPort | null = useMarketDataStore.getState().marketStreamClient,
+  onError?: ErrorHandler,
+): () => void {
+  if (client === null) return () => {};
+  const callbacks: AllMidsRegistrationCallbacks =
+    onError === undefined ? {} : { getError: () => onError };
+  return registerAllMids(client, callbacks);
+}
+
 export function useHyperliquidWs({
   subscription,
   onMessage,
@@ -178,9 +315,9 @@ export function useHyperliquidWs({
 }: UseHyperliquidWsOptions) {
   const client = useMarketDataStore((s) => s.marketStreamClient);
   const [isConnected, setIsConnected] = useState(false);
-  const subRef = useRef<WsSubscription | null>(null);
   const isMountedRef = useRef(true);
   const generationRef = useRef(0);
+  const wasActiveRef = useRef(false);
 
   const onMessageRef = useRef(onMessage);
   const onConnectionChangeRef = useRef(onConnectionChange);
@@ -196,92 +333,107 @@ export function useHyperliquidWs({
     isMountedRef.current = true;
     return () => {
       isMountedRef.current = false;
-      if (subRef.current) {
-        subRef.current.unsubscribe();
-        subRef.current = null;
-      }
     };
   }, []);
 
   useEffect(() => {
     let ignore = false;
-    let activeSub: WsSubscription | null = null;
     const generation = generationRef.current + 1;
     generationRef.current = generation;
 
-    if (subRef.current) {
-      subRef.current.unsubscribe();
-      subRef.current = null;
-    }
+    const isCurrent = (): boolean =>
+      !ignore && isMountedRef.current && generationRef.current === generation;
+
+    const markInactive = (): void => {
+      if (!wasActiveRef.current) return;
+      wasActiveRef.current = false;
+      if (!isMountedRef.current) return;
+      setIsConnected(false);
+      onConnectionChangeRef.current?.(false);
+    };
+
+    const invalidate = (): void => {
+      ignore = true;
+      if (generationRef.current === generation) generationRef.current = generation + 1;
+    };
 
     if (!enabled || subscription === null || !client) {
-      return () => {};
+      markInactive();
+      return invalidate;
     }
 
     const { channel, symbol, nSigFigs } = subscription;
-    if ((symbol === undefined || symbol === "") && channel !== "allMids") return () => {};
+    if ((symbol === undefined || symbol === "") && channel !== "allMids") {
+      markInactive();
+      return invalidate;
+    }
 
-    const handleMessage = (data: unknown, ch: string, meta?: MarketStreamMeta) => {
-      if (ignore || !isMountedRef.current || generationRef.current !== generation) return;
+    wasActiveRef.current = true;
 
+    const handleMessage: MessageHandler = (data, ch, meta) => {
+      if (!isCurrent()) return;
       if (onMessageRef.current) {
         onMessageRef.current(data, ch, meta);
         return;
       }
-
       routeMarketMessageToStore(data, ch, meta, symbol, nSigFigs);
     };
 
-    const sub = openSubscription(client, subscription, {
-      onMessage: handleMessage,
-      onConnectionChange: (connected) => {
-        if (!ignore && isMountedRef.current && generationRef.current === generation) {
-          setIsConnected(connected);
-          onConnectionChangeRef.current?.(connected);
-        }
-      },
-      onError: (err) => {
-        if (!ignore && isMountedRef.current && generationRef.current === generation) {
-          setIsConnected(false);
-          onConnectionChangeRef.current?.(false);
-          onErrorRef.current?.(err);
-        }
-      },
-    });
+    const handleConnection: ConnectionHandler = (connected) => {
+      if (!isCurrent()) return;
+      setIsConnected(connected);
+      onConnectionChangeRef.current?.(connected);
+    };
 
-    // Every allMids registration shares one pending frame in the store, so this
-    // hook only releases its claim — the store flush dies with the last claim.
-    const releaseMids = channel === "allMids" ? acquireAllMidsConsumer() : null;
-
-    void (async () => {
-      try {
-        const created = await sub;
-        if (ignore || !isMountedRef.current || generationRef.current !== generation) {
-          created.unsubscribe();
-          return;
-        }
-        activeSub = created;
-        subRef.current = created;
-      } catch (err) {
-        if (!ignore && isMountedRef.current && generationRef.current === generation) {
-          setIsConnected(false);
-          onConnectionChangeRef.current?.(false);
-          onErrorRef.current?.(err instanceof Error ? err : new Error(String(err)));
-        }
-      }
-    })();
-
-    return () => {
-      ignore = true;
-      generationRef.current = generationRef.current + 1;
-      releaseMids?.();
-      if (activeSub !== null) {
-        activeSub.unsubscribe();
-        if (subRef.current === activeSub) subRef.current = null;
-        activeSub = null;
-      }
+    const handleError: ErrorHandler = (err) => {
+      if (!isCurrent()) return;
       setIsConnected(false);
       onConnectionChangeRef.current?.(false);
+      onErrorRef.current?.(err);
+    };
+
+    let release: (() => void) | null = null;
+    let activeSub: WsSubscription | null = null;
+
+    if (channel === "allMids") {
+      release = registerAllMids(client, {
+        getMessage: () => (onMessageRef.current === undefined ? undefined : handleMessage),
+        getConnection: () => handleConnection,
+        getError: () => handleError,
+      });
+    } else {
+      try {
+        const pending = openSubscription(client, subscription, {
+          onMessage: handleMessage,
+          onConnectionChange: handleConnection,
+          onError: handleError,
+        });
+
+        void (async () => {
+          try {
+            const created = await pending;
+            if (!isCurrent()) {
+              created.unsubscribe();
+              return;
+            }
+            activeSub = created;
+          } catch (err) {
+            if (isCurrent()) handleError(err instanceof Error ? err : new Error(String(err)));
+          }
+        })();
+      } catch (err) {
+        handleError(err instanceof Error ? err : new Error(String(err)));
+      }
+    }
+
+    return () => {
+      invalidate();
+      release?.();
+      if (activeSub !== null) {
+        const sub = activeSub;
+        activeSub = null;
+        sub.unsubscribe();
+      }
     };
   }, [enabled, subscription, client]);
 

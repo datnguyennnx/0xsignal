@@ -32,6 +32,8 @@ class FakeWebSocket {
   static readonly CLOSING = 2;
   static readonly CLOSED = 3;
 
+  static constructError: Error | null = null;
+
   readyState = FakeWebSocket.CONNECTING;
   readonly sent: Frame[] = [];
   closeCalled = false;
@@ -39,6 +41,7 @@ class FakeWebSocket {
   private readonly listeners = new Map<string, Set<(event: unknown) => void>>();
 
   constructor(readonly url: string) {
+    if (FakeWebSocket.constructError !== null) throw FakeWebSocket.constructError;
     sockets.push(this);
   }
 
@@ -142,6 +145,7 @@ const makeCallbacks = (label: string) => {
 beforeEach(() => {
   sockets = [];
   log = [];
+  FakeWebSocket.constructError = null;
 });
 
 afterEach(() => {
@@ -625,7 +629,6 @@ describe("market-stream-client stale connection recovery", () => {
 
     const stale = sockets[0];
     stale?.open();
-    // Two registrations share one subscription key, so only one frame is sent.
     expect(stale?.sent).toHaveLength(1);
 
     jest.advanceTimersByTime(70_000);
@@ -644,12 +647,66 @@ describe("market-stream-client stale connection recovery", () => {
     expect(replacement?.closeCalled).toBe(false);
 
     secondSubscription.unsubscribe();
-    // The unsubscribe is only sent once the refcount reaches zero.
     expect(replacement?.sent).toHaveLength(2);
     expect(replacement?.sent.at(-1)).toEqual({
       type: "unsubscribe",
       subscription: { channel: "candle", symbol: "BTC", interval: "1m" },
     });
     expect(replacement?.closeCalled).toBe(true);
+  });
+});
+
+describe("market-stream-client indexed dispatch", () => {
+  test("fans one converted frame out to every registration on the matching identity", async () => {
+    const client = createMarketStreamClient();
+    const first = makeCallbacks("first");
+    const second = makeCallbacks("second");
+    const other = makeCallbacks("other");
+
+    await subscribe(client, { channel: "candle", symbol: "BTC", interval: "1m" }, first.callbacks);
+    await subscribe(client, { channel: "candle", symbol: "BTC", interval: "1m" }, second.callbacks);
+    await subscribe(client, { channel: "candle", symbol: "ETH", interval: "1m" }, other.callbacks);
+    await subscribe(client, { channel: "candle", symbol: "BTC", interval: "5m" }, other.callbacks);
+    sockets[0]?.open();
+
+    sockets[0]?.message(candleMessage("BTC", 10));
+
+    expect(first.received).toHaveLength(1);
+    expect(second.received).toHaveLength(1);
+    expect(first.received[0]?.data).toBe(second.received[0]?.data);
+    expect(other.received).toEqual([]);
+  });
+});
+
+describe("market-stream-client open failure", () => {
+  test("a synchronous constructor throw rejects and rolls back the pooled entry", async () => {
+    const client = createMarketStreamClient();
+    const failed = makeCallbacks("failed");
+    FakeWebSocket.constructError = new Error("socket blocked");
+
+    const rejection = await client
+      .subscribe({ channel: "candle", symbol: "BTC", interval: "1m" }, failed.callbacks)
+      .then(
+        () => null,
+        (error: unknown) => error,
+      );
+
+    expect(rejection).toBeInstanceOf(Error);
+    expect((rejection as Error).message).toBe("socket blocked");
+    expect(sockets).toHaveLength(0);
+    expect(log.filter((entry) => entry.startsWith("failed:"))).toEqual([]);
+
+    FakeWebSocket.constructError = null;
+    const healthy = makeCallbacks("healthy");
+    await subscribe(
+      client,
+      { channel: "candle", symbol: "BTC", interval: "1m" },
+      healthy.callbacks,
+    );
+    sockets[0]?.open();
+    sockets[0]?.message(candleMessage("BTC", 5));
+
+    expect(healthy.received).toHaveLength(1);
+    expect(failed.received).toEqual([]);
   });
 });

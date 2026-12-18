@@ -243,6 +243,20 @@ describe("user-stream-client caps", () => {
 
     for (const subscription of active) subscription.unsubscribe();
   });
+
+  test("rejects new subscriptions after dispose", async () => {
+    const upstream = new FakeUpstream();
+    const client = makeClient(upstream);
+    client.dispose();
+
+    const caught = await client
+      .subscribeUserFills(address(1), noop)
+      .then(() => null)
+      .catch((error: unknown) => error);
+
+    expect(caught).toBeInstanceOf(Error);
+    expect(errorMessage(caught)).toContain("disposed");
+  });
 });
 
 describe("user-stream-client refcount", () => {
@@ -516,6 +530,53 @@ describe("user-stream-client pagehide", () => {
       expect(channel.countSent("bye")).toBe(1);
 
       subscription.unsubscribe();
+    } finally {
+      if (previousWindow === undefined) restoreDomGlobals();
+      else globalWithWindow.window = previousWindow;
+    }
+  });
+
+  test("a bfcache pagehide suspends and pageshow restores subscriptions", async () => {
+    type LifecycleListener = (event?: { persisted?: boolean }) => void;
+    const lifecycleListeners = new Map<string, Set<LifecycleListener>>();
+    const fakeWindow = {
+      addEventListener: (type: string, listener: LifecycleListener) => {
+        let listeners = lifecycleListeners.get(type);
+        if (listeners === undefined) {
+          listeners = new Set();
+          lifecycleListeners.set(type, listeners);
+        }
+        listeners.add(listener);
+      },
+      removeEventListener: (type: string, listener: LifecycleListener) => {
+        lifecycleListeners.get(type)?.delete(listener);
+      },
+    };
+    const globalWithWindow = globalThis as { window?: unknown };
+    const previousWindow = globalWithWindow.window;
+    globalWithWindow.window = fakeWindow;
+
+    try {
+      const upstream = new FakeUpstream();
+      const client = makeClient(upstream);
+      const subscription = await client.subscribeUserFills(address(1), noop);
+      expect(upstream.userFillsSubscribes).toBe(1);
+
+      const pagehide = [...(lifecycleListeners.get("pagehide") ?? [])][0];
+      const pageshow = [...(lifecycleListeners.get("pageshow") ?? [])][0];
+      expect(pagehide).toBeDefined();
+      expect(pageshow).toBeDefined();
+
+      pagehide?.({ persisted: true });
+      expect(upstream.disposed).toBe(true);
+      expect(lifecycleListeners.get("pagehide")?.size).toBe(1);
+
+      pageshow?.({ persisted: true });
+      await flush();
+      expect(upstream.userFillsSubscribes).toBe(2);
+
+      subscription.unsubscribe();
+      client.dispose();
     } finally {
       if (previousWindow === undefined) restoreDomGlobals();
       else globalWithWindow.window = previousWindow;

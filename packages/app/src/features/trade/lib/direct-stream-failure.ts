@@ -1,11 +1,7 @@
 import type { WsMarketSubscription } from "@0xsignal/shared";
-import type { MarketStreamMeta } from "../utils/market-stream-decoder";
+import type { MarketStreamCallbacks, MarketStreamSubscription } from "@/core/market-stream-port";
 
-export interface MarketStreamCallbacks {
-  onMessage: (data: unknown, channel: string, meta?: MarketStreamMeta) => void;
-  onConnectionChange?: (connected: boolean) => void;
-  onError?: (error: Error) => void;
-}
+export type { MarketStreamCallbacks } from "@/core/market-stream-port";
 
 export interface DirectHandle {
   unsubscribe(): Promise<void>;
@@ -20,7 +16,7 @@ export interface DirectEntry {
   /** True when the coin came from the markets index; a raw perp guess sets false. */
   readonly validated: boolean;
   readonly registrations: Set<MarketStreamCallbacks>;
-  readonly fallbacks: Map<MarketStreamCallbacks, { unsubscribe(): void }>;
+  readonly fallbacks: Map<MarketStreamCallbacks, MarketStreamSubscription>;
   handles: DirectHandle[];
   lastBookEvent: unknown;
   closed: boolean;
@@ -40,5 +36,5 @@ export interface DirectHooks {
     subscription: WsMarketSubscription,
     callbacks: MarketStreamCallbacks,
     reason: string,
-  ) => Promise<{ unsubscribe(): void }>;
+  ) => Promise<MarketStreamSubscription>;
 }

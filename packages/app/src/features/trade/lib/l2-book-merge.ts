@@ -1,38 +1,18 @@
 import { cast, type DecimalString } from "@0xsignal/sdk-hyperliquid";
 import type { BookFrame as SdkBookFrame, BookLevel } from "@0xsignal/sdk-hyperliquid/subscription";
 import { isRecord } from "@/core/utils/identity";
-import { MAX_BOOK_DEPTH } from "@/core/utils/hyperliquid";
+import { decodeBookFrame, readWireBookFrame, readWireTime } from "./hl-wire";
 
 export interface BookFrame {
   readonly levels: [unknown[], unknown[]];
   readonly time: number;
 }
 
-export type BookDegradedLeg = "fast" | "slow";
-
 export type BookLegFrame = SdkBookFrame & { readonly fast: boolean | undefined };
-
-const sliceSide = (side: unknown[]): unknown[] => side.slice(0, MAX_BOOK_DEPTH);
-
-const isLevelsPair = (value: unknown): value is [unknown[], unknown[]] =>
-  Array.isArray(value) && value.length === 2 && Array.isArray(value[0]) && Array.isArray(value[1]);
-
-const frameSourceOf = (
-  event: Record<string, unknown>,
-): { levels: [unknown[], unknown[]]; time: unknown; fast: unknown } | null => {
-  if (isLevelsPair(event.levels)) {
-    return { levels: event.levels, time: event.time, fast: event.fast };
-  }
-  const nested = event.data;
-  if (isRecord(nested) && isLevelsPair(nested.levels)) {
-    return { levels: nested.levels, time: nested.time, fast: nested.fast };
-  }
-  return null;
-};
 
 const decimal = (value: string): DecimalString => cast<DecimalString>(value, "level");
 
-const readLevels = (side: unknown[]): BookLevel[] | null => {
+const readLevels = (side: readonly unknown[]): BookLevel[] | null => {
   const levels: BookLevel[] = [];
   for (const entry of side) {
     if (!isRecord(entry)) return null;
@@ -45,32 +25,28 @@ const readLevels = (side: unknown[]): BookLevel[] | null => {
   return levels;
 };
 
-const coinOf = (event: Record<string, unknown>): string => {
+const coinOf = (event: unknown): string => {
+  if (!isRecord(event)) return "";
   if (typeof event.coin === "string") return event.coin;
   const nested = event.data;
   return isRecord(nested) && typeof nested.coin === "string" ? nested.coin : "";
 };
 
 export const readBookSnapshot = (event: unknown): BookFrame | null => {
-  if (!isRecord(event)) return null;
-  const source = frameSourceOf(event);
-  if (source === null) return null;
-  return {
-    levels: [sliceSide(source.levels[0]), sliceSide(source.levels[1])],
-    time: typeof source.time === "number" ? source.time : Date.now(),
-  };
+  const frame = decodeBookFrame(event);
+  if (frame === null) return null;
+  return { levels: frame.levels, time: frame.time };
 };
 
 export const readBookLeg = (event: unknown): BookLegFrame | null => {
-  if (!isRecord(event)) return null;
-  const source = frameSourceOf(event);
+  const source = readWireBookFrame(event);
   if (source === null) return null;
   const bids = readLevels(source.levels[0]);
   const asks = readLevels(source.levels[1]);
   if (bids === null || asks === null) return null;
   return {
     coin: coinOf(event),
-    time: typeof source.time === "number" ? source.time : Date.now(),
+    time: readWireTime(source.time) ?? Date.now(),
     fast: typeof source.fast === "boolean" ? source.fast : undefined,
     levels: [bids, asks],
   };

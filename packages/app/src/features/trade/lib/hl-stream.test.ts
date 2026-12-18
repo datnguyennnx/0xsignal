@@ -5,25 +5,36 @@ import {
   type DirectMarketSink,
   type MarketStreamCallbacks,
 } from "./hl-stream";
-import type { DirectL2BookParams } from "./hl-wire";
+import type { DirectCandleParams, DirectL2BookParams } from "./hl-wire";
 
 interface SinkRecorder {
   bookOpens: DirectL2BookParams[];
   bookUnsubscribes: string[];
   bookErrors: Array<(error: Error) => void>;
+  bookListeners: Array<(event: unknown) => void>;
+  candleOpens: DirectCandleParams[];
+  candleListeners: Map<string, (event: unknown) => void>;
 }
 
 const createSink = (
   options: { rejectOpen?: boolean } = {},
 ): { sink: DirectMarketSink; calls: SinkRecorder } => {
-  const calls: SinkRecorder = { bookOpens: [], bookUnsubscribes: [], bookErrors: [] };
+  const calls: SinkRecorder = {
+    bookOpens: [],
+    bookUnsubscribes: [],
+    bookErrors: [],
+    bookListeners: [],
+    candleOpens: [],
+    candleListeners: new Map(),
+  };
   let rejectOpen = options.rejectOpen === true;
 
   const sink: DirectMarketSink = {
     allMids: () => Promise.resolve({ unsubscribe: () => Promise.resolve() }),
-    l2Book: (params, _listener, onError) => {
+    l2Book: (params, listener, onError) => {
       calls.bookOpens.push(params);
       calls.bookErrors.push(onError);
+      calls.bookListeners.push(listener);
       if (rejectOpen) {
         rejectOpen = false;
         return Promise.reject(new Error("direct blocked"));
@@ -35,7 +46,11 @@ const createSink = (
         },
       });
     },
-    candle: () => Promise.resolve({ unsubscribe: () => Promise.resolve() }),
+    candle: (params, listener) => {
+      calls.candleOpens.push(params);
+      calls.candleListeners.set(`${params.coin}:${params.interval}`, listener);
+      return Promise.resolve({ unsubscribe: () => Promise.resolve() });
+    },
     trades: () => Promise.resolve({ unsubscribe: () => Promise.resolve() }),
   };
   return { sink, calls };
@@ -156,5 +171,84 @@ describe("direct subscription registry", () => {
     first.unsubscribe();
     second.unsubscribe();
     expect(direct.size()).toBe(0);
+  });
+
+  test("one frame is converted once and fanned out to registrations in order", async () => {
+    const { sink, calls } = createSink();
+    const direct = createDirectMarketStream(sink);
+    const order: string[] = [];
+    const received: unknown[] = [];
+    const levels = [[{ px: "1", sz: "2", n: 1 }], []];
+
+    const first = await direct.subscribe(bookSubscription, "ETH", {
+      onMessage: (data) => {
+        order.push("first");
+        received.push(data);
+      },
+    });
+    const second = await direct.subscribe(bookSubscription, "ETH", {
+      onMessage: (data) => {
+        order.push("second");
+        received.push(data);
+      },
+    });
+
+    expect(calls.bookOpens).toHaveLength(1);
+    calls.bookListeners[0]?.({ coin: "ETH", levels, time: 9 });
+
+    expect(order).toEqual(["first", "second"]);
+    expect(received[0]).toEqual({ type: "snapshot", levels, time: 9 });
+    expect(received[0]).toBe(received[1]);
+
+    first.unsubscribe();
+    second.unsubscribe();
+  });
+
+  test("registrations are separated by channel, coin, interval, and precision", async () => {
+    const { sink, calls } = createSink();
+    const direct = createDirectMarketStream(sink);
+    const messages: string[] = [];
+    const record = (label: string) => ({
+      onMessage: (data: unknown, channel: string) => {
+        messages.push(`${label}:${channel}:${Array.isArray(data) ? "array" : "object"}`);
+      },
+    });
+
+    const candleOne = await direct.subscribe(
+      { channel: "candle", symbol: "BTC", interval: "1m" },
+      "BTC",
+      record("btc-1m"),
+    );
+    const candleFive = await direct.subscribe(
+      { channel: "candle", symbol: "BTC", interval: "5m" },
+      "BTC",
+      record("btc-5m"),
+    );
+    const btcBook = await direct.subscribe(
+      { channel: "l2Book", symbol: "BTC", nSigFigs: 5 },
+      "BTC",
+      record("btc-book"),
+    );
+    const ethBook = await direct.subscribe(
+      { channel: "l2Book", symbol: "ETH", nSigFigs: 5 },
+      "ETH",
+      record("eth-book"),
+    );
+
+    expect(calls.candleOpens).toEqual([
+      { coin: "BTC", interval: "1m" },
+      { coin: "BTC", interval: "5m" },
+    ]);
+    expect(calls.bookOpens.map((params) => params.coin)).toEqual(["BTC", "ETH"]);
+
+    calls.candleListeners.get("BTC:1m")?.([{ t: 1, o: "1", h: "3", l: "0.5", c: "2", v: "4" }]);
+    calls.bookListeners[0]?.({ coin: "BTC", levels: [[], []], time: 1 });
+
+    expect(messages).toEqual(["btc-1m:candle:array", "btc-book:l2Book:object"]);
+
+    candleOne.unsubscribe();
+    candleFive.unsubscribe();
+    btcBook.unsubscribe();
+    ethBook.unsubscribe();
   });
 });

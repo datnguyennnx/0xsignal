@@ -14,8 +14,10 @@ import * as effectiveAddressModule from "@/hooks/use-effective-address";
 import * as userStreamModule from "../lib/user-stream-default";
 
 import {
+  clearUserDataWsWrites,
   markUserDataWsWrite,
   resolveUserDataRestResult,
+  USER_WS_WRITE_TRACKER_LIMIT,
   userRestRefetchInterval,
 } from "./user-query-race";
 import { useClearinghouseState } from "./use-user-data";
@@ -99,6 +101,26 @@ describe("user data REST/WS race guard", () => {
     markUserDataWsWrite(key);
 
     expect(resolveUserDataRestResult(key, startedAt, restState, () => undefined)).toBe(restState);
+  });
+
+  test("bounds tracked keys and clears them when the session ends", () => {
+    const evictedKey = queryKeys.user.clearinghouseState(ADDRESS);
+    const startedAt = Date.now() - 1;
+    markUserDataWsWrite(evictedKey);
+    for (let index = 0; index <= USER_WS_WRITE_TRACKER_LIMIT; index += 1) {
+      markUserDataWsWrite(["evicted", index]);
+    }
+    expect(resolveUserDataRestResult(evictedKey, startedAt, restState, () => wsState)).toBe(
+      restState,
+    );
+
+    const newestKey = ["evicted", USER_WS_WRITE_TRACKER_LIMIT];
+    expect(resolveUserDataRestResult(newestKey, startedAt, restState, () => wsState)).toBe(wsState);
+
+    clearUserDataWsWrites();
+    expect(resolveUserDataRestResult(newestKey, startedAt, restState, () => wsState)).toBe(
+      restState,
+    );
   });
 });
 

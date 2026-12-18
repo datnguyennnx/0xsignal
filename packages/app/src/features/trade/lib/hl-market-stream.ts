@@ -12,8 +12,7 @@ export {
   useMarketStreamStatus,
 } from "./hl-stream";
 export type { DirectMarketSink } from "./hl-stream-types";
-export type { MarketStreamCallbacks } from "./direct-stream-failure";
-export { toMarketFrame } from "./hl-wire";
+export type { MarketStreamCallbacks } from "@/core/market-stream-port";
 
 /** The browser client with the Hyperliquid socket wired in as its direct sink. */
 export const createBrowserMarketStreamClient = (

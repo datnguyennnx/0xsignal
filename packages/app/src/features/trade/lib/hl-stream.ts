@@ -3,11 +3,13 @@ import { normalizeSymbol, type WsMarketSubscription } from "@0xsignal/shared";
 import { getMarkets } from "@/services/api/market";
 import { queryClient } from "@/lib/query-client";
 import { queryKeys } from "@/lib/query-keys";
-import {
-  createMarketStreamClient,
-  type MarketStreamClient,
-  type MarketStreamStatus,
-} from "./market-stream-client";
+import type {
+  MarketStreamCallbacks,
+  MarketStreamPort,
+  MarketStreamStatus,
+  MarketStreamSubscription,
+} from "@/core/market-stream-port";
+import { createMarketStreamClient, type MarketStreamClient } from "./market-stream-client";
 import {
   SubscriptionKey,
   resolveCoinWithoutIndex,
@@ -16,18 +18,11 @@ import {
   type DirectFailure,
   type DirectHandle,
   type DirectHooks,
-  type MarketStreamCallbacks,
 } from "./stream-identity";
 import type { DirectMarketSink, DirectMarketSinkFactory } from "./hl-stream-types";
-import {
-  decodeBookFrame,
-  toCandleParams,
-  toL2BookParams,
-  toMarketFrame,
-  toTradesParams,
-} from "./hl-wire";
+import { toCandleParams, toL2BookParams, toMarketFrame, toTradesParams } from "./hl-wire";
 export type { DirectMarketSink } from "./hl-stream-types";
-export type { MarketStreamCallbacks };
+export type { MarketStreamCallbacks } from "@/core/market-stream-port";
 
 export const useMarketStreamStatus = create<MarketStreamStatus>(() => ({
   source: "direct",
@@ -45,7 +40,7 @@ const toError = (error: unknown): Error =>
 const failDirectOnly = (
   callbacks: MarketStreamCallbacks,
   reason: string,
-): Promise<{ unsubscribe(): void }> => {
+): Promise<MarketStreamSubscription> => {
   callbacks.onConnectionChange?.(false);
   callbacks.onError?.(new Error(reason));
   return Promise.resolve({ unsubscribe: () => {} });
@@ -54,11 +49,13 @@ const failDirectOnly = (
 let coinIndex: Map<string, string> | null = null;
 let coinIndexRequest: Promise<Map<string, string>> | null = null;
 let coinIndexLoader: (() => ReturnType<typeof getMarkets>) | null = null;
+let coinIndexGeneration = 0;
 
 export function setCoinIndexLoader(loader: (() => ReturnType<typeof getMarkets>) | null): void {
   coinIndexLoader = loader;
   coinIndex = null;
   coinIndexRequest = null;
+  coinIndexGeneration++;
 }
 
 setCoinIndexLoader(() =>
@@ -71,7 +68,10 @@ setCoinIndexLoader(() =>
 
 function loadCoinIndex(): Promise<Map<string, string>> {
   if (coinIndex !== null) return Promise.resolve(coinIndex);
-  coinIndexRequest ??= (coinIndexLoader ?? getMarkets)()
+  if (coinIndexRequest !== null) return coinIndexRequest;
+
+  const generation = coinIndexGeneration;
+  const request = (coinIndexLoader ?? getMarkets)()
     .then((markets) => {
       const index = new Map<string, string>();
       for (const market of markets) {
@@ -79,14 +79,17 @@ function loadCoinIndex(): Promise<Map<string, string>> {
         const wsCoin = market.marketType === "spot" ? market.name : market.rawCoin;
         index.set(market.rawCoin.toLowerCase(), wsCoin);
       }
+      if (coinIndexGeneration !== generation) return index;
       coinIndex = index;
+      coinIndexRequest = null;
       return index;
     })
     .catch((error: unknown) => {
-      coinIndexRequest = null;
+      if (coinIndexGeneration === generation) coinIndexRequest = null;
       throw error;
     });
-  return coinIndexRequest;
+  coinIndexRequest = request;
+  return request;
 }
 
 function peekCoinIndex(): Map<string, string> | null {
@@ -114,17 +117,13 @@ export async function resolveHlCoin(symbol: string): Promise<string | null> {
   }
 }
 
-interface DirectSubscriptionHandle {
-  unsubscribe(): void;
-}
-
 export interface DirectMarketStream {
   subscribe(
     subscription: WsMarketSubscription,
     frameSymbol: string,
     callbacks: MarketStreamCallbacks,
     validated?: boolean,
-  ): Promise<DirectSubscriptionHandle>;
+  ): Promise<MarketStreamSubscription>;
   readonly size: () => number;
 }
 
@@ -145,9 +144,7 @@ const broadcast = (entry: DirectEntry, event: unknown): void => {
 const handleBookFrame = (entry: DirectEntry, event: unknown): void => {
   if (entry.lastBookEvent === event) return;
   entry.lastBookEvent = event;
-  const frame = decodeBookFrame(event);
-  if (frame === null) return;
-  broadcast(entry, frame);
+  broadcast(entry, event);
 };
 
 export function createDirectMarketStream(
@@ -320,9 +317,7 @@ export interface BrowserMarketStreamOptions {
   readonly resolveCoin?: (symbol: string) => Promise<string | null>;
 }
 
-export interface BrowserMarketStreamClient extends MarketStreamClient {
-  readonly getStatus: () => MarketStreamStatus;
-}
+export type BrowserMarketStreamClient = MarketStreamPort;
 
 const wrapBackendCallbacks = (callbacks: MarketStreamCallbacks): MarketStreamCallbacks => ({
   onMessage: callbacks.onMessage,
@@ -355,7 +350,7 @@ export function createBrowserMarketStreamClient(
     callbacks: MarketStreamCallbacks,
     reason: string,
     announce = true,
-  ): Promise<{ unsubscribe(): void }> => {
+  ): Promise<MarketStreamSubscription> => {
     if (announce) updateStatus({ source: "backend", state: "fallback", reason });
     return backend.subscribe(subscription, wrapBackendCallbacks(callbacks));
   };
@@ -391,7 +386,7 @@ export function createBrowserMarketStreamClient(
   const subscribe = async (
     subscription: WsMarketSubscription,
     callbacks: MarketStreamCallbacks,
-  ): Promise<{ unsubscribe(): void }> => {
+  ): Promise<MarketStreamSubscription> => {
     if (directDisabled) {
       if (subscription.channel === "trades") {
         return failDirectOnly(

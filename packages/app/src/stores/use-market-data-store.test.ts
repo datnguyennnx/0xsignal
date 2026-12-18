@@ -26,7 +26,7 @@ beforeAll(() => {
 });
 
 const storeSpecifier = "./use-market-data-store?isolated";
-const { cancelMidsFlush, useMarketDataStore } = (await import(
+const { cancelMidsFlush, cancelTradesFlush, useMarketDataStore } = (await import(
   storeSpecifier
 )) as typeof import("./use-market-data-store");
 
@@ -105,6 +105,36 @@ describe("appendCandles", () => {
 
     expect(candles(key).map((candle) => candle.time)).toEqual([100, 200]);
     expect(candles(key)[1]?.close).toBe(21);
+  });
+
+  test("a forming tick replaces the array without mutating the previous snapshot", () => {
+    const key = "forming:1m";
+    const previous = [bar(100, 10), bar(200, 20)];
+
+    useMarketDataStore.setState({ candleData: { [key]: previous } });
+    useMarketDataStore.getState().appendCandles(key, [bar(200, 21)]);
+
+    const next = candles(key);
+    expect(next).not.toBe(previous);
+    expect(next[0]).toBe(previous[0]);
+    expect(previous[1]?.close).toBe(20);
+    expect(next[1]?.close).toBe(21);
+  });
+
+  test("an unchanged forming tick reuses the stored array and commits nothing", () => {
+    const key = "flat:1m";
+    const previous = [bar(100, 10), bar(200, 20)];
+
+    useMarketDataStore.setState({ candleData: { [key]: previous } });
+    let commits = 0;
+    const stop = useMarketDataStore.subscribe((state, prior) => {
+      if (state.candleData !== prior.candleData) commits += 1;
+    });
+    useMarketDataStore.getState().appendCandles(key, [bar(200, 20)]);
+
+    expect(candles(key)).toBe(previous);
+    expect(commits).toBe(0);
+    stop();
   });
 });
 
@@ -667,6 +697,18 @@ describe("pushTrades", () => {
   const tape = (coin: string): readonly TradeTick[] | undefined =>
     useMarketDataStore.getState().trades[coin];
 
+  type FrameCallback = (time: number) => void;
+
+  const originalRequestAnimationFrame = globalThis.requestAnimationFrame;
+  const originalCancelAnimationFrame = globalThis.cancelAnimationFrame;
+  let pendingFrame: FrameCallback | null = null;
+
+  const flushFrame = (): void => {
+    const callback = pendingFrame;
+    pendingFrame = null;
+    callback?.(0);
+  };
+
   /** Count writes that actually replace the trades slice. */
   const countTradeCommits = (): { count: () => number; stop: () => void } => {
     let commits = 0;
@@ -677,29 +719,50 @@ describe("pushTrades", () => {
   };
 
   beforeEach(() => {
+    pendingFrame = null;
+    globalThis.requestAnimationFrame = (callback: FrameRequestCallback): number => {
+      pendingFrame = callback;
+      return 1;
+    };
+    globalThis.cancelAnimationFrame = (): void => {
+      pendingFrame = null;
+    };
     useMarketDataStore.setState({ trades: {} });
+  });
+
+  afterEach(() => {
+    cancelTradesFlush();
+    pendingFrame = null;
+    globalThis.requestAnimationFrame = originalRequestAnimationFrame;
+    globalThis.cancelAnimationFrame = originalCancelAnimationFrame;
   });
 
   test("orders the tape newest first across two ascending batches", () => {
     useMarketDataStore.getState().pushTrades("BTC", [tick(1), tick(2), tick(3)]);
+    flushFrame();
     useMarketDataStore.getState().pushTrades("BTC", [tick(4), tick(5)]);
+    flushFrame();
 
     expect(tape("BTC")?.map((entry) => entry.tid)).toEqual([5, 4, 3, 2, 1]);
   });
 
   test("re-sorts a batch that mixes an older tick between newer ones", () => {
     useMarketDataStore.getState().pushTrades("BTC", [tick(2)]);
+    flushFrame();
     useMarketDataStore.getState().pushTrades("BTC", [tick(4), tick(1), tick(3)]);
+    flushFrame();
 
     expect(tape("BTC")?.map((entry) => entry.tid)).toEqual([4, 3, 2, 1]);
   });
 
   test("re-delivering the same batch adds nothing and keeps the array reference", () => {
     useMarketDataStore.getState().pushTrades("BTC", [tick(1), tick(2)]);
+    flushFrame();
     const before = tape("BTC");
     const commits = countTradeCommits();
 
     useMarketDataStore.getState().pushTrades("BTC", [tick(1), tick(2)]);
+    flushFrame();
 
     expect(tape("BTC")).toBe(before);
     expect(commits.count()).toBe(0);
@@ -710,9 +773,24 @@ describe("pushTrades", () => {
     const commits = countTradeCommits();
 
     useMarketDataStore.getState().pushTrades("BTC", [tick(1), tick(2), tick(3)]);
+    expect(commits.count()).toBe(0);
+    flushFrame();
 
     expect(commits.count()).toBe(1);
     expect(tape("BTC")).toHaveLength(3);
+    commits.stop();
+  });
+
+  test("frames queued before a paint coalesce into one write", () => {
+    const commits = countTradeCommits();
+
+    useMarketDataStore.getState().pushTrades("BTC", [tick(1), tick(2)]);
+    useMarketDataStore.getState().pushTrades("BTC", [tick(3)]);
+    expect(commits.count()).toBe(0);
+    flushFrame();
+
+    expect(commits.count()).toBe(1);
+    expect(tape("BTC")?.map((entry) => entry.tid)).toEqual([3, 2, 1]);
     commits.stop();
   });
 
@@ -722,6 +800,7 @@ describe("pushTrades", () => {
     );
 
     useMarketDataStore.getState().pushTrades("BTC", newestFirst);
+    flushFrame();
 
     const result = tape("BTC") ?? [];
     expect(result).toHaveLength(MAX_TRADE_TICKS);

@@ -5,7 +5,8 @@ import { useMarketDataStore } from "@/stores/use-market-data-store";
 import { DEFAULT_SIG_FIGS } from "@/core/utils/formatters";
 import { processRawL2Levels, type L2BookLevel, type OrderbookData } from "@/core/utils/hyperliquid";
 import { hasRenderableBook } from "../utils/orderbook-widget-shared";
-import { createDirectMarketStream, toMarketFrame, type DirectMarketSink } from "./hl-market-stream";
+import { createDirectMarketStream, type DirectMarketSink } from "./hl-market-stream";
+import { toMarketFrame } from "./hl-wire";
 
 const CAPTURED = {
   channel: "l2Book",

@@ -1,7 +1,10 @@
-import type { WsMarketInterval, WsMarketSubscription } from "@0xsignal/shared";
-import type { MarketStreamMeta } from "../utils/market-stream-decoder";
-import { convertToCandlePayload, isRecord } from "../utils/market-stream-decoder";
-import { readBookSnapshot, type BookDegradedLeg } from "./l2-book-merge";
+import type { ChartDataPoint, WsMarketInterval, WsMarketSubscription } from "@0xsignal/shared";
+import { normalizeCandle } from "@0xsignal/shared";
+import type { MarketStreamMeta } from "@/core/market-stream-port";
+import { isRecord } from "@/core/utils/identity";
+import { MAX_BOOK_DEPTH } from "@/core/utils/hyperliquid";
+
+export type { MarketStreamMeta } from "@/core/market-stream-port";
 
 export interface DirectL2BookParams {
   readonly coin: string;
@@ -31,40 +34,113 @@ export const toCandleParams = (
 
 export const toTradesParams = (coin: string): DirectTradesParams => ({ coin });
 
-const isLevelPair = (value: unknown): value is [unknown[], unknown[]] =>
-  Array.isArray(value) && value.length === 2 && Array.isArray(value[0]) && Array.isArray(value[1]);
+export interface RawL2Level {
+  readonly px: string;
+  readonly sz: string;
+  readonly n: number;
+}
 
-interface MarketBookSnapshot {
-  readonly type: "snapshot";
-  readonly levels: readonly [readonly unknown[], readonly unknown[]];
+export type LevelsPair = readonly [readonly RawL2Level[], readonly RawL2Level[]];
+
+export type BookDegradedLeg = "fast" | "slow";
+
+/** L2 book snapshot — first message after subscribe. */
+export interface L2BookSnapshotPayload {
+  type: "snapshot";
+  levels: LevelsPair;
   readonly time?: number;
   readonly degraded?: readonly BookDegradedLeg[];
 }
 
-const readBookDegraded = (value: unknown): readonly BookDegradedLeg[] | undefined => {
-  if (!isRecord(value) || !Array.isArray(value.degraded)) return undefined;
-  const candidates: unknown[] = value.degraded;
+// The wire contract is trusted for level shape; only the container is validated.
+export const isLevelsPair = (value: unknown): value is LevelsPair =>
+  Array.isArray(value) && value.length === 2 && Array.isArray(value[0]) && Array.isArray(value[1]);
+
+const isUnknownArray = (value: unknown): value is unknown[] => Array.isArray(value);
+
+const isBookDegradedLeg = (value: unknown): value is BookDegradedLeg =>
+  value === "fast" || value === "slow";
+
+export const readBookDegraded = (value: unknown): readonly BookDegradedLeg[] | undefined => {
+  if (!isUnknownArray(value)) return undefined;
   const legs: BookDegradedLeg[] = [];
-  for (const leg of candidates) {
-    if (leg !== "fast" && leg !== "slow") return undefined;
+  for (const leg of value) {
+    if (!isBookDegradedLeg(leg)) return undefined;
     legs.push(leg);
   }
   return legs;
 };
 
-interface BookFrameEvent {
-  readonly levels: readonly [readonly unknown[], readonly unknown[]];
+export const readWireTime = (value: unknown): number | undefined =>
+  typeof value === "number" && Number.isFinite(value) ? value : undefined;
+
+export const isL2BookSnapshotPayload = (value: unknown): value is L2BookSnapshotPayload =>
+  isRecord(value) && value.type === "snapshot" && isLevelsPair(value.levels);
+
+const sliceSide = (side: readonly RawL2Level[]): RawL2Level[] => side.slice(0, MAX_BOOK_DEPTH);
+
+const sliceLevels = (levels: LevelsPair): [RawL2Level[], RawL2Level[]] => [
+  sliceSide(levels[0]),
+  sliceSide(levels[1]),
+];
+
+export const toBookSnapshotPayload = (source: {
+  readonly levels: LevelsPair;
+  readonly time?: unknown;
+  readonly degraded?: unknown;
+}): L2BookSnapshotPayload => {
+  const time = readWireTime(source.time);
+  const degraded = readBookDegraded(source.degraded);
+  return {
+    type: "snapshot",
+    levels: sliceLevels(source.levels),
+    ...(time !== undefined && { time }),
+    ...(degraded !== undefined && { degraded }),
+  };
+};
+
+export interface WireBookFrame {
+  readonly levels: LevelsPair;
+  readonly time: unknown;
+  readonly degraded: unknown;
+  readonly fast: unknown;
+}
+
+export const readWireBookFrame = (event: unknown): WireBookFrame | null => {
+  if (!isRecord(event)) return null;
+  const levels = event.levels;
+  if (isLevelsPair(levels)) {
+    return { levels, time: event.time, degraded: event.degraded, fast: event.fast };
+  }
+  const nested = event.data;
+  if (!isRecord(nested)) return null;
+  const nestedLevels = nested.levels;
+  if (!isLevelsPair(nestedLevels)) return null;
+  return {
+    levels: nestedLevels,
+    time: nested.time,
+    degraded: nested.degraded,
+    fast: nested.fast,
+  };
+};
+
+export interface BookFrameEvent {
+  readonly levels: LevelsPair;
   readonly time: number;
   readonly degraded?: readonly BookDegradedLeg[];
 }
 
-export const decodeBookFrame = (event: unknown): BookFrameEvent | null => {
-  const snapshot = readBookSnapshot(event);
-  if (snapshot === null) return null;
-  const degraded = readBookDegraded(event);
+export interface DecodedBookFrame extends BookFrameEvent {
+  readonly levels: [RawL2Level[], RawL2Level[]];
+}
+
+export const decodeBookFrame = (event: unknown): DecodedBookFrame | null => {
+  const source = readWireBookFrame(event);
+  if (source === null) return null;
+  const degraded = readBookDegraded(source.degraded);
   return {
-    levels: snapshot.levels,
-    time: snapshot.time,
+    levels: sliceLevels(source.levels),
+    time: readWireTime(source.time) ?? Date.now(),
     ...(degraded !== undefined && { degraded }),
   };
 };
@@ -89,21 +165,18 @@ export function toMarketFrame(
   }
 
   if (subscription.channel === "l2Book") {
-    if (!isRecord(event) || !isLevelPair(event.levels)) return null;
+    const source = readWireBookFrame(event);
+    if (source === null) return null;
     const meta: MarketStreamMeta = {
       coin: frameSymbol,
       ...(subscription.nSigFigs != null && { nSigFigs: subscription.nSigFigs }),
     };
-    const degraded = readBookDegraded(event);
-    const time =
-      typeof event.time === "number" && Number.isFinite(event.time) ? event.time : undefined;
     return {
-      data: {
-        type: "snapshot",
-        levels: event.levels,
-        ...(degraded !== undefined && { degraded }),
-        ...(time !== undefined && { time }),
-      } satisfies MarketBookSnapshot,
+      data: toBookSnapshotPayload({
+        levels: source.levels,
+        time: source.time,
+        degraded: source.degraded,
+      }),
       meta,
     };
   }
@@ -122,3 +195,14 @@ export function toMarketFrame(
 
   return null;
 }
+
+export const convertToCandlePayload = (value: unknown): ChartDataPoint[] => {
+  const items = Array.isArray(value) ? value : isRecord(value) ? [value] : [];
+  const result: ChartDataPoint[] = [];
+  for (const item of items) {
+    if (!isRecord(item)) continue;
+    const candle = normalizeCandle(item);
+    if (candle !== null) result.push(candle);
+  }
+  return result;
+};

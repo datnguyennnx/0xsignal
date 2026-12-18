@@ -85,6 +85,9 @@ export function useHyperliquidCandles({
   const fetchIndicatorTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const symbolRef = useRef(symbol);
   const intervalRef = useRef(interval);
+  const limitRef = useRef(limit);
+  const candleKeyRef = useRef(candleKey);
+  const mountedRef = useRef(true);
   const historyIdentityRef = useRef<{ symbol: string; interval: string } | null>(null);
   const rangeAnchorRef = useRef<{
     symbol: string;
@@ -95,7 +98,9 @@ export function useHyperliquidCandles({
   useEffect(() => {
     symbolRef.current = symbol;
     intervalRef.current = interval;
-  }, [symbol, interval]);
+    limitRef.current = limit;
+    candleKeyRef.current = candleKey;
+  }, [symbol, interval, limit, candleKey]);
 
   useEffect(() => {
     hasMoreRef.current = hasMore;
@@ -118,7 +123,6 @@ export function useHyperliquidCandles({
   // ── Read from store ───────────────────────────────────────────────
   const storedCandles = useCandleData(candleKey);
   const mergeHistoryCandles = useMarketDataStore((s) => s.mergeHistoryCandles);
-  const appendCandles = useMarketDataStore((s) => s.appendCandles);
 
   // ── Historical data via React Query ───────────────────────────────
 
@@ -247,6 +251,7 @@ export function useHyperliquidCandles({
   // ── Load more ──────────────────────────────────────────────────────
 
   const setFetchingWithMinimumDuration = useCallback((next: boolean) => {
+    if (!mountedRef.current) return;
     if (next) {
       if (fetchIndicatorTimerRef.current) {
         clearTimeout(fetchIndicatorTimerRef.current);
@@ -269,17 +274,19 @@ export function useHyperliquidCandles({
     }
     fetchIndicatorTimerRef.current = setTimeout(() => {
       fetchIndicatorTimerRef.current = null;
-      setIsFetching(false);
+      if (mountedRef.current) setIsFetching(false);
     }, remaining);
   }, []);
 
   const loadMore = useCallback(
     async (count: number = 200) => {
+      if (!mountedRef.current) return;
       if (isFetchingRef.current || !hasMoreRef.current) return;
       if (Date.now() - lastLoadMoreTimeRef.current < CANDLE_LOAD_MORE_COOLDOWN_MS) return;
 
       const targetSymbol = symbolRef.current;
       const targetInterval = intervalRef.current;
+      const targetKey = candleKeyRef.current;
       const intervalMs = getIntervalMs(targetInterval);
 
       // The requested frontier is known before the recent page resolves: either the
@@ -288,7 +295,7 @@ export function useHyperliquidCandles({
       const anchorEarliestMs =
         anchor !== null && anchor.symbol === targetSymbol && anchor.interval === targetInterval
           ? anchor.earliestMs
-          : Date.now() - limit * intervalMs;
+          : Date.now() - limitRef.current * intervalMs;
       const endTime = anchorEarliestMs - 1;
       const startTime = endTime - count * intervalMs;
 
@@ -301,12 +308,17 @@ export function useHyperliquidCandles({
       try {
         const older = await fetchByRange(targetSymbol, hlInt, startTime, endTime);
 
-        if (targetSymbol !== symbolRef.current || targetInterval !== intervalRef.current) {
+        if (
+          !mountedRef.current ||
+          targetKey !== candleKeyRef.current ||
+          targetSymbol !== symbolRef.current ||
+          targetInterval !== intervalRef.current
+        ) {
           return;
         }
 
         if (older.length === 0) {
-          setHasMoreForKey(candleKey, false);
+          setHasMoreForKey(targetKey, false);
           return;
         }
 
@@ -317,39 +329,35 @@ export function useHyperliquidCandles({
           earliestMs: startTime,
         };
 
-        const existing = new Set((storedCandles ?? []).map((d) => d.time));
+        const store = useMarketDataStore.getState();
+        const existing = new Set((store.candleData[targetKey] ?? []).map((d) => d.time));
         const filtered = older.filter((d) => !existing.has(d.time));
 
         if (filtered.length === 0) {
           const earliestFetchedTime = older[0]?.time;
           if (earliestFetchedTime === undefined || earliestFetchedTime * 1000 >= anchorEarliestMs) {
-            setHasMoreForKey(candleKey, false);
+            setHasMoreForKey(targetKey, false);
           }
           return;
         }
 
-        appendCandles(candleKey, filtered);
+        store.appendCandles(targetKey, filtered);
       } catch (err) {
-        console.error("Failed to load more:", err);
+        if (mountedRef.current) console.error("Failed to load more:", err);
       } finally {
         isFetchingRef.current = false;
         setFetchingWithMinimumDuration(false);
       }
     },
-    [
-      storedCandles,
-      setFetchingWithMinimumDuration,
-      setHasMoreForKey,
-      candleKey,
-      appendCandles,
-      limit,
-    ],
+    [setFetchingWithMinimumDuration, setHasMoreForKey],
   );
 
   // ── Cleanup ────────────────────────────────────────────────────────
 
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
       if (fetchIndicatorTimerRef.current) {
         clearTimeout(fetchIndicatorTimerRef.current);
         fetchIndicatorTimerRef.current = null;

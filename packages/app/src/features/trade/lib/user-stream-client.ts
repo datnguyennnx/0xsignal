@@ -67,6 +67,136 @@ const deliverToShared = (shared: SharedSubscription, event: UserStreamWireEvent)
   spec.deliver(shared.holders, event);
 };
 
+interface RemoteSubscriptionEntry {
+  readonly handle: UserStreamSubscription;
+  readonly tabs: Set<string>;
+}
+
+const releaseBacking = (backing: Promise<UpstreamSubscription> | null): void => {
+  if (backing === null) return;
+  void backing.then((subscription) => subscription.unsubscribe()).catch(() => null);
+};
+
+const releaseAllBackings = (sharedSubscriptions: ReadonlyMap<string, SharedSubscription>): void => {
+  for (const shared of sharedSubscriptions.values()) {
+    const backing = shared.backing;
+    shared.backing = null;
+    releaseBacking(backing);
+  }
+};
+
+const releaseRemoteSubscriptions = (
+  remoteSubscriptions: Map<string, RemoteSubscriptionEntry>,
+): void => {
+  for (const entry of remoteSubscriptions.values()) entry.handle.unsubscribe();
+  remoteSubscriptions.clear();
+};
+
+const toErrorMessage = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);
+
+interface UserStreamLifecycleEnvironment {
+  readonly hasTabChannel: boolean;
+  readonly mountCoordinator: () => void;
+  readonly disposeCoordinator: () => void;
+  readonly currentCoordinator: () => TabCoordinator<UserStreamWireEvent> | null;
+  readonly dropRemoteSubscriptions: () => void;
+  readonly dropBackings: () => void;
+  readonly clearSubscriptions: () => void;
+  readonly clearListeners: () => void;
+  readonly disposeUpstream: () => void;
+  readonly reinscribeSubscriptions: () => void;
+}
+
+const createUserStreamLifecycle = (environment: UserStreamLifecycleEnvironment) => {
+  let disposed = false;
+  let suspended = false;
+  let pagehideAttached = false;
+  let pageshowAttached = false;
+
+  function detachPageLifecycle(): void {
+    if (typeof window === "undefined") return;
+    if (pagehideAttached) {
+      pagehideAttached = false;
+      window.removeEventListener("pagehide", onPagehide);
+    }
+    if (pageshowAttached) {
+      pageshowAttached = false;
+      window.removeEventListener("pageshow", onPageshow);
+    }
+  }
+
+  function suspend(): void {
+    if (disposed || suspended) return;
+    suspended = true;
+    environment.disposeCoordinator();
+    environment.dropRemoteSubscriptions();
+    environment.dropBackings();
+    environment.disposeUpstream();
+  }
+
+  function resume(): void {
+    if (disposed || !suspended) return;
+    suspended = false;
+    if (!environment.hasTabChannel) {
+      environment.reinscribeSubscriptions();
+      return;
+    }
+    environment.mountCoordinator();
+    const activeCoordinator = environment.currentCoordinator();
+    if (activeCoordinator === null) {
+      environment.reinscribeSubscriptions();
+      return;
+    }
+    void activeCoordinator.whenReady().then(() => {
+      if (disposed || suspended || environment.currentCoordinator() !== activeCoordinator) {
+        return null;
+      }
+      environment.reinscribeSubscriptions();
+      return null;
+    });
+  }
+
+  function teardown(): void {
+    if (disposed) return;
+    disposed = true;
+    suspended = false;
+    detachPageLifecycle();
+    environment.disposeCoordinator();
+    environment.dropRemoteSubscriptions();
+    environment.dropBackings();
+    environment.clearSubscriptions();
+    environment.disposeUpstream();
+    environment.clearListeners();
+  }
+
+  function onPagehide(event?: PageTransitionEvent): void {
+    if (event?.persisted === true) suspend();
+    else teardown();
+  }
+
+  function onPageshow(event?: PageTransitionEvent): void {
+    if (event?.persisted !== true) return;
+    resume();
+  }
+
+  // A normally closed tab must say goodbye before it freezes or unloads, or the
+  // leader keeps its remote subscriptions alive forever. Guarded so SSR and
+  // workers without a window never touch DOM globals.
+  if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+    window.addEventListener("pagehide", onPagehide);
+    pagehideAttached = true;
+    window.addEventListener("pageshow", onPageshow);
+    pageshowAttached = true;
+  }
+
+  return {
+    isDisposed: (): boolean => disposed,
+    isSuspended: (): boolean => suspended,
+    teardown,
+  };
+};
+
 interface UserStreamClientOptions {
   readonly createUpstream?: () => UserStreamUpstream;
   readonly createBroadcastChannel?: (name: string) => TabChannel;
@@ -111,10 +241,7 @@ export function createUserStreamClient(options: UserStreamClientOptions = {}): U
   const activeUsers = new Set<string>();
   const stateListeners = new Set<(value: UserStreamConnectionState) => void>();
   const failureListeners = new Set<(failure: UserStreamFailure | null) => void>();
-  const remoteSubscriptions = new Map<
-    string,
-    { readonly handle: UserStreamSubscription; readonly tabs: Set<string> }
-  >();
+  const remoteSubscriptions = new Map<string, RemoteSubscriptionEntry>();
 
   let upstream: UserStreamUpstream | null = null;
   let liveConnections = 0;
@@ -151,36 +278,39 @@ export function createUserStreamClient(options: UserStreamClientOptions = {}): U
     if (shared !== undefined) deliverToShared(shared, event);
   };
 
-  const coordinator: TabCoordinator<UserStreamWireEvent> | null =
-    createChannel === null
-      ? null
-      : createTabCoordinator<UserStreamWireEvent>({
-          createChannel,
-          tabId: options.tabId ?? crypto.randomUUID(),
-          electionDelayMs: options.electionDelayMs ?? 250,
-          isEvent: isWireEvent,
-          onPromote: () => {
-            rehomeAll("upstream");
-          },
-          onDemote: () => {
-            rehomeAll("broadcast");
-          },
-          onRemoteSubscribe: (request, tabId) => {
-            void addRemote(request, tabId);
-          },
-          onRemoteUnsubscribe: (request, tabId) => {
-            removeRemote(request.key, tabId);
-          },
-          onRemoteTabGone: (tabId) => {
-            for (const key of remoteSubscriptions.keys()) removeRemote(key, tabId);
-          },
-          onRemoteData: (key, event) => {
-            deliver(key, event);
-          },
-          onLeaderState: (next) => {
-            if (isUserStreamConnectionState(next)) setState(next);
-          },
-        });
+  let coordinator: TabCoordinator<UserStreamWireEvent> | null = null;
+
+  const mountCoordinator = (): void => {
+    if (createChannel === null) return;
+    coordinator = createTabCoordinator<UserStreamWireEvent>({
+      createChannel,
+      tabId: options.tabId ?? crypto.randomUUID(),
+      electionDelayMs: options.electionDelayMs ?? 250,
+      isEvent: isWireEvent,
+      onPromote: () => {
+        rehomeAll("upstream");
+      },
+      onDemote: () => {
+        rehomeAll("broadcast");
+      },
+      onRemoteSubscribe: (request, tabId) => {
+        void addRemote(request, tabId);
+      },
+      onRemoteUnsubscribe: (request, tabId) => {
+        removeRemote(request.key, tabId);
+      },
+      onRemoteTabGone: (tabId) => {
+        for (const key of remoteSubscriptions.keys()) removeRemote(key, tabId);
+      },
+      onRemoteData: (key, event) => {
+        deliver(key, event);
+      },
+      onLeaderState: (next) => {
+        if (isUserStreamConnectionState(next)) setState(next);
+      },
+    });
+  };
+  mountCoordinator();
 
   const ensureUpstream = (): UserStreamUpstream => {
     if (upstream !== null) return upstream;
@@ -239,9 +369,7 @@ export function createUserStreamClient(options: UserStreamClientOptions = {}): U
 
     const backing = shared.backing;
     shared.backing = null;
-    if (backing !== null) {
-      void backing.then((subscription) => subscription.unsubscribe()).catch(() => null);
-    }
+    releaseBacking(backing);
 
     if (sharedSubscriptions.size === 0) disposeUpstream();
   };
@@ -289,27 +417,26 @@ export function createUserStreamClient(options: UserStreamClientOptions = {}): U
     });
   };
 
+  const startTrackedBacking = (shared: SharedSubscription): void => {
+    try {
+      const next = startBacking(shared);
+      shared.backing = next;
+      void next.catch((error: unknown) => {
+        reportFailure("subscribe-rejected", toErrorMessage(error));
+      });
+    } catch (error) {
+      reportFailure("subscribe-rejected", toErrorMessage(error));
+    }
+  };
+
   /** Swaps every local subscription between the owned socket and the leader. */
   const rehomeAll = (target: "upstream" | "broadcast"): void => {
     for (const shared of sharedSubscriptions.values()) {
       if (shared.backingMode === target) continue;
       const previous = shared.backing;
       shared.backing = null;
-      if (previous !== null) {
-        void previous.then((subscription) => subscription.unsubscribe()).catch(() => null);
-      }
-      try {
-        const next = startBacking(shared);
-        shared.backing = next;
-        void next.catch((error: unknown) => {
-          reportFailure(
-            "subscribe-rejected",
-            error instanceof Error ? error.message : String(error),
-          );
-        });
-      } catch (error) {
-        reportFailure("subscribe-rejected", error instanceof Error ? error.message : String(error));
-      }
+      releaseBacking(previous);
+      startTrackedBacking(shared);
     }
   };
 
@@ -332,7 +459,7 @@ export function createUserStreamClient(options: UserStreamClientOptions = {}): U
       }
       remoteSubscriptions.set(request.key, { handle, tabs: new Set([tabId]) });
     } catch (error) {
-      reportFailure("subscribe-rejected", error instanceof Error ? error.message : String(error));
+      reportFailure("subscribe-rejected", toErrorMessage(error));
     }
   };
 
@@ -349,6 +476,8 @@ export function createUserStreamClient(options: UserStreamClientOptions = {}): U
     holder: ListenerHolder,
     rawUser: string,
   ): Promise<UserStreamSubscription> => {
+    if (lifecycle.isDisposed()) throw new Error("User stream client is disposed");
+    if (lifecycle.isSuspended()) throw new Error("User stream client is suspended");
     if (rawUser.trim() === "") {
       reportFailure("auth-required", "A wallet address is required for the user stream");
       throw new UserStreamAuthError("A wallet address is required for the user stream");
@@ -396,54 +525,43 @@ export function createUserStreamClient(options: UserStreamClientOptions = {}): U
       sharedSubscriptions.delete(key);
       removeUserIfUnused(user);
       if (sharedSubscriptions.size === 0) disposeUpstream();
-      reportFailure("subscribe-rejected", error instanceof Error ? error.message : String(error));
+      reportFailure("subscribe-rejected", toErrorMessage(error));
       throw error;
     }
 
     return makeHandle(shared, holder);
   };
 
-  let disposed = false;
-  let pagehideAttached = false;
-
-  function detachPagehide(): void {
-    if (!pagehideAttached) return;
-    pagehideAttached = false;
-    window.removeEventListener("pagehide", onPagehide);
-  }
-
-  function teardown(): void {
-    if (disposed) return;
-    disposed = true;
-    detachPagehide();
-    coordinator?.dispose();
-    for (const entry of remoteSubscriptions.values()) entry.handle.unsubscribe();
-    remoteSubscriptions.clear();
-    for (const shared of sharedSubscriptions.values()) {
-      const backing = shared.backing;
-      shared.backing = null;
-      if (backing !== null) {
-        void backing.then((subscription) => subscription.unsubscribe()).catch(() => null);
+  const lifecycle = createUserStreamLifecycle({
+    hasTabChannel: createChannel !== null,
+    mountCoordinator,
+    disposeCoordinator: () => {
+      coordinator?.dispose();
+      coordinator = null;
+    },
+    currentCoordinator: () => coordinator,
+    dropRemoteSubscriptions: () => {
+      releaseRemoteSubscriptions(remoteSubscriptions);
+    },
+    dropBackings: () => {
+      releaseAllBackings(sharedSubscriptions);
+    },
+    clearSubscriptions: () => {
+      sharedSubscriptions.clear();
+      activeUsers.clear();
+    },
+    clearListeners: () => {
+      stateListeners.clear();
+      failureListeners.clear();
+    },
+    disposeUpstream,
+    reinscribeSubscriptions: () => {
+      for (const shared of sharedSubscriptions.values()) {
+        if (shared.backing !== null) continue;
+        startTrackedBacking(shared);
       }
-    }
-    sharedSubscriptions.clear();
-    activeUsers.clear();
-    disposeUpstream();
-    stateListeners.clear();
-    failureListeners.clear();
-  }
-
-  function onPagehide(): void {
-    teardown();
-  }
-
-  // A normally closed tab must say goodbye before it freezes or unloads, or the
-  // leader keeps its remote subscriptions alive forever. Guarded so SSR and
-  // workers without a window never touch DOM globals.
-  if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
-    window.addEventListener("pagehide", onPagehide);
-    pagehideAttached = true;
-  }
+    },
+  });
 
   return {
     subscribeClearinghouseState: (user, listener) =>
@@ -466,6 +584,6 @@ export function createUserStreamClient(options: UserStreamClientOptions = {}): U
       };
     },
     reportFailure,
-    dispose: teardown,
+    dispose: lifecycle.teardown,
   };
 }

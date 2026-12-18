@@ -1,15 +1,17 @@
 import type { AggregatedMarket } from "@0xsignal/shared";
-import { parseSymbol } from "@0xsignal/shared";
+import { normalizeSymbol } from "@0xsignal/shared";
 
 const RANK_NON_DELISTED = 8;
 const RANK_MAIN_DEX = 4;
 const RANK_PERP = 2;
 const RANK_RAW_COIN = 1;
 
+const assetKey = (symbol: string): string => normalizeSymbol(symbol).toUpperCase();
+
 export function assetKeyRank(market: AggregatedMarket, key: string): number | null {
-  const normalized = key.toUpperCase();
-  const rawMatch = market.rawCoin.toUpperCase() === normalized;
-  const coinMatch = market.coin.toUpperCase() === normalized;
+  const normalized = assetKey(key);
+  const rawMatch = assetKey(market.rawCoin) === normalized;
+  const coinMatch = assetKey(market.coin) === normalized;
   if (!rawMatch && !coinMatch) return null;
 
   let rank = 0;
@@ -25,7 +27,7 @@ export function buildAssetIndexMap(markets: readonly AggregatedMarket[]): Map<st
   const map = new Map<string, number>();
   const ranks = new Map<string, number>();
   for (const market of markets) {
-    for (const key of [market.rawCoin.toUpperCase(), market.coin.toUpperCase()]) {
+    for (const key of [assetKey(market.rawCoin), assetKey(market.coin)]) {
       const rank = assetKeyRank(market, key);
       const current = ranks.get(key);
       if (rank === null || (current !== undefined && rank <= current)) continue;
@@ -37,5 +39,5 @@ export function buildAssetIndexMap(markets: readonly AggregatedMarket[]): Map<st
 }
 
 export function resolveAssetIndex(map: ReadonlyMap<string, number>, symbol: string): number | null {
-  return map.get(parseSymbol(symbol).coin.toUpperCase()) ?? null;
+  return map.get(assetKey(symbol)) ?? null;
 }

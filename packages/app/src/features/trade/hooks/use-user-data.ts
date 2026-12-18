@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import type {
   ClearinghouseState,
@@ -11,7 +11,6 @@ import { getHistoricalOrders } from "@/services/hl-rest-client";
 import { queryKeys } from "@/lib/query-keys";
 import {
   getUserStreamConnectionState,
-  mergeUserFills,
   onUserStreamConnectionStateChange,
   reportUserStreamFailure,
   subscribeClearinghouseState,
@@ -23,6 +22,13 @@ import {
   type UserStreamEventMap,
   type UserStreamSubscription,
 } from "../lib/user-stream-default";
+import {
+  mergeUserFillsBatch,
+  type ClearinghouseStreamEvent,
+  type OpenOrdersStreamEvent,
+  type SpotStateStreamEvent,
+  type UserFillsStreamEvent,
+} from "../lib/user-stream-types";
 import {
   markUserDataWsWrite,
   resolveUserDataRestResult,
@@ -59,54 +65,175 @@ interface UserChannelDefinition<K extends UserStreamChannel> {
   readonly write: (queryClient: QueryClient, user: string, event: UserStreamEventMap[K]) => void;
 }
 
+interface PendingClearinghouseWrite {
+  readonly queryClient: QueryClient;
+  event: ClearinghouseStreamEvent;
+}
+
+interface PendingSpotWrite {
+  readonly queryClient: QueryClient;
+  event: SpotStateStreamEvent;
+}
+
+interface PendingOpenOrdersWrite {
+  readonly queryClient: QueryClient;
+  event: OpenOrdersStreamEvent;
+}
+
+interface PendingFillsWrite {
+  readonly queryClient: QueryClient;
+  readonly events: UserFillsStreamEvent[];
+}
+
+const pendingClearinghouseWrites = new Map<string, PendingClearinghouseWrite>();
+const pendingSpotWrites = new Map<string, PendingSpotWrite>();
+const pendingOpenOrdersWrites = new Map<string, PendingOpenOrdersWrite>();
+const pendingFillsWrites = new Map<string, PendingFillsWrite>();
+let userWriteFrameId: number | null = null;
+
+const hasPendingUserWrites = (): boolean =>
+  pendingClearinghouseWrites.size > 0 ||
+  pendingSpotWrites.size > 0 ||
+  pendingOpenOrdersWrites.size > 0 ||
+  pendingFillsWrites.size > 0;
+
+const commitPendingUserWrites = (): void => {
+  if (pendingClearinghouseWrites.size > 0) {
+    const entries = [...pendingClearinghouseWrites];
+    pendingClearinghouseWrites.clear();
+    for (const [user, pending] of entries) {
+      const key = queryKeys.user.clearinghouseState(user);
+      markUserDataWsWrite(key);
+      pending.queryClient.setQueryData(key, pending.event.data);
+    }
+  }
+  if (pendingSpotWrites.size > 0) {
+    const entries = [...pendingSpotWrites];
+    pendingSpotWrites.clear();
+    for (const [user, pending] of entries) {
+      const key = queryKeys.user.spotClearinghouseState(user);
+      markUserDataWsWrite(key);
+      pending.queryClient.setQueryData<SpotClearinghouseState>(key, pending.event.data);
+    }
+  }
+  if (pendingOpenOrdersWrites.size > 0) {
+    const entries = [...pendingOpenOrdersWrites];
+    pendingOpenOrdersWrites.clear();
+    for (const [user, pending] of entries) {
+      const key = queryKeys.user.openOrders(user);
+      markUserDataWsWrite(key);
+      pending.queryClient.setQueryData<readonly OpenOrder[]>(key, pending.event.data);
+    }
+  }
+  if (pendingFillsWrites.size > 0) {
+    const entries = [...pendingFillsWrites];
+    pendingFillsWrites.clear();
+    for (const [user, pending] of entries) {
+      const key = queryKeys.user.fills(user);
+      markUserDataWsWrite(key);
+      pending.queryClient.setQueryData<UserFill[]>(key, (previous) =>
+        mergeUserFillsBatch(previous, pending.events),
+      );
+    }
+  }
+};
+
+const scheduleUserWriteFlush = (): void => {
+  if (typeof requestAnimationFrame !== "function") {
+    commitPendingUserWrites();
+    return;
+  }
+  if (userWriteFrameId !== null) return;
+  userWriteFrameId = requestAnimationFrame(() => {
+    userWriteFrameId = null;
+    commitPendingUserWrites();
+  });
+};
+
+const cancelPendingUserWrite = (user: string, channel: UserStreamChannel): void => {
+  switch (channel) {
+    case "clearinghouseState":
+      pendingClearinghouseWrites.delete(user);
+      break;
+    case "spotState":
+      pendingSpotWrites.delete(user);
+      break;
+    case "openOrders":
+      pendingOpenOrdersWrites.delete(user);
+      break;
+    case "userFills":
+      pendingFillsWrites.delete(user);
+      break;
+  }
+  if (hasPendingUserWrites() || userWriteFrameId === null) return;
+  if (typeof cancelAnimationFrame === "function") cancelAnimationFrame(userWriteFrameId);
+  userWriteFrameId = null;
+};
+
 const channelDefinitions = {
   clearinghouseState: {
     subscribe: subscribeClearinghouseState,
     write: (queryClient, user, event) => {
-      const key = queryKeys.user.clearinghouseState(user);
-      markUserDataWsWrite(key);
-      queryClient.setQueryData(key, event.data);
+      const existing = pendingClearinghouseWrites.get(user);
+      if (existing === undefined) pendingClearinghouseWrites.set(user, { queryClient, event });
+      else existing.event = event;
+      scheduleUserWriteFlush();
     },
   },
   spotState: {
     subscribe: subscribeSpotState,
     write: (queryClient, user, event) => {
-      const key = queryKeys.user.spotClearinghouseState(user);
-      markUserDataWsWrite(key);
-      queryClient.setQueryData<SpotClearinghouseState>(key, event.data);
+      const existing = pendingSpotWrites.get(user);
+      if (existing === undefined) pendingSpotWrites.set(user, { queryClient, event });
+      else existing.event = event;
+      scheduleUserWriteFlush();
     },
   },
   openOrders: {
     subscribe: subscribeOpenOrders,
     write: (queryClient, user, event) => {
-      const key = queryKeys.user.openOrders(user);
-      markUserDataWsWrite(key);
-      queryClient.setQueryData<readonly OpenOrder[]>(key, event.data);
+      const existing = pendingOpenOrdersWrites.get(user);
+      if (existing === undefined) pendingOpenOrdersWrites.set(user, { queryClient, event });
+      else existing.event = event;
+      scheduleUserWriteFlush();
     },
   },
   userFills: {
     subscribe: subscribeUserFills,
     write: (queryClient, user, event) => {
-      const key = queryKeys.user.fills(user);
-      markUserDataWsWrite(key);
-      queryClient.setQueryData<UserFill[]>(key, (previous) => mergeUserFills(previous, event));
+      const existing = pendingFillsWrites.get(user);
+      if (existing === undefined) pendingFillsWrites.set(user, { queryClient, events: [event] });
+      else existing.events.push(event);
+      scheduleUserWriteFlush();
     },
   },
 } satisfies { [K in UserStreamChannel]: UserChannelDefinition<K> };
 
 const userStreamRegistry = new Map<string, UserStreamEntry>();
-const registryListeners = new Set<() => void>();
-let registryVersion = 0;
+const registryListeners = new Map<string, Set<() => void>>();
 
-const notifyRegistry = (): void => {
-  registryVersion += 1;
-  for (const listener of registryListeners) listener();
+const channelListenerKey = (user: string, channel: UserStreamChannel): string =>
+  `${channel}:${user}`;
+
+const notifyChannel = (user: string, channel: UserStreamChannel): void => {
+  const listeners = registryListeners.get(channelListenerKey(user, channel));
+  if (listeners === undefined) return;
+  for (const listener of listeners) listener();
 };
 
-const subscribeRegistry = (listener: () => void): (() => void) => {
-  registryListeners.add(listener);
+const subscribeChannelStatus = (
+  user: string,
+  channel: UserStreamChannel,
+  listener: () => void,
+): (() => void) => {
+  const key = channelListenerKey(user, channel);
+  const existing = registryListeners.get(key);
+  const target = existing ?? new Set<() => void>();
+  if (existing === undefined) registryListeners.set(key, target);
+  target.add(listener);
   return () => {
-    registryListeners.delete(listener);
+    target.delete(listener);
+    if (target.size === 0) registryListeners.delete(key);
   };
 };
 
@@ -140,13 +267,14 @@ function startChannel(
   }
 }
 
-function releaseChannel(entry: UserStreamEntry, channel: UserStreamChannel): void {
+function releaseChannel(entry: UserStreamEntry, user: string, channel: UserStreamChannel): void {
   const binding = entry.channels.get(channel);
   if (binding === undefined) return;
   binding.refCount -= 1;
   if (binding.refCount > 0) return;
 
   entry.channels.delete(channel);
+  cancelPendingUserWrite(user, channel);
   const subscription = binding.subscription;
   binding.subscription = null;
   if (subscription !== null) {
@@ -183,14 +311,14 @@ function acquireUserChannel(
       .then(() => {
         if (created.status === "pending") {
           created.status = "confirmed";
-          notifyRegistry();
+          notifyChannel(user, channel);
         }
         return null;
       })
       .catch((error: unknown) => {
         if (created.status === "pending") {
           created.status = "failed";
-          notifyRegistry();
+          notifyChannel(user, channel);
           reportUserStreamFailure(
             "subscribe-rejected",
             error instanceof Error ? error.message : String(error),
@@ -201,23 +329,23 @@ function acquireUserChannel(
     binding.refCount += 1;
   }
 
-  notifyRegistry();
+  notifyChannel(user, channel);
 
   let released = false;
   return () => {
     if (released) return;
     released = true;
-    releaseChannel(entry, channel);
+    releaseChannel(entry, user, channel);
     entry.refCount -= 1;
     if (entry.refCount > 0) {
-      notifyRegistry();
+      notifyChannel(user, channel);
       return;
     }
-    for (const remaining of entry.channels.keys()) {
-      releaseChannel(entry, remaining);
-    }
+    const remainingChannels = [...entry.channels.keys()];
+    for (const remaining of remainingChannels) releaseChannel(entry, user, remaining);
     userStreamRegistry.delete(user);
-    notifyRegistry();
+    notifyChannel(user, channel);
+    for (const remaining of remainingChannels) notifyChannel(user, remaining);
   };
 }
 
@@ -234,8 +362,15 @@ function useUserStreamChannel(user: string, channel: UserStreamChannel, enabled:
     return acquireUserChannel(user, channel, queryClient);
   }, [enabled, user, channel, queryClient]);
 
+  const subscribeStatus = useCallback(
+    (onChange: () => void) => {
+      if (!enabled || user === "") return () => {};
+      return subscribeChannelStatus(user, channel, onChange);
+    },
+    [enabled, user, channel],
+  );
   const status = useSyncExternalStore(
-    subscribeRegistry,
+    subscribeStatus,
     () => (enabled && user !== "" ? readChannelStatus(user, channel) : "pending"),
     () => "pending",
   );
