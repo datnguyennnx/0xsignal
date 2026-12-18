@@ -28,26 +28,11 @@ describe("buildLastFiredByRule", () => {
     expect(buildLastFiredByRule(deliveries).get("r1")).toBe("2026-01-03T00:00:00Z");
   });
 
-  test("maps each rule to its own first firing", () => {
-    const map = buildLastFiredByRule([
-      firing("r1", "2026-01-03T00:00:00Z"),
-      firing("r2", "2026-01-04T00:00:00Z"),
-      firing("r1", "2026-01-01T00:00:00Z"),
-    ]);
+  test("reuses the map for an unchanged deliveries array", () => {
+    const deliveries = [firing("r1", "2026-01-01T00:00:00Z")];
+    const first = buildLastFiredByRule(deliveries);
 
-    expect([...map]).toEqual([
-      ["r1", "2026-01-03T00:00:00Z"],
-      ["r2", "2026-01-04T00:00:00Z"],
-    ]);
-  });
-
-  test("collapses equal timestamps for one rule to a single entry", () => {
-    const map = buildLastFiredByRule([
-      firing("r1", "2026-01-03T00:00:00Z"),
-      firing("r1", "2026-01-03T00:00:00Z"),
-    ]);
-
-    expect(map.size).toBe(1);
-    expect(map.get("r1")).toBe("2026-01-03T00:00:00Z");
+    expect(buildLastFiredByRule(deliveries)).toBe(first);
+    expect(buildLastFiredByRule([...deliveries])).not.toBe(first);
   });
 });

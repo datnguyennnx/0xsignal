@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { Bell, Loader2, Send } from "lucide-react";
-import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -17,20 +16,18 @@ import { Skeleton } from "@/components/ui/skeleton";
 import type { AlertChannel, ChannelRow } from "@/services/api/alerts";
 
 import { useDeliveryPanel } from "../hooks/use-delivery-panel";
-import { formatRelativeTime } from "../lib/alert-format";
-import { CHANNEL_NAME, CHANNELS, findChannelRow, OPEN_LABEL } from "../lib/delivery-model";
+import {
+  CHANNEL_NAME,
+  CHANNELS,
+  copyDeliveryCode,
+  DELIVERY_SKELETON_KEYS,
+  deliveryStatusDetail,
+  findChannelRow,
+  lastDeliveryLabel,
+  OPEN_LABEL,
+  TELEGRAM_CHANNEL,
+} from "../lib/delivery-model";
 import { resolveDeliveryState, type DeliveryState, type PendingLink } from "../lib/delivery-state";
-
-const SKELETON_KEYS = ["delivery-skeleton-1", "delivery-skeleton-2"];
-
-async function copyCode(code: string): Promise<void> {
-  try {
-    await navigator.clipboard.writeText(code);
-    toast.success("Copied");
-  } catch {
-    toast.error("Couldn't copy the code");
-  }
-}
 
 function PendingDetails({ channel, link }: { channel: AlertChannel; link: PendingLink }) {
   return (
@@ -43,7 +40,7 @@ function PendingDetails({ channel, link }: { channel: AlertChannel; link: Pendin
           variant="ghost"
           className="h-control!"
           onClick={() => {
-            void copyCode(link.code);
+            void copyDeliveryCode(link.code);
           }}
         >
           Copy
@@ -65,31 +62,27 @@ function PendingDetails({ channel, link }: { channel: AlertChannel; link: Pendin
           </Button>
         )}
       </div>
-      <p className="type-label text-muted-foreground">Waiting for confirmation…</p>
+      <p className="type-label text-muted-foreground">
+        {deliveryStatusDetail({ kind: "pending", link })}
+      </p>
     </div>
   );
 }
 
 function ChannelDetails({ channel, state }: { channel: AlertChannel; state: DeliveryState }) {
-  switch (state.kind) {
-    case "unavailable":
-      return <p className="type-label text-muted-foreground">Not configured on this server</p>;
-    case "disconnected":
-      return <p className="type-label text-muted-foreground">Not connected</p>;
-    case "pending":
-      return <PendingDetails channel={channel} link={state.link} />;
-    case "connected":
-      return (
-        <p className="min-w-0 truncate type-label tabular-nums text-muted-foreground">
-          {state.row.label ?? state.row.destination}
-          {state.row.lastSentAt === null
-            ? null
-            : ` · Last sent ${formatRelativeTime(state.row.lastSentAt)}`}
-        </p>
-      );
-    default:
-      return null;
+  if (state.kind === "pending") {
+    return <PendingDetails channel={channel} link={state.link} />;
   }
+  if (state.kind === "connected") {
+    const detail = deliveryStatusDetail(state);
+    const lastDelivery = lastDeliveryLabel(state);
+    return (
+      <p className="min-w-0 truncate type-label tabular-nums text-muted-foreground">
+        {lastDelivery === null ? detail : `${detail} · ${lastDelivery}`}
+      </p>
+    );
+  }
+  return <p className="type-label text-muted-foreground">{deliveryStatusDetail(state)}</p>;
 }
 
 interface DeliveryChannelRowProps {
@@ -122,7 +115,7 @@ export function DeliveryChannelRow({
   const [confirmOpen, setConfirmOpen] = useState(false);
   const state = resolveDeliveryState(channel, available, row, pending);
   const name = CHANNEL_NAME[channel];
-  const ChannelIcon = channel === "telegram" ? Send : Bell;
+  const ChannelIcon = channel === TELEGRAM_CHANNEL ? Send : Bell;
 
   return (
     <li className="flex min-h-[3.5rem] flex-col gap-1 py-3">
@@ -236,7 +229,7 @@ function InAppRow() {
 function DeliverySkeleton() {
   return (
     <div aria-busy="true" className="divide-y divide-border">
-      {SKELETON_KEYS.map((key) => (
+      {DELIVERY_SKELETON_KEYS.map((key) => (
         <div key={key} className="flex min-h-[3.5rem] items-center gap-4 py-3">
           <div className="flex min-w-0 flex-1 items-center gap-2.5">
             <Skeleton className="size-icon" />

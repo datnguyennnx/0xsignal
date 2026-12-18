@@ -22,7 +22,37 @@ const formFactorScopes: ModuleStubScope[] = [
   stubModule(formFactorModules.hook, () => ({ useFormFactor: () => formFactor })),
 ];
 
+const sheetModules = {
+  meta: await import("@/features/trade/hooks/use-hyperliquid-meta"),
+  mutations: await import("../hooks/use-alert-mutations"),
+  preview: await import("../lib/preview"),
+};
+
+let previewDraft: unknown = null;
+let submittedRule: unknown = null;
+
+const sheetStubScopes: ModuleStubScope[] = [
+  stubModule(sheetModules.meta, () => ({
+    useHyperliquidMeta: () => ({ getPrecision: () => ({ pxDecimals: 2 }) }),
+  })),
+  stubModule(sheetModules.mutations, () => ({
+    useCreateAlert: () => ({
+      isPending: false,
+      mutate: (rule: unknown) => {
+        submittedRule = rule;
+      },
+    }),
+  })),
+  stubModule(sheetModules.preview, () => ({
+    usePricePreview: (draft: unknown) => {
+      previewDraft = draft;
+      return null;
+    },
+  })),
+];
+
 const { FullAlertForm } = await import("./full-alert-form");
+const { AlertSheet } = await import("./alert-sheet");
 
 function DirectionHarness() {
   const [values, setValues] = useState<SheetFormValues>(() => initialSheetValues("BTC", 100_000));
@@ -46,7 +76,7 @@ afterEach(() => {
 });
 
 afterAll(() => {
-  for (const scope of formFactorScopes) scope.restore();
+  for (const scope of [...formFactorScopes, ...sheetStubScopes]) scope.restore();
 });
 
 describe("quick alert rule", () => {
@@ -78,6 +108,36 @@ describe("quick alert rule", () => {
     expect(shiftPriceByPercent(100_000, 5)).toBe(105_000);
     expect(shiftPriceByPercent(100_000, -1)).toBe(99_000);
     expect(shiftPriceByPercent(100_000, -5)).toBe(95_000);
+  });
+});
+
+describe("alert sheet preview", () => {
+  test("previews the same quick rule that submit sends", () => {
+    formFactor = "compact";
+    previewDraft = null;
+    submittedRule = null;
+
+    const view = renderDom(
+      createElement(AlertSheet, {
+        open: true,
+        onOpenChange: () => {},
+        defaultSymbol: "BTC",
+        defaultPrice: 100_000,
+        variant: "quick",
+      }),
+    );
+
+    expect(previewDraft).not.toBeNull();
+
+    fireEvent.click(view.getByRole("button", { name: "Arm alert" }));
+
+    expect(submittedRule).toEqual(previewDraft);
+    expect(submittedRule).toMatchObject({
+      once: true,
+      cooldown_seconds: 0,
+      for_seconds: 0,
+      expires_at: null,
+    });
   });
 });
 

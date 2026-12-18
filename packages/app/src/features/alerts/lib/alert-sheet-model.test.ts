@@ -1,21 +1,72 @@
 /// <reference types="bun-types" />
 import "../../../../test/setup";
-import { afterEach, describe, expect, test } from "bun:test";
-import { act } from "@testing-library/react";
+import { afterAll, afterEach, describe, expect, test } from "bun:test";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { createElement, useState } from "react";
 
 import { formatPrice } from "@/core/utils/formatters";
 import { SENTENCE_PARSE_DEBOUNCE_MS } from "@/lib/timing";
 
 import { cleanup, fireEvent, renderDom } from "../../../../test/render";
+import { stubModule } from "../../../../test/isolate";
 
 import { FullAlertForm } from "../components/full-alert-form";
 import { deriveSheet, initialSheetValues, RULE_LIMIT } from "./alert-sheet-model";
-import type { SheetFormValues } from "./rule-build";
+import { buildSheetRule, type SheetFormValues } from "./rule-build";
 
 const formValues = (overrides: Partial<SheetFormValues> = {}): SheetFormValues => ({
   ...initialSheetValues(undefined, undefined),
   ...overrides,
+});
+
+interface PreviewCandle {
+  time: number;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+}
+
+let previewCandles: PreviewCandle[] | undefined;
+let previewIsError = false;
+let previewIsPending = false;
+const previewEnabledCalls: boolean[] = [];
+
+const candleHistoryModule = await import("@/features/trade/hooks/use-candle-history");
+const candleHistoryScope = stubModule(candleHistoryModule, () => ({
+  useCandleHistory: (_symbol: string, _interval: string, _limit: number, enabled: boolean) => {
+    previewEnabledCalls.push(enabled);
+    return { data: previewCandles, isError: previewIsError, isPending: previewIsPending };
+  },
+}));
+const { usePricePreview } = await import("./preview");
+
+function previewCandle(time: number, close: number): PreviewCandle {
+  return { time, open: close, high: close, low: close, close, volume: 1 };
+}
+
+const PREVIEW_START = 1_700_000_000;
+
+function previewHistory(spike: number): PreviewCandle[] {
+  return Array.from({ length: 10_080 }, (_, index) =>
+    previewCandle(PREVIEW_START + index * 60, index === 5 ? spike : 90_000),
+  );
+}
+
+function quickRule(value: string) {
+  return buildSheetRule(true, formValues({ symbol: "BTC", value }));
+}
+
+function resetPreview(candles: PreviewCandle[]): void {
+  previewCandles = candles;
+  previewIsError = false;
+  previewIsPending = false;
+  previewEnabledCalls.length = 0;
+}
+
+afterAll(() => {
+  candleHistoryScope.restore();
 });
 
 describe("initialSheetValues", () => {
@@ -176,5 +227,72 @@ describe("sentence auto-fill", () => {
     await flushDebounce();
 
     expect(readValues(view.container)).toEqual(before);
+  });
+});
+
+describe("price preview scheduling", () => {
+  afterEach(() => {
+    cleanup();
+  });
+
+  test("defers the full replay until the rule settles", async () => {
+    resetPreview(previewHistory(110_000));
+    const rule = quickRule("100000");
+
+    const { result } = renderHook(() => usePricePreview(rule, true));
+
+    expect(result.current).toBeUndefined();
+    expect(previewEnabledCalls.at(-1)).toBe(false);
+
+    await waitFor(() => {
+      expect(result.current).toBe(1);
+    });
+    expect(previewEnabledCalls.some(Boolean)).toBe(true);
+  });
+
+  test("hides a stale count and recomputes when the rule changes", async () => {
+    resetPreview(previewHistory(110_000));
+    const { result, rerender } = renderHook(
+      ({ rule }: { rule: ReturnType<typeof quickRule> }) => usePricePreview(rule, true),
+      { initialProps: { rule: quickRule("100000") } },
+    );
+
+    await waitFor(() => {
+      expect(result.current).toBe(1);
+    });
+
+    rerender({ rule: quickRule("150000") });
+
+    expect(result.current).toBeUndefined();
+    await waitFor(() => {
+      expect(result.current).toBe(0);
+    });
+  });
+
+  test("keeps the query disabled while closed and after close", async () => {
+    resetPreview(previewHistory(110_000));
+    const rule = quickRule("100000");
+    const { result, rerender } = renderHook(
+      ({ enabled }: { enabled: boolean }) => usePricePreview(rule, enabled),
+      { initialProps: { enabled: false } },
+    );
+
+    await act(async () => {
+      await new Promise((resolve) => {
+        setTimeout(resolve, SENTENCE_PARSE_DEBOUNCE_MS + 20);
+      });
+    });
+    expect(previewEnabledCalls.some(Boolean)).toBe(false);
+    expect(result.current).toBeUndefined();
+
+    rerender({ enabled: true });
+    expect(result.current).toBeUndefined();
+    await waitFor(() => {
+      expect(result.current).toBe(1);
+    });
+
+    rerender({ enabled: false });
+    expect(result.current).toBeUndefined();
+    expect(previewEnabledCalls.at(-1)).toBe(false);
   });
 });

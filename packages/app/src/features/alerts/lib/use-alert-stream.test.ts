@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   buildAlertStreamUrl,
+  createDeliveryRefreshScheduler,
   createNoticeLedger,
   decodeAlertFrame,
   type AlertNotice,
@@ -79,6 +80,41 @@ describe("createNoticeLedger", () => {
     expect(ledger.accept(notice({ firedAt: 3 }))).toBe(true);
     expect(ledger.accept(notice({ firedAt: 1 }))).toBe(true);
     expect(ledger.accept(notice({ firedAt: 3 }))).toBe(false);
+  });
+});
+
+describe("createDeliveryRefreshScheduler", () => {
+  test("coalesces a burst into one invalidation", async () => {
+    let calls = 0;
+    const scheduler = createDeliveryRefreshScheduler(() => {
+      calls += 1;
+    }, 10);
+
+    scheduler.schedule();
+    scheduler.schedule();
+    scheduler.schedule();
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 30);
+    });
+
+    expect(calls).toBe(1);
+    scheduler.cancel();
+  });
+
+  test("cancels a pending invalidation", async () => {
+    let calls = 0;
+    const scheduler = createDeliveryRefreshScheduler(() => {
+      calls += 1;
+    }, 10);
+
+    scheduler.schedule();
+    scheduler.cancel();
+    scheduler.schedule();
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 30);
+    });
+
+    expect(calls).toBe(0);
   });
 });
 

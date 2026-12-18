@@ -1,3 +1,5 @@
+import { useMemo } from "react";
+
 import { EmptyState } from "@/components/empty-state";
 import { ErrorState } from "@/components/error-state";
 import {
@@ -12,10 +14,13 @@ import type { ApiRule } from "@/services/api/alerts";
 
 import { useAlertDeliveries } from "../hooks/use-alert-deliveries";
 import { useAlerts } from "../hooks/use-alerts";
+import { ALERTS_SIGNED_OUT_COPY } from "../lib/alert-format";
 import { buildLastFiredByRule } from "../lib/last-fired";
 import { AlertRow } from "./alert-row";
 
 const SKELETON_KEYS = ["alert-skeleton-1", "alert-skeleton-2", "alert-skeleton-3"];
+const EMPTY_ALERTS: readonly ApiRule[] = [];
+const EMPTY_DELIVERIES: readonly { ruleId: string; firedAt: string }[] = [];
 
 function AlertSkeletonRow() {
   return (
@@ -75,8 +80,8 @@ export function AlertsAuthLoading() {
 export function AlertsSignedOut() {
   return (
     <EmptyState
-      title="Sign in to view your alerts"
-      description="Sign in to create alert rules and choose where they're delivered."
+      title={ALERTS_SIGNED_OUT_COPY.title}
+      description={ALERTS_SIGNED_OUT_COPY.description}
       action={
         <Button
           variant="outline"
@@ -95,8 +100,8 @@ export function AlertsSignedOut() {
 
 function AlertList({ alerts }: { alerts: readonly ApiRule[] }) {
   const { data, isError } = useAlertDeliveries();
-
-  const lastFiredByRule = buildLastFiredByRule(isError ? [] : (data?.deliveries ?? []));
+  const deliveries = isError ? EMPTY_DELIVERIES : (data?.deliveries ?? EMPTY_DELIVERIES);
+  const lastFiredByRule = useMemo(() => buildLastFiredByRule(deliveries), [deliveries]);
 
   return (
     <ul aria-label="Alerts" className="divide-y divide-border">
@@ -148,9 +153,12 @@ function AlertsBody({ state, alerts, onRetry }: AlertsBodyProps) {
 
 export function AlertsManager() {
   const { state, refetch } = useAlerts();
+  const ready = state.status === "ready" ? state.data : null;
 
-  const alerts =
-    state.status === "ready" ? state.data.filter((alert) => alert.kind === "price") : [];
+  const alerts = useMemo(
+    () => (ready === null ? EMPTY_ALERTS : ready.filter((alert) => alert.kind === "price")),
+    [ready],
+  );
   const count = state.status === "ready" ? alerts.length : state.status === "empty" ? 0 : null;
 
   return (

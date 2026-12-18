@@ -1,4 +1,9 @@
-import type { Rule } from "@0xsignal/shared/alerts/index.ts";
+import type { Rule } from "@0xsignal/shared/alerts";
+
+export const ALERTS_SIGNED_OUT_COPY = {
+  title: "Sign in to view your alerts",
+  description: "Sign in to create alert rules and choose where they're delivered.",
+} as const;
 
 export function formatRelativeTime(iso: string, now: number = Date.now()): string {
   const then = new Date(iso).getTime();
@@ -22,9 +27,6 @@ function formatCooldown(seconds: number): string {
   return `${seconds}s`;
 }
 
-/**
- * `In-app · once` or `In-app · repeats every 10m`, plus the last fire when known.
- */
 export function describeDeliveryMeta(
   alert: Pick<Rule, "once" | "cooldown_seconds">,
   lastFiredAt?: string,

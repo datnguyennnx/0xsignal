@@ -12,6 +12,7 @@ const ALERT_STREAM_PATH = "/ws/alerts";
 /** The server's "not authenticated" close: retrying cannot succeed until login. */
 const UNAUTHORIZED_CLOSE_CODE = 4401;
 const SEEN_NOTICE_LIMIT = 100;
+const DELIVERY_REFRESH_DEBOUNCE_MS = 100;
 
 const alertStreamListeners = new Set<() => void>();
 let alertStreamConnected = false;
@@ -144,6 +145,37 @@ export function buildAlertStreamUrl(
   return url.toString();
 }
 
+export interface DeliveryRefreshScheduler {
+  readonly schedule: () => void;
+  readonly cancel: () => void;
+}
+
+/** A burst of reconnect/wire frames should invalidate the deliveries query once. */
+export function createDeliveryRefreshScheduler(
+  invalidate: () => void,
+  delayMs = DELIVERY_REFRESH_DEBOUNCE_MS,
+): DeliveryRefreshScheduler {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let cancelled = false;
+
+  return {
+    schedule() {
+      if (cancelled || timer !== null) return;
+      timer = setTimeout(() => {
+        timer = null;
+        if (cancelled) return;
+        invalidate();
+      }, delayMs);
+    },
+    cancel() {
+      cancelled = true;
+      if (timer === null) return;
+      clearTimeout(timer);
+      timer = null;
+    },
+  };
+}
+
 function presentNotice(notice: AlertNotice): void {
   const options = { description: notice.ruleName };
   if (notice.severity === "critical") {
@@ -179,6 +211,9 @@ export function useAlertStream(): { connected: boolean } {
     let attempt = 0;
     let disposed = false;
     const ledger = createNoticeLedger();
+    const deliveryRefresh = createDeliveryRefreshScheduler(() => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.alerts.deliveries() });
+    });
 
     function scheduleReconnect(): void {
       if (disposed || reconnectTimer !== null) return;
@@ -199,7 +234,7 @@ export function useAlertStream(): { connected: boolean } {
         if (disposed || socket !== next) return;
         attempt = 0;
         setConnected(true);
-        void queryClient.invalidateQueries({ queryKey: queryKeys.alerts.deliveries() });
+        deliveryRefresh.schedule();
       });
 
       next.addEventListener("message", (event) => {
@@ -207,7 +242,7 @@ export function useAlertStream(): { connected: boolean } {
         const frame = decodeAlertFrame(event.data);
         if (frame.kind !== "notice" || !ledger.accept(frame.notice)) return;
         presentNotice(frame.notice);
-        void queryClient.invalidateQueries({ queryKey: queryKeys.alerts.deliveries() });
+        deliveryRefresh.schedule();
       });
 
       next.addEventListener("close", (event) => {
@@ -229,6 +264,7 @@ export function useAlertStream(): { connected: boolean } {
     return () => {
       disposed = true;
       setConnected(false);
+      deliveryRefresh.cancel();
       if (reconnectTimer !== null) {
         clearTimeout(reconnectTimer);
         reconnectTimer = null;

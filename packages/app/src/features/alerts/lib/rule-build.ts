@@ -1,4 +1,4 @@
-import type { Rule } from "@0xsignal/shared/alerts/index.ts";
+import type { Rule } from "@0xsignal/shared/alerts";
 
 import type { SegmentedOption } from "@/components/ui/segmented";
 import { priceSubject } from "@/core/utils/instrument";

@@ -1,4 +1,4 @@
-import type { Rule } from "@0xsignal/shared/alerts/index.ts";
+import type { Rule } from "@0xsignal/shared/alerts";
 import { type QueryClient, useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { queryKeys } from "@/lib/query-keys";

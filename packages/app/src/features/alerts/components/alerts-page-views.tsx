@@ -1,9 +1,10 @@
 import { Plus } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { AlertSheet } from "@/features/alerts/components/alert-sheet";
-import { AlertsManager } from "@/features/alerts/components/alerts-manager";
-import { DeliveryPanel } from "@/features/alerts/components/delivery-panel";
+
+import { AlertSheet } from "./alert-sheet";
+import { AlertsManager } from "./alerts-manager";
+import { DeliveryPanel } from "./delivery-panel";
 
 const PAGE_FRAME = "container-fluid flex flex-col gap-section";
 

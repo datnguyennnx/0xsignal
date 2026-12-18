@@ -1,16 +1,63 @@
+import { toast } from "sonner";
+
 import type { AlertChannel, ChannelRow } from "@/services/api/alerts";
 
-import type { PendingLink } from "./delivery-state";
+import { formatRelativeTime } from "./alert-format";
+import type { DeliveryState, PendingLink } from "./delivery-state";
 
-export const CHANNELS: readonly AlertChannel[] = ["telegram"];
+export const TELEGRAM_CHANNEL = "telegram" as const satisfies AlertChannel;
+
+export const CHANNELS: readonly AlertChannel[] = [TELEGRAM_CHANNEL];
 
 export const CHANNEL_NAME: Record<AlertChannel, string> = {
-  telegram: "Telegram",
+  [TELEGRAM_CHANNEL]: "Telegram",
 };
 
 export const OPEN_LABEL: Record<AlertChannel, string> = {
-  telegram: "Open Telegram",
+  [TELEGRAM_CHANNEL]: "Open Telegram",
 };
+
+export const DELIVERY_SKELETON_KEYS = ["delivery-skeleton-1", "delivery-skeleton-2"] as const;
+
+export const DELIVERY_STATUS_LABEL: Record<DeliveryState["kind"], string> = {
+  connected: "Connected",
+  pending: "Pending",
+  disconnected: "Not connected",
+  unavailable: "Unavailable",
+};
+
+export async function copyDeliveryCode(code: string): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(code);
+    toast.success("Copied");
+  } catch {
+    toast.error("Couldn't copy the code");
+  }
+}
+
+function assertNever(value: never): never {
+  throw new Error(`Unhandled delivery state: ${JSON.stringify(value)}`);
+}
+
+export function deliveryStatusDetail(state: DeliveryState): string {
+  switch (state.kind) {
+    case "connected":
+      return state.row.label ?? state.row.destination;
+    case "pending":
+      return "Waiting for confirmation…";
+    case "disconnected":
+      return "Not connected";
+    case "unavailable":
+      return "Not configured on this server";
+    default:
+      return assertNever(state);
+  }
+}
+
+export function lastDeliveryLabel(state: DeliveryState): string | null {
+  if (state.kind !== "connected" || state.row.lastSentAt === null) return null;
+  return `Last sent ${formatRelativeTime(state.row.lastSentAt)}`;
+}
 
 const IN_APP_ROW_COUNT = 1;
 

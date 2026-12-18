@@ -57,9 +57,13 @@ export function AlertSheet({
     patch({ value: String(shiftPriceByPercent(numericValue, percent)) });
   };
 
+  const { symbol, operator, value, repeat, expiry, forSeconds } = values;
   const previewRule = useMemo(
-    () => (canArm ? buildSheetRule(false, values) : null),
-    [values, canArm],
+    () =>
+      canArm
+        ? buildSheetRule(isQuick, { symbol, operator, value, repeat, expiry, forSeconds })
+        : null,
+    [canArm, isQuick, symbol, operator, value, repeat, expiry, forSeconds],
   );
   const previewCount = usePricePreview(previewRule, open);
 
@@ -85,17 +89,17 @@ export function AlertSheet({
   const fields = isQuick ? (
     <QuickAlertFields
       value={values.value}
-      onValueChange={(value) => {
-        patch({ value });
+      onValueChange={(nextValue) => {
+        patch({ value: nextValue });
       }}
       pxDecimals={pxDecimals}
       operator={values.operator}
-      onOperatorChange={(operator) => {
-        patch({ operator });
+      onOperatorChange={(nextOperator) => {
+        patch({ operator: nextOperator });
       }}
       repeat={values.repeat}
-      onRepeatChange={(repeat) => {
-        patch({ repeat });
+      onRepeatChange={(nextRepeat) => {
+        patch({ repeat: nextRepeat });
       }}
       canAdjust={hasPrice}
       onAdjust={adjustPrice}

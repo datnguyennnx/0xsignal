@@ -1,7 +1,8 @@
 import type { ApiDelivery } from "@/services/api/alerts";
 
-import { AlertSheet } from "@/features/alerts/components/alert-sheet";
-import { MobileAlerts } from "@/features/alerts/mobile/mobile-alerts";
+import { AlertSheet } from "../components/alert-sheet";
+
+import { MobileAlerts } from "./mobile-alerts";
 
 interface AlertsMobileViewProps {
   readonly deliveries: readonly ApiDelivery[];

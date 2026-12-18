@@ -1,10 +1,3 @@
-export type ParsedDraft = {
-  kind: "price";
-  symbol: string;
-  op: "gte" | "lte";
-  value: number;
-} | null;
-
 export interface PartialRule {
   symbol?: string;
   operator?: "above" | "below";
@@ -324,14 +317,4 @@ export function parseRulePartial(input: string): PartialRule {
   const normalized = normalize(sanitizeSentence(input));
   if (normalized.length === 0) return {};
   return parsePriceFields(normalized);
-}
-
-/**
- * Turn one typed sentence into a draft. Anything the parser cannot pin down to a
- * single reading returns null, so the caller can ask instead of guessing.
- */
-export function parseRule(input: string): ParsedDraft {
-  const { symbol, operator, value } = parseRulePartial(input);
-  if (symbol === undefined || operator === undefined || value === undefined) return null;
-  return { kind: "price", symbol, op: operator === "above" ? "gte" : "lte", value };
 }

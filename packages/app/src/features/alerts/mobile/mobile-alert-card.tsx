@@ -1,14 +1,13 @@
-import { Trash2 } from "lucide-react";
 import { cn } from "cn";
 
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { formatPrice } from "@/core/utils/formatters";
 import { parsePriceSubject } from "@/core/utils/instrument";
 import type { ApiRule } from "@/services/api/alerts";
 
-import { useDeleteAlert, useUpdateAlert } from "../hooks/use-alert-mutations";
+import { AlertRowActions } from "../components/alert-row";
 import { formatRelativeTime } from "../lib/alert-format";
+import { TELEGRAM_CHANNEL } from "../lib/delivery-model";
 
 const OP_LABEL = { gte: "≥", lte: "≤", cross: "crosses" } as const;
 
@@ -41,9 +40,6 @@ interface MobileAlertCardProps {
 }
 
 export function MobileAlertCard({ alert, lastFiredAt }: MobileAlertCardProps) {
-  const updateAlert = useUpdateAlert();
-  const deleteAlert = useDeleteAlert();
-
   return (
     <article
       data-mobile-alert
@@ -75,54 +71,11 @@ export function MobileAlertCard({ alert, lastFiredAt }: MobileAlertCardProps) {
         <AlertField label="Last fired" value={lastFiredOf(lastFiredAt)} />
         <AlertField
           label="Delivery"
-          value={alert.targets.includes("telegram") ? "In-app + Telegram" : "In-app"}
+          value={alert.targets.includes(TELEGRAM_CHANNEL) ? "In-app + Telegram" : "In-app"}
         />
       </dl>
 
-      <div className="flex items-center justify-between gap-3 pt-2">
-        <label className="hit-area inline-flex cursor-pointer items-center gap-2 has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50">
-          <input
-            type="checkbox"
-            role="switch"
-            aria-checked={alert.enabled}
-            aria-label={`Enable alert ${alert.name}`}
-            checked={alert.enabled}
-            disabled={updateAlert.isPending}
-            className="peer sr-only"
-            onChange={(event) => {
-              updateAlert.mutate({ id: alert.id, enabled: event.target.checked });
-            }}
-          />
-          <span
-            aria-hidden="true"
-            className={cn(
-              "focus-peer flex h-[1.25rem] w-[2.25rem] shrink-0 items-center rounded-full bg-muted-foreground p-[0.125rem]",
-              "motion-safe:transition-colors motion-safe:duration-(--dur-fast) peer-checked:bg-primary",
-            )}
-          >
-            <span
-              className={cn(
-                "size-[1rem] rounded-full bg-background motion-safe:transition-transform motion-safe:duration-(--dur-fast)",
-                alert.enabled && "translate-x-[1rem]",
-              )}
-            />
-          </span>
-          <span className="type-label text-muted-foreground">
-            {alert.enabled ? "Enabled" : "Disabled"}
-          </span>
-        </label>
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label={`Delete alert ${alert.name}`}
-          disabled={deleteAlert.isPending}
-          onClick={() => {
-            deleteAlert.mutate(alert.id);
-          }}
-        >
-          <Trash2 />
-        </Button>
-      </div>
+      <AlertRowActions alert={alert} name={alert.name} variant="card" />
     </article>
   );
 }

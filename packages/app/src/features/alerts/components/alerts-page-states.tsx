@@ -1,8 +1,10 @@
 import { openConnectWallet, warmConnectDialog } from "@/components/connect-wallet-loader";
 import { MobileEmptyState } from "@/components/mobile/mobile-empty-state";
 import { Button } from "@/components/ui/button";
-import { AlertsAuthLoading, AlertsSignedOut } from "@/features/alerts/components/alerts-manager";
 import { CONNECT_WALLET_KEYS } from "@/stores/use-app-store";
+
+import { ALERTS_SIGNED_OUT_COPY } from "../lib/alert-format";
+import { AlertsAuthLoading, AlertsSignedOut } from "./alerts-manager";
 
 const PAGE_FRAME = "container-fluid flex flex-col gap-section";
 const MOBILE_PAGE_FRAME = "container-fluid flex min-h-full flex-col gap-stack";
@@ -35,8 +37,8 @@ export function AlertsSignedOutView({ mobile }: { readonly mobile: boolean }) {
   return (
     <div className={MOBILE_PAGE_FRAME}>
       <MobileEmptyState
-        title="Sign in to view your alerts"
-        description="Sign in to create alert rules and choose where they're delivered."
+        title={ALERTS_SIGNED_OUT_COPY.title}
+        description={ALERTS_SIGNED_OUT_COPY.description}
         action={
           <Button
             variant="outline"

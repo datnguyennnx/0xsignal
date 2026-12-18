@@ -3,8 +3,15 @@ import { describe, expect, test } from "bun:test";
 
 import type { AlertChannel, ChannelRow } from "@/services/api/alerts";
 
-import { activeDeliveryCount, findChannelRow, livePendingLink } from "./delivery-model";
-import type { PendingLink } from "./delivery-state";
+import {
+  activeDeliveryCount,
+  DELIVERY_STATUS_LABEL,
+  deliveryStatusDetail,
+  findChannelRow,
+  lastDeliveryLabel,
+  livePendingLink,
+} from "./delivery-model";
+import type { DeliveryState, PendingLink } from "./delivery-state";
 
 function channelRow(overrides: Partial<ChannelRow> = {}): ChannelRow {
   return {
@@ -40,6 +47,35 @@ describe("activeDeliveryCount", () => {
     ];
 
     expect(activeDeliveryCount(rows)).toBe(3);
+  });
+});
+
+describe("delivery status copy", () => {
+  test("labels and details every delivery state from one source", () => {
+    const connected: DeliveryState = {
+      kind: "connected",
+      row: channelRow({
+        label: "Trader",
+        verifiedAt: "2026-11-26T12:00:00.000Z",
+        lastSentAt: new Date().toISOString(),
+      }),
+    };
+
+    expect(DELIVERY_STATUS_LABEL).toStrictEqual({
+      connected: "Connected",
+      pending: "Pending",
+      disconnected: "Not connected",
+      unavailable: "Unavailable",
+    });
+    expect(deliveryStatusDetail(connected)).toBe("Trader");
+    expect(deliveryStatusDetail({ kind: "connected", row: channelRow() })).toBe("@trader");
+    expect(deliveryStatusDetail({ kind: "pending", link: pendingLink })).toBe(
+      "Waiting for confirmation…",
+    );
+    expect(deliveryStatusDetail({ kind: "disconnected" })).toBe("Not connected");
+    expect(deliveryStatusDetail({ kind: "unavailable" })).toBe("Not configured on this server");
+    expect(lastDeliveryLabel(connected)).toBe("Last sent just now");
+    expect(lastDeliveryLabel({ kind: "disconnected" })).toBeNull();
   });
 });
 

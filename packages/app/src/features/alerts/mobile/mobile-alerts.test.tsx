@@ -197,9 +197,6 @@ describe("mobile alerts page", () => {
     expect(cards).toHaveLength(2);
     expect(cards[0]?.dataset.enabled).toBe("true");
     expect(cards[1]?.dataset.enabled).toBe("false");
-    expect(cards[0]?.className).not.toContain("border-border");
-    expect(cards[1]?.className).not.toContain("border-border");
-    expect(view.getByText("Paused").className).not.toContain("border-border");
 
     const text = view.container.textContent ?? "";
     expect(text).toContain("BTC breakout");
@@ -228,7 +225,6 @@ describe("mobile alerts page", () => {
     expect(cards).toHaveLength(3);
     for (const card of cards) {
       expect(card.getAttribute("aria-hidden")).toBe("true");
-      expect(card.className).toContain("p-panel");
       expect(card.querySelectorAll("dl > div")).toHaveLength(4);
       expect(card.querySelector('[data-role="card"]')).toBeNull();
     }

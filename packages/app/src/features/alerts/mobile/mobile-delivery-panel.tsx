@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { Bell, Loader2, Send } from "lucide-react";
-import { toast } from "sonner";
 
 import { MobileSheet } from "@/components/ui/sheet";
 import { Surface } from "@/components/surface/surface";
@@ -11,49 +10,22 @@ import { MobileEmptyState } from "@/components/mobile/mobile-empty-state";
 import type { AlertChannel, ChannelRow } from "@/services/api/alerts";
 
 import { useDeliveryPanel } from "../hooks/use-delivery-panel";
-import { formatRelativeTime } from "../lib/alert-format";
-import { CHANNEL_NAME, CHANNELS, findChannelRow, OPEN_LABEL } from "../lib/delivery-model";
-import { resolveDeliveryState, type DeliveryState, type PendingLink } from "../lib/delivery-state";
+import {
+  CHANNEL_NAME,
+  CHANNELS,
+  copyDeliveryCode,
+  DELIVERY_SKELETON_KEYS,
+  DELIVERY_STATUS_LABEL,
+  deliveryStatusDetail,
+  findChannelRow,
+  lastDeliveryLabel,
+  OPEN_LABEL,
+  TELEGRAM_CHANNEL,
+} from "../lib/delivery-model";
+import { resolveDeliveryState, type PendingLink } from "../lib/delivery-state";
 
-const SKELETON_KEYS = ["mobile-delivery-skeleton-1", "mobile-delivery-skeleton-2"];
 const CHANNEL_CARD_CLASS =
   "flex flex-col gap-2 p-panel [&_[data-slot=button][data-shape=rect]]:rounded-[calc(var(--radius-panel)-var(--panel-pad))]!";
-
-const STATUS_LABEL: Record<DeliveryState["kind"], string> = {
-  connected: "Connected",
-  pending: "Pending",
-  disconnected: "Not connected",
-  unavailable: "Unavailable",
-};
-
-async function copyCode(code: string): Promise<void> {
-  try {
-    await navigator.clipboard.writeText(code);
-    toast.success("Copied");
-  } catch {
-    toast.error("Couldn't copy the code");
-  }
-}
-
-function statusDetail(state: DeliveryState): string {
-  switch (state.kind) {
-    case "connected":
-      return state.row.label ?? state.row.destination;
-    case "pending":
-      return "Waiting for confirmation…";
-    case "disconnected":
-      return "Not connected";
-    case "unavailable":
-      return "Not configured on this server";
-    default:
-      return "Not configured on this server";
-  }
-}
-
-function lastDelivery(state: DeliveryState): string | null {
-  if (state.kind !== "connected" || state.row.lastSentAt === null) return null;
-  return `Last sent ${formatRelativeTime(state.row.lastSentAt)}`;
-}
 
 interface MobileChannelCardProps {
   channel: AlertChannel;
@@ -85,8 +57,8 @@ function MobileChannelCard({
   const [confirmOpen, setConfirmOpen] = useState(false);
   const state = resolveDeliveryState(channel, available, row, pending);
   const name = CHANNEL_NAME[channel];
-  const ChannelIcon = channel === "telegram" ? Send : Bell;
-  const detail = lastDelivery(state);
+  const ChannelIcon = channel === TELEGRAM_CHANNEL ? Send : Bell;
+  const detail = lastDeliveryLabel(state);
 
   return (
     <Surface as="li" surfaceRole="card" className={CHANNEL_CARD_CLASS}>
@@ -103,10 +75,10 @@ function MobileChannelCard({
               variant="secondary"
               className="rounded-[calc(var(--radius-panel)-var(--panel-pad))]!"
             >
-              {STATUS_LABEL[state.kind]}
+              {DELIVERY_STATUS_LABEL[state.kind]}
             </Badge>
           </div>
-          <p className="truncate type-data text-muted-foreground">{statusDetail(state)}</p>
+          <p className="truncate type-data text-muted-foreground">{deliveryStatusDetail(state)}</p>
           {detail === null ? null : (
             <p className="truncate type-label tabular-nums text-muted-foreground">{detail}</p>
           )}
@@ -125,7 +97,7 @@ function MobileChannelCard({
             variant="ghost"
             className="hit-area h-(--control-h)!"
             onClick={() => {
-              void copyCode(state.link.code);
+              void copyDeliveryCode(state.link.code);
             }}
           >
             Copy
@@ -243,7 +215,7 @@ function DeliverySkeleton() {
         Loading delivery channels
       </output>
       <ul aria-hidden="true" className="flex flex-col gap-inline">
-        {SKELETON_KEYS.map((key, index) => (
+        {DELIVERY_SKELETON_KEYS.map((key, index) => (
           <Surface key={key} as="li" surfaceRole="card" className={CHANNEL_CARD_CLASS}>
             <div className="flex items-start gap-2.5">
               <Skeleton className="mt-0.5 size-icon shrink-0" />
