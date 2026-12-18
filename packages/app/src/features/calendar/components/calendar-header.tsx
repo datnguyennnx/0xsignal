@@ -5,13 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Segmented, type SegmentedOption } from "@/components/ui/segmented";
 import { cn } from "cn";
 
-import {
-  CalendarCategoryFilter,
-  type CalendarCategoryFilterValue,
-  type ImpactFilterValue,
-} from "./calendar-filters";
-
-export type { CalendarCategoryFilterValue };
+import { CalendarCategoryFilter } from "./calendar-filters";
+import type { CalendarCategoryFilterValue, ImpactFilterValue } from "./calendar-filters-model";
 
 export type CalendarViewMode = "month" | "week";
 

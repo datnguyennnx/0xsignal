@@ -6,12 +6,11 @@ import { isSameDay, startOfWeek } from "date-fns";
 import { Region } from "@/components/region";
 import type { AsyncState } from "@/lib/async-state";
 
-import {
-  MobileCalendarHeader,
-  type CalendarCategoryFilterValue,
-  type CalendarViewMode,
-} from "../components/calendar-header";
-import type { ImpactFilterValue } from "../components/calendar-filters-model";
+import { MobileCalendarHeader, type CalendarViewMode } from "../components/calendar-header";
+import type {
+  CalendarCategoryFilterValue,
+  ImpactFilterValue,
+} from "../components/calendar-filters-model";
 import { MonthGrid } from "../components/month-grid";
 import type { CalendarEmptyCopy } from "../hooks/use-calendar-board";
 import { dayKey, toEventsByDay, WEEK_STARTS_ON, type EventsByDay } from "../lib/date-utils";

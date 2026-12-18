@@ -3,10 +3,16 @@ import { describe, expect, test } from "bun:test";
 
 import type { CalendarImpact, EconomicEvent } from "@0xsignal/shared";
 
-import { summariseAgenda } from "./agenda-summary";
+import { IMPACT_ORDER, summariseAgenda } from "./agenda-summary";
 
 const withImpacts = (...impacts: CalendarImpact[]): Pick<EconomicEvent, "impact">[] =>
   impacts.map((impact) => ({ impact }));
+
+describe("IMPACT_ORDER", () => {
+  test("exports the high, medium, low display order", () => {
+    expect(IMPACT_ORDER).toEqual(["high", "medium", "low"]);
+  });
+});
 
 describe("summariseAgenda", () => {
   test("reports an empty agenda without an impact tail", () => {

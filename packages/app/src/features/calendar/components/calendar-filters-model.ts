@@ -1,5 +1,7 @@
 import type { CalendarCategory, CalendarImpact } from "@0xsignal/shared";
 
+import type { CalendarQueryFilters } from "../lib/date-utils";
+
 export type CalendarCategoryFilterValue = "all" | CalendarCategory;
 
 export type ImpactFilterValue = "all" | CalendarImpact;
@@ -39,4 +41,46 @@ export const IMPACT_OPTIONS = [
 
 export function isImpactFilterValue(value: string): value is ImpactFilterValue {
   return value === "all" || Object.hasOwn(IMPACT_LABEL, value);
+}
+
+export function toQueryFilters(
+  category: CalendarCategoryFilterValue,
+  impact: ImpactFilterValue,
+): CalendarQueryFilters {
+  return {
+    ...(category === "all" ? {} : { category }),
+    ...(impact === "all" ? {} : { impact }),
+  };
+}
+
+export function categoryEmptyReason(
+  category: CalendarCategoryFilterValue,
+): "first-use" | "no-results" {
+  return category === "all" ? "first-use" : "no-results";
+}
+
+export interface CalendarMonthEmptyCopy {
+  readonly title: string;
+  readonly description: string;
+  readonly canClearCategory: boolean;
+}
+
+export function calendarMonthEmptyCopy(
+  category: CalendarCategoryFilterValue,
+  monthTitle: string,
+): CalendarMonthEmptyCopy {
+  if (category === "all") {
+    return {
+      title: `No events in ${monthTitle}`,
+      description: "Nothing is scheduled for this month.",
+      canClearCategory: false,
+    };
+  }
+
+  const label = categoryLabel(category);
+  return {
+    title: `No ${label} events this month`,
+    description: `The ${label} filter is hiding other events. Clear it to see everything scheduled in ${monthTitle}.`,
+    canClearCategory: true,
+  };
 }

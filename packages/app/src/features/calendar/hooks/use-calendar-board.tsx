@@ -1,61 +1,33 @@
-import type { CalendarApiResponse, CalendarImpact, CalendarQuery } from "@0xsignal/shared";
-import { useCallback, useEffect, useMemo, useState, useTransition, type ReactNode } from "react";
+import { useCallback, useMemo, useState, useTransition, type ReactNode } from "react";
 
-import { getDaysInMonth, isSameMonth, startOfMonth } from "date-fns";
+import { useSearchParams } from "react-router";
 
 import { useCalendarDayPanel } from "@/components/app-side-panel";
 import { Button } from "@/components/ui/button";
-import type { AsyncState } from "@/lib/async-state";
+import { PANEL_KINDS, withPanelParams, withoutPanelParams } from "@/lib/side-panel-params";
 
 import {
-  categoryLabel,
+  calendarMonthEmptyCopy,
+  toQueryFilters,
   type CalendarCategoryFilterValue,
+  type ImpactFilterValue,
 } from "../components/calendar-filters-model";
 import {
+  clampDayToMonth,
+  dayKey,
+  fallbackDayForMonth,
   formatMonthTitle,
   getMonthCalendarQuery,
   getMonthGridDays,
   shiftAnchor,
 } from "../lib/date-utils";
-import { useCalendarEvents } from "./use-calendar-data";
-import { setCalendarDayCategory, setCalendarDayImpact } from "./use-calendar-day";
+import { useCalendarEvents, type CalendarEventsState } from "./use-calendar-data";
+import { readCalendarFilters, withCalendarFilters } from "./use-calendar-day";
 
 export interface CalendarEmptyCopy {
   title: string;
   description: string;
   action?: ReactNode;
-}
-
-type ImpactFilterValue = CalendarImpact | "all";
-
-function emptyCopyFor(
-  category: CalendarCategoryFilterValue,
-  monthTitle: string,
-  onShowAll: () => void,
-): CalendarEmptyCopy {
-  if (category === "all") {
-    return {
-      title: `No events in ${monthTitle}`,
-      description: "Nothing is scheduled for this month.",
-    };
-  }
-
-  const label = categoryLabel(category);
-  return {
-    title: `No ${label} events this month`,
-    description: `The ${label} filter is hiding other events. Clear it to see everything scheduled in ${monthTitle}.`,
-    action: (
-      <Button variant="outline" onClick={onShowAll}>
-        Show all
-      </Button>
-    ),
-  };
-}
-
-/** Keep a picked day inside the month on screen, preserving its day-of-month. */
-function clampDayToMonth(day: Date, month: Date): Date {
-  const dayOfMonth = Math.min(day.getDate(), getDaysInMonth(month));
-  return new Date(month.getFullYear(), month.getMonth(), dayOfMonth);
 }
 
 export interface CalendarBoardModel {
@@ -66,7 +38,7 @@ export interface CalendarBoardModel {
   readonly category: CalendarCategoryFilterValue;
   readonly impact: ImpactFilterValue;
   readonly setImpact: (value: ImpactFilterValue) => void;
-  readonly state: AsyncState<CalendarApiResponse>;
+  readonly state: CalendarEventsState;
   readonly isRefreshing: boolean;
   readonly emptyCopy: CalendarEmptyCopy;
   /** The desktop day panel's selection; `null` until a day is opened. */
@@ -87,47 +59,28 @@ export interface CalendarBoardModel {
  * desktop board and the mobile view can each render their own chrome around it.
  */
 export function useCalendarBoard(): CalendarBoardModel {
+  const [searchParams, setSearchParams] = useSearchParams();
   const [anchor, setAnchor] = useState<Date>(() => new Date());
   const [today] = useState(() => new Date());
   const [pickedDay, setPickedDay] = useState<Date | null>(null);
-  const [category, setCategory] = useState<CalendarCategoryFilterValue>("all");
-  const [impact, setImpact] = useState<ImpactFilterValue>("all");
-  const [isPending, startTransition] = useTransition();
-  const { selectedDate, selectDay } = useCalendarDayPanel();
-
-  useEffect(() => {
-    setCalendarDayCategory(category === "all" ? undefined : category);
-  }, [category]);
-
-  useEffect(() => {
-    setCalendarDayImpact(impact === "all" ? undefined : impact);
-  }, [impact]);
-
-  useEffect(
-    () => () => {
-      setCalendarDayCategory(undefined);
-      setCalendarDayImpact(undefined);
-    },
-    [],
+  const [category, setCategoryState] = useState<CalendarCategoryFilterValue>(
+    () => readCalendarFilters(searchParams).category,
   );
+  const [impact, setImpactState] = useState<ImpactFilterValue>(
+    () => readCalendarFilters(searchParams).impact,
+  );
+  const [isPending, startTransition] = useTransition();
+  const { selectedDate } = useCalendarDayPanel();
 
-  const categoryFilter = category === "all" ? undefined : [category];
-  const impactFilter = impact === "all" ? undefined : [impact];
-
-  // The query object is cheap and its derived key is stable; memoizing the
-  // wrapper bought nothing but a dependency check.
-  const query: CalendarQuery = {
-    ...getMonthCalendarQuery(anchor),
-    category: categoryFilter,
-    ...(impactFilter === undefined ? {} : { impact: impactFilter }),
-  };
+  const filters = toQueryFilters(category, impact);
+  const query = getMonthCalendarQuery(anchor, filters);
 
   const { data, state, isFetching, refetch } = useCalendarEvents(query, {
     keepPreviousData: true,
     meta: {
       anchor,
-      ...(categoryFilter === undefined ? {} : { category: categoryFilter }),
-      ...(impactFilter === undefined ? {} : { impact: impactFilter }),
+      ...(query.category === undefined ? {} : { category: query.category }),
+      ...(query.impact === undefined ? {} : { impact: query.impact }),
     },
   });
 
@@ -138,10 +91,7 @@ export function useCalendarBoard(): CalendarBoardModel {
   const paintedCategory = data?.meta?.category?.[0] ?? category;
   const monthTitle = formatMonthTitle(data?.meta?.anchor ?? anchor);
 
-  const monthFallbackDay = useMemo(
-    () => (isSameMonth(anchor, today) ? today : startOfMonth(anchor)),
-    [anchor, today],
-  );
+  const monthFallbackDay = useMemo(() => fallbackDayForMonth(anchor, today), [anchor, today]);
 
   const changeMonth = useCallback(
     (next: (current: Date) => Date) => {
@@ -154,11 +104,43 @@ export function useCalendarBoard(): CalendarBoardModel {
     [anchor],
   );
 
-  const changeCategory = useCallback((next: CalendarCategoryFilterValue) => {
-    startTransition(() => {
-      setCategory(next);
-    });
-  }, []);
+  const changeCategory = useCallback(
+    (next: CalendarCategoryFilterValue) => {
+      startTransition(() => {
+        setCategoryState(next);
+        setSearchParams((current) => withCalendarFilters(current, next, impact), {
+          replace: true,
+        });
+      });
+    },
+    [impact, setSearchParams],
+  );
+
+  const setImpact = useCallback(
+    (next: ImpactFilterValue) => {
+      setImpactState(next);
+      setSearchParams((current) => withCalendarFilters(current, category, next), {
+        replace: true,
+      });
+    },
+    [category, setSearchParams],
+  );
+
+  const selectDay = useCallback(
+    (date: Date) => {
+      const key = dayKey(date);
+      const closesPanel = selectedDate !== null && key === dayKey(selectedDate);
+      setSearchParams(
+        (current) => {
+          const withFilters = withCalendarFilters(current, category, impact);
+          if (closesPanel) return withoutPanelParams(withFilters);
+          return withPanelParams(withFilters, PANEL_KINDS.calendarDay.kind, key);
+        },
+        { replace: true },
+      );
+    },
+    [category, impact, selectedDate, setSearchParams],
+  );
 
   const previousMonth = useCallback(() => {
     changeMonth((current) => shiftAnchor(current, -1));
@@ -181,10 +163,21 @@ export function useCalendarBoard(): CalendarBoardModel {
     changeCategory("all");
   }, [changeCategory]);
 
-  const emptyCopy = useMemo(
-    () => emptyCopyFor(paintedCategory, monthTitle, showAllCategories),
-    [monthTitle, paintedCategory, showAllCategories],
-  );
+  const emptyCopy = useMemo<CalendarEmptyCopy>(() => {
+    const copy = calendarMonthEmptyCopy(paintedCategory, monthTitle);
+    if (!copy.canClearCategory) {
+      return { title: copy.title, description: copy.description };
+    }
+    return {
+      title: copy.title,
+      description: copy.description,
+      action: (
+        <Button variant="outline" onClick={showAllCategories}>
+          Show all
+        </Button>
+      ),
+    };
+  }, [monthTitle, paintedCategory, showAllCategories]);
 
   return {
     anchor,

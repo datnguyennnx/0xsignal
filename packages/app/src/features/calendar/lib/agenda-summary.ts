@@ -1,7 +1,7 @@
 import type { EconomicEvent } from "@0xsignal/shared";
 
-/** Display order for impact tallies; the summary always reads high, medium, low. */
-const IMPACT_ORDER = ["high", "medium", "low"] as const;
+/** Display order for impact tallies, shared by visible and spoken summaries. */
+export const IMPACT_ORDER = ["high", "medium", "low"] as const;
 
 export interface AgendaSummary {
   count: number;

@@ -2,18 +2,18 @@
 import "../../../../test/setup";
 
 import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
-import type { EconomicEvent } from "@0xsignal/shared";
+import type { CalendarQuery, EconomicEvent } from "@0xsignal/shared";
 import { act, within } from "@testing-library/react";
 import { addMonths } from "date-fns";
 import type { ReactElement } from "react";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, useLocation } from "react-router";
 
 import { AppSidePanelProvider } from "@/components/app-side-panel";
 import { SidePanelRegion } from "@/components/side-panel";
 
 import { stubModule, type ModuleStubScope } from "../../../../test/isolate";
 import { cleanup, fireEvent, renderDom } from "../../../../test/render";
-import { dayKey, formatDayHeading, formatMonthTitle, formatRangeLabel } from "../lib/date-utils";
+import { dayKey, formatDayHeading, formatMonthTitle } from "../lib/date-utils";
 
 type View = ReturnType<typeof renderDom>;
 type FormFactor = "compact" | "medium" | "expanded";
@@ -54,16 +54,20 @@ const modules = {
 let formFactor: FormFactor = "compact";
 let scopes: ModuleStubScope[] = [];
 let eventsByDayCalls = 0;
+let lastCalendarQuery: CalendarQuery | null = null;
 const originalToEventsByDay = modules.dateUtils.toEventsByDay;
 
 const installStubs = (): void => {
   scopes = [
     stubModule(modules.calendarData, () => ({
-      useCalendarEvents: () => ({
-        state: { status: "ready", data: { events } },
-        isFetching: false,
-        refetch: noop,
-      }),
+      useCalendarEvents: (query: CalendarQuery) => {
+        lastCalendarQuery = query;
+        return {
+          state: { status: "ready", data: { events } },
+          isFetching: false,
+          refetch: noop,
+        };
+      },
     })),
     stubModule(modules.calendarDay, () => ({
       useCalendarDay: () => ({ state: { status: "ready", data: events }, onRetry: noop }),
@@ -88,9 +92,15 @@ function pageTree(): ReactElement {
       <AppSidePanelProvider>
         <CalendarPage />
         <SidePanelRegion />
+        <LocationSearch />
       </AppSidePanelProvider>
     </MemoryRouter>
   );
+}
+
+function LocationSearch(): ReactElement {
+  const location = useLocation();
+  return <output data-testid="location-search">{location.search}</output>;
 }
 
 const ORIGINAL_INNER_WIDTH = Object.getOwnPropertyDescriptor(window, "innerWidth");
@@ -125,6 +135,7 @@ const settle = async (): Promise<void> => {
 beforeEach(() => {
   formFactor = "compact";
   eventsByDayCalls = 0;
+  lastCalendarQuery = null;
   setCompactViewport();
 });
 
@@ -184,7 +195,7 @@ describe("mobile calendar", () => {
     expect(indicator?.dataset.role).toBe("control");
     expect(Object.hasOwn(indicator?.dataset ?? {}, "material")).toBe(false);
     expect(view.getByText(formatMonthTitle(new Date()))).toBeDefined();
-    expect(view.container.textContent).not.toContain(formatRangeLabel(new Date()));
+    expect(view.container.textContent).not.toContain(" – ");
 
     const grid = view.container.querySelector<HTMLElement>("[data-compact-month-rows]");
     expect(grid?.className).toContain("auto-rows-8");
@@ -270,6 +281,9 @@ describe("mobile calendar", () => {
     const combinedTrigger = view.getByRole("button", { name: "Crypto · High" });
     expect(combinedTrigger.getAttribute("aria-expanded")).toBe("true");
     expect(view.getByRole("dialog")).toBeDefined();
+    expect(view.getByTestId("location-search").textContent).toBe("?category=crypto&impact=high");
+    expect(lastCalendarQuery?.category).toEqual(["crypto"]);
+    expect(lastCalendarQuery?.impact).toEqual(["high"]);
 
     fireEvent.click(view.getByRole("button", { name: "Done" }));
     await settle();
@@ -422,5 +436,9 @@ describe("mobile calendar", () => {
     fireEvent.click(highOption);
 
     expect(await view.findByRole("button", { name: "All · High" })).toBeDefined();
+    await settle();
+    expect(view.getByTestId("location-search").textContent).toBe("?impact=high");
+    expect(lastCalendarQuery?.category).toBeUndefined();
+    expect(lastCalendarQuery?.impact).toEqual(["high"]);
   });
 });

@@ -7,11 +7,15 @@ import { endOfDay, startOfDay } from "date-fns";
 
 import {
   dayKey,
+  formatEventDetailDate,
+  formatNextEventDate,
+  formatWeekdayShort,
   getMonthCalendarQuery,
   getMonthGridDays,
   getViewRange,
   selectDayEventsFromMonth,
   toEventsByDay,
+  withQueryFilters,
 } from "./date-utils";
 
 const BASE_EVENT: EconomicEvent = {
@@ -90,6 +94,51 @@ describe("getMonthCalendarQuery", () => {
 
     expect(query.from).toBe(startOfDay(days[0] as Date).toISOString());
     expect(query.to).toBe(endOfDay(days.at(-1) as Date).toISOString());
+  });
+
+  test("narrows the month query with explicit filters", () => {
+    const query = getMonthCalendarQuery(new Date(2026, 10, 15), {
+      category: "fx",
+      impact: "high",
+    });
+
+    expect(query.category).toEqual(["fx"]);
+    expect(query.impact).toEqual(["high"]);
+  });
+
+  test("omits filters that are not set", () => {
+    const query = getMonthCalendarQuery(new Date(2026, 10, 15));
+
+    expect(query).not.toHaveProperty("category");
+    expect(query).not.toHaveProperty("impact");
+  });
+});
+
+describe("withQueryFilters", () => {
+  test("adds only the filters present while keeping the query bounds", () => {
+    const base = { from: "2026-11-01T00:00:00.000Z", to: "2026-12-05T23:59:59.999Z" };
+
+    expect(withQueryFilters(base, { impact: "low" })).toEqual({
+      ...base,
+      impact: ["low"],
+    });
+    expect(withQueryFilters(base)).toEqual(base);
+  });
+});
+
+describe("date formatting", () => {
+  test("formats weekday labels for the grid and week strip", () => {
+    expect(formatWeekdayShort(new Date(2026, 11, 9))).toBe("Wed");
+  });
+
+  test("formats the next-event jump label", () => {
+    expect(formatNextEventDate(new Date(2026, 11, 18))).toBe("Fri, Dec 18");
+  });
+
+  test("formats the event detail sheet date", () => {
+    expect(formatEventDetailDate(new Date(2026, 11, 9, 12).toISOString())).toBe(
+      "Wednesday, Dec 9, 2026",
+    );
   });
 });
 

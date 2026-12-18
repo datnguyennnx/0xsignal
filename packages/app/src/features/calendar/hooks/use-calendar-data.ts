@@ -6,11 +6,15 @@ import type {
   CalendarQuery,
 } from "@0xsignal/shared";
 
-import { toAsyncState } from "@/lib/async-state";
+import { toAsyncState, type AsyncState } from "@/lib/async-state";
 import { queryKeys } from "@/lib/query-keys";
 import { getCalendar } from "@/services/api/calendar";
 
+import { categoryEmptyReason } from "../components/calendar-filters-model";
+
 const CALENDAR_STALE_TIME = 5 * 60 * 1000;
+
+export type CalendarEventsState = AsyncState<CalendarApiResponse>;
 
 interface CalendarQueryMeta {
   /** The anchor the request was built from; placeholder data names its own month. */
@@ -52,8 +56,7 @@ export function calendarEventsQueryOptions(
 }
 
 function defaultEmptyReason(query: CalendarQuery): "first-use" | "no-results" {
-  const hasCategoryFilter = query.category !== undefined && query.category.length > 0;
-  return hasCategoryFilter ? "no-results" : "first-use";
+  return categoryEmptyReason(query.category?.[0] ?? "all");
 }
 
 export function useCalendarEvents(query: CalendarQuery, options: CalendarEventsQueryOptions = {}) {

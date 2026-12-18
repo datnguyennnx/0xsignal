@@ -1,28 +1,40 @@
 import type { JSX } from "react";
 
 import { isValid, parseISO } from "date-fns";
+import { useSearchParams } from "react-router";
 
 import { ErrorState } from "@/components/error-state";
 import type { PanelComponentProps } from "@/components/side-panel";
 
-import { useCalendarDay } from "../hooks/use-calendar-day";
+import { readCalendarFilters, useCalendarDay } from "../hooks/use-calendar-day";
+import type { CalendarQueryFilters } from "../lib/date-utils";
 
+import { toQueryFilters } from "./calendar-filters-model";
 import { DayDetailPanel } from "./day-detail-panel";
 
-export { CALENDAR_DAY_PANEL } from "@/lib/panel-kind";
-
-function CalendarDayEvents({ id, day }: { id: string; day: Date }): JSX.Element {
-  const { state, onRetry } = useCalendarDay(id, day);
+function CalendarDayEvents({
+  id,
+  day,
+  filters,
+}: {
+  id: string;
+  day: Date;
+  filters: CalendarQueryFilters;
+}): JSX.Element {
+  const { state, onRetry } = useCalendarDay(id, day, filters);
 
   return <DayDetailPanel date={day} state={state} onRetry={onRetry} />;
 }
 
 export function CalendarDayPanel({ id }: PanelComponentProps): JSX.Element {
   const day = parseISO(id);
+  const [searchParams] = useSearchParams();
 
   if (!isValid(day)) {
     return <ErrorState title="Unable to load events" />;
   }
 
-  return <CalendarDayEvents id={id} day={day} />;
+  const { category, impact } = readCalendarFilters(searchParams);
+
+  return <CalendarDayEvents id={id} day={day} filters={toQueryFilters(category, impact)} />;
 }

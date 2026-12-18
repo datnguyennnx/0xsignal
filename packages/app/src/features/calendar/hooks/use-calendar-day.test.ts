@@ -1,96 +1,126 @@
 /// <reference types="bun-types" />
-import { afterEach, describe, expect, test } from "bun:test";
-
 import "../../../../test/setup";
 
-import { act, cleanup, renderHook } from "@testing-library/react";
+import { afterEach, describe, expect, test } from "bun:test";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { EconomicEvent } from "@0xsignal/shared";
+import { cleanup, renderHook } from "@testing-library/react";
+import { createElement, type ReactNode } from "react";
 
-import {
-  setCalendarDayCategory,
-  setCalendarDayImpact,
-  useCalendarDayFilters,
-} from "./use-calendar-day";
+import { dayKey, getMonthCalendarQuery, type CalendarQueryFilters } from "../lib/date-utils";
+import { calendarEventsQueryOptions } from "./use-calendar-data";
+import { useCalendarDay } from "./use-calendar-day";
 
-afterEach(() => {
-  cleanup();
-  setCalendarDayCategory(undefined);
-  setCalendarDayImpact(undefined);
-});
+const DAY = new Date(2026, 10, 9);
 
-describe("calendar day filters store", () => {
-  test("starts with no filters", () => {
-    const { result } = renderHook(() => useCalendarDayFilters());
+function makeEvent(id: string, scheduledAt: Date): EconomicEvent {
+  return {
+    id,
+    source: "bls",
+    sourceEventId: id,
+    title: id,
+    country: "US",
+    currency: "USD",
+    category: "fx",
+    impact: "high",
+    scheduledAt: scheduledAt.toISOString(),
+    allDay: false,
+    period: null,
+    forecast: null,
+    previous: null,
+    actual: null,
+    revised: null,
+    sourceUrl: null,
+    attribution: "test",
+    fetchedAt: new Date(2026, 0, 1).toISOString(),
+  };
+}
 
-    expect(result.current.category).toBeUndefined();
-    expect(result.current.impact).toBeUndefined();
+function seedMonth(
+  client: QueryClient,
+  date: Date,
+  filters: CalendarQueryFilters,
+  events: EconomicEvent[],
+): void {
+  const options = calendarEventsQueryOptions(getMonthCalendarQuery(date, filters), {
+    meta: { anchor: date },
   });
+  client.setQueryData(options.queryKey, {
+    events,
+    sources: [],
+    fetchedAt: "2026-01-01T00:00:00.000Z",
+  });
+}
 
-  test("holds a category and an impact together", () => {
-    const { result } = renderHook(() => useCalendarDayFilters());
+function wrapperFor(client: QueryClient) {
+  return function Wrapper({ children }: { children: ReactNode }) {
+    return createElement(QueryClientProvider, { client }, children);
+  };
+}
 
-    act(() => {
-      setCalendarDayCategory("macro");
-      setCalendarDayImpact("high");
+afterEach(cleanup);
+
+describe("calendar day events", () => {
+  test("reads the cached month through the explicit filter key", () => {
+    const client = new QueryClient();
+    const filters = { category: "fx", impact: "high" } as const;
+    const onDay = makeEvent("on-day", new Date(2026, 10, 9, 12));
+    const otherDay = makeEvent("other-day", new Date(2026, 10, 10, 12));
+    seedMonth(client, DAY, filters, [onDay, otherDay]);
+
+    const { result } = renderHook(() => useCalendarDay(dayKey(DAY), DAY, filters), {
+      wrapper: wrapperFor(client),
     });
 
-    expect(result.current.category).toBe("macro");
-    expect(result.current.impact).toBe("high");
+    expect(result.current.state).toEqual({ status: "ready", data: [onDay], stale: false });
   });
 
-  test("setters merge and keep the other filter", () => {
-    const { result } = renderHook(() => useCalendarDayFilters());
+  test("keeps different explicit filters on separate month cache entries", () => {
+    const client = new QueryClient();
+    const macro = makeEvent("macro-event", new Date(2026, 10, 9, 12));
+    const fx = makeEvent("fx-event", new Date(2026, 10, 9, 13));
+    seedMonth(client, DAY, {}, [macro]);
+    seedMonth(client, DAY, { category: "fx" }, [fx]);
 
-    act(() => setCalendarDayImpact("medium"));
-    act(() => setCalendarDayCategory("fx"));
+    const unfiltered = renderHook(() => useCalendarDay(dayKey(DAY), DAY, {}), {
+      wrapper: wrapperFor(client),
+    });
+    const filtered = renderHook(() => useCalendarDay(dayKey(DAY), DAY, { category: "fx" }), {
+      wrapper: wrapperFor(client),
+    });
 
-    expect(result.current.category).toBe("fx");
-    expect(result.current.impact).toBe("medium");
-
-    act(() => setCalendarDayCategory("crypto"));
-    expect(result.current.category).toBe("crypto");
-    expect(result.current.impact).toBe("medium");
+    expect(unfiltered.result.current.state).toEqual({
+      status: "ready",
+      data: [macro],
+      stale: false,
+    });
+    expect(filtered.result.current.state).toEqual({
+      status: "ready",
+      data: [fx],
+      stale: false,
+    });
   });
 
-  test("clearing the impact keeps the category", () => {
-    const { result } = renderHook(() => useCalendarDayFilters());
+  test("reports no-results when the cached month has no events on that day", () => {
+    const client = new QueryClient();
+    seedMonth(client, DAY, {}, [makeEvent("other-day", new Date(2026, 10, 10, 12))]);
 
-    act(() => {
-      setCalendarDayCategory("macro");
-      setCalendarDayImpact("low");
+    const { result } = renderHook(() => useCalendarDay(dayKey(DAY), DAY, {}), {
+      wrapper: wrapperFor(client),
     });
-    act(() => setCalendarDayImpact(undefined));
 
-    expect(result.current.category).toBe("macro");
-    expect(result.current.impact).toBeUndefined();
+    expect(result.current.state).toEqual({ status: "empty", reason: "no-results" });
   });
 
-  test("clearing the category keeps the impact", () => {
-    const { result } = renderHook(() => useCalendarDayFilters());
+  test("reads the unfiltered month cache when filters are empty", () => {
+    const client = new QueryClient();
+    const onDay = makeEvent("on-day", new Date(2026, 10, 9, 12));
+    seedMonth(client, DAY, {}, [onDay]);
 
-    act(() => {
-      setCalendarDayCategory("macro");
-      setCalendarDayImpact("low");
-    });
-    act(() => setCalendarDayCategory(undefined));
-
-    expect(result.current.category).toBeUndefined();
-    expect(result.current.impact).toBe("low");
-  });
-
-  test("re-setting the same values keeps the snapshot reference", () => {
-    const { result } = renderHook(() => useCalendarDayFilters());
-
-    act(() => {
-      setCalendarDayCategory("crypto");
-      setCalendarDayImpact("high");
-    });
-    const snapshot = result.current;
-
-    act(() => {
-      setCalendarDayCategory("crypto");
-      setCalendarDayImpact("high");
+    const { result } = renderHook(() => useCalendarDay(dayKey(DAY), DAY, {}), {
+      wrapper: wrapperFor(client),
     });
 
-    expect(result.current).toBe(snapshot);
+    expect(result.current.state).toEqual({ status: "ready", data: [onDay], stale: false });
   });
 });

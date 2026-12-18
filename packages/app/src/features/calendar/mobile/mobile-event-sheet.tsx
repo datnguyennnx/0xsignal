@@ -1,20 +1,13 @@
 import type { CalendarImpact, EconomicEvent } from "@0xsignal/shared";
 import type { JSX, ReactNode } from "react";
 
-import { format } from "date-fns";
 import { ExternalLink } from "lucide-react";
 
 import { cn } from "cn";
 import { MobileSheet } from "@/components/ui/sheet";
 
-import { categoryLabel } from "../components/calendar-filters-model";
-import { formatEventTime } from "../lib/date-utils";
-
-const IMPACT_LABEL: Record<CalendarImpact, string> = {
-  low: "Low",
-  medium: "Medium",
-  high: "High",
-};
+import { categoryLabel, IMPACT_LABEL } from "../components/calendar-filters-model";
+import { formatEventDetailDate, formatEventTime } from "../lib/date-utils";
 
 const IMPACT_DOT_CLASS: Record<CalendarImpact, string> = {
   low: "text-muted-foreground",
@@ -57,9 +50,7 @@ export function MobileEventSheet({ event, onClose }: MobileEventSheetProps): JSX
       {event !== null && (
         <div data-mobile-event-sheet className="flex min-w-0 flex-col gap-3 pb-2">
           <dl className="flex flex-col">
-            <DetailRow label="Date">
-              {format(new Date(event.scheduledAt), "EEEE, MMM d, yyyy")}
-            </DetailRow>
+            <DetailRow label="Date">{formatEventDetailDate(event.scheduledAt)}</DetailRow>
             <DetailRow label="Time">{formatEventTime(event.scheduledAt, event.allDay)}</DetailRow>
             <DetailRow label="Category">{categoryLabel(event.category)}</DetailRow>
             <DetailRow label="Impact">

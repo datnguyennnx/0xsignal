@@ -5,7 +5,7 @@ import { Banknote, Bitcoin, ChevronRight, Landmark, type LucideIcon } from "luci
 
 import { cn } from "cn";
 
-import { categoryLabel } from "../components/calendar-filters-model";
+import { categoryLabel, IMPACT_LABEL } from "../components/calendar-filters-model";
 import { formatEventTime } from "../lib/date-utils";
 
 const CATEGORY_ICON: Record<CalendarCategory, LucideIcon> = {
@@ -18,12 +18,6 @@ const CATEGORY_ICON_CLASS: Record<CalendarCategory, string> = {
   macro: "text-(--data-series-1)",
   fx: "text-(--data-series-2)",
   crypto: "text-(--data-series-3)",
-};
-
-const IMPACT_LABEL: Record<CalendarImpact, string> = {
-  low: "Low",
-  medium: "Medium",
-  high: "High",
 };
 
 const IMPACT_DOT_CLASS: Record<CalendarImpact, string> = {

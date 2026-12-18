@@ -4,15 +4,27 @@ import {
   endOfMonth,
   endOfWeek,
   format,
+  getDaysInMonth,
+  isSameMonth,
   startOfMonth,
   startOfWeek,
 } from "date-fns";
 
-import type { CalendarQuery, EconomicEvent } from "@0xsignal/shared";
+import type {
+  CalendarCategory,
+  CalendarImpact,
+  CalendarQuery,
+  EconomicEvent,
+} from "@0xsignal/shared";
 
 import { dayKey } from "@/lib/day-key";
 
 export type EventsByDay = Map<string, EconomicEvent[]>;
+
+export interface CalendarQueryFilters {
+  readonly category?: CalendarCategory | undefined;
+  readonly impact?: CalendarImpact | undefined;
+}
 
 export const WEEK_STARTS_ON = 0;
 
@@ -32,18 +44,32 @@ export function getViewRange(anchor: Date): { from: Date; to: Date } {
   return { from, to: days.at(-1) ?? from };
 }
 
-/**
- * The month query both the board and the day panel use. The board adds its
- * category filter on top; the day panel needs the unfiltered cache entry so
- * it can derive a day without issuing a second overlapping request.
- */
-export function getMonthCalendarQuery(anchor: Date): CalendarQuery {
+function applyQueryFilters(query: CalendarQuery, filters: CalendarQueryFilters): CalendarQuery {
+  return {
+    ...query,
+    ...(filters.category === undefined ? {} : { category: [filters.category] }),
+    ...(filters.impact === undefined ? {} : { impact: [filters.impact] }),
+  };
+}
+
+/** Shared by the board and day panel so a filtered month has one cache entry. */
+export function getMonthCalendarQuery(
+  anchor: Date,
+  filters: CalendarQueryFilters = {},
+): CalendarQuery {
   const { from, to } = getViewRange(anchor);
   const start = new Date(from);
   start.setHours(0, 0, 0, 0);
   const end = new Date(to);
   end.setHours(23, 59, 59, 999);
-  return { from: start.toISOString(), to: end.toISOString() };
+  return applyQueryFilters({ from: start.toISOString(), to: end.toISOString() }, filters);
+}
+
+export function withQueryFilters(
+  query: CalendarQuery,
+  filters: CalendarQueryFilters = {},
+): CalendarQuery {
+  return applyQueryFilters(query, filters);
 }
 
 /**
@@ -64,12 +90,30 @@ export function shiftAnchor(anchor: Date, direction: -1 | 1): Date {
   return addMonths(anchor, direction);
 }
 
-export function formatRangeLabel(anchor: Date): string {
-  return `${format(startOfMonth(anchor), "MMM d, yyyy")} – ${format(endOfMonth(anchor), "MMM d, yyyy")}`;
+/** Keep a picked day inside the month on screen, preserving its day-of-month. */
+export function clampDayToMonth(day: Date, month: Date): Date {
+  const dayOfMonth = Math.min(day.getDate(), getDaysInMonth(month));
+  return new Date(month.getFullYear(), month.getMonth(), dayOfMonth);
+}
+
+export function fallbackDayForMonth(anchor: Date, today: Date): Date {
+  return isSameMonth(anchor, today) ? today : startOfMonth(anchor);
 }
 
 export function formatMonthTitle(anchor: Date): string {
   return format(anchor, "MMMM yyyy");
+}
+
+export function formatWeekdayShort(date: Date): string {
+  return format(date, "EEE");
+}
+
+export function formatNextEventDate(date: Date): string {
+  return format(date, "EEE, MMM d");
+}
+
+export function formatEventDetailDate(iso: string): string {
+  return format(new Date(iso), "EEEE, MMM d, yyyy");
 }
 
 export function formatClockTime(date: Date): string {

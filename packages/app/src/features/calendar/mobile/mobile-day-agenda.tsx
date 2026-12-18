@@ -1,16 +1,14 @@
 import type { EconomicEvent } from "@0xsignal/shared";
 import { memo, useId, useMemo, type JSX } from "react";
 
-import { format } from "date-fns";
 import { ArrowRight } from "lucide-react";
 
-import { summariseAgenda, type AgendaSummary } from "../lib/agenda-summary";
-import { dayKey, formatDayHeading, type EventsByDay } from "../lib/date-utils";
+import { IMPACT_ORDER, summariseAgenda, type AgendaSummary } from "../lib/agenda-summary";
+import { dayKey, formatDayHeading, formatNextEventDate, type EventsByDay } from "../lib/date-utils";
 
 import { MobileEventCard } from "./mobile-event-card";
 
 const NO_EVENTS: EconomicEvent[] = [];
-const IMPACT_ORDER = ["high", "medium", "low"] as const;
 
 function eventCountLabel(count: number): string {
   return `${count} ${count === 1 ? "event" : "events"}`;
@@ -82,7 +80,7 @@ export const MobileDayAgenda = memo(function MobileDayAgenda({
                 }}
                 className="-ms-2 flex min-h-10 items-center gap-1 rounded-control px-2 text-(length:--text-body) leading-(--line-height-body) font-medium text-info motion-control press hover:bg-(--control-hover-bg) focus-ring"
               >
-                Next events: {format(nextEventDate, "EEE, MMM d")}
+                Next events: {formatNextEventDate(nextEventDate)}
                 <ArrowRight aria-hidden="true" className="size-4" />
               </button>
             )}

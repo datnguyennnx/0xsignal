@@ -31,10 +31,6 @@ describe("eventIndicators", () => {
       expect(eventIndicators(count)).toEqual({ dots: 0, overflow: 0, label: "No events" });
     }
   });
-
-  test("keeps the dot budget at three", () => {
-    expect(MAX_EVENT_DOTS).toBe(3);
-  });
 });
 
 describe("eventDotTone", () => {

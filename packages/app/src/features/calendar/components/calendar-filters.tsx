@@ -25,8 +25,6 @@ import {
   type ImpactFilterValue,
 } from "./calendar-filters-model";
 
-export type { CalendarCategoryFilterValue, ImpactFilterValue } from "./calendar-filters-model";
-
 export interface CalendarCategoryFilterProps {
   value: CalendarCategoryFilterValue;
   impact: ImpactFilterValue;

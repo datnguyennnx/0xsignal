@@ -2,12 +2,10 @@ import { memo } from "react";
 import type { JSX } from "react";
 import type { EconomicEvent } from "@0xsignal/shared";
 
-import { format } from "date-fns";
-
 import { cn } from "cn";
 import { surfaceAttrs } from "@/components/surface/surface-attrs";
 
-import { dayKey, formatDateLabel } from "../lib/date-utils";
+import { dayKey, formatDateLabel, formatWeekdayShort } from "../lib/date-utils";
 import { eventDotTone, eventIndicators } from "../lib/event-indicators";
 import { EventChip } from "./event-chip";
 import { areMonthDayCellPropsEqual, type MonthDayCellProps } from "./month-day-cell-logic";
@@ -120,7 +118,7 @@ function DesktopMonthDayCell({
       />
 
       <div className={HEADER_CLASS}>
-        <span className={WEEKDAY_CLASS}>{format(date, "EEE")}</span>
+        <span className={WEEKDAY_CLASS}>{formatWeekdayShort(date)}</span>
         <span className={isToday ? `${DATE_CLASS} text-info` : DATE_CLASS}>{date.getDate()}</span>
         <span className={COUNT_CLASS}>{eventLabel}</span>
       </div>

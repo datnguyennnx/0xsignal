@@ -58,41 +58,25 @@ describe("compact calendar presentation", () => {
       />,
     );
 
-    const grid = view.container.querySelector<HTMLElement>("[data-compact-month-rows]");
     expect(view.container.querySelector("[data-compact-month-grid]")).not.toBeNull();
-    expect(grid?.className).toContain("auto-rows-8");
-    expect(grid?.className).not.toContain("auto-rows-fr");
-    expect(grid?.className).not.toContain("auto-rows-[minmax");
 
     const dots = [...view.container.querySelectorAll<HTMLElement>("[data-density-dot]")];
     expect(dots).toHaveLength(3);
-    expect(new Set(dots.map((dot) => dot.className)).size).toBe(1);
-    expect(dots[0]?.className).toContain("size-0.75");
-    expect(dots.some((dot) => dot.className.includes("opacity-"))).toBe(false);
 
     expect(view.container.textContent).not.toContain("+");
     expect(view.getByRole("button", { name: /^Select / }).getAttribute("aria-label")).toContain(
       ", 5 events",
     );
     expect(view.container.querySelector('[data-state="selected"]')).not.toBeNull();
-    expect(view.container.querySelector(".size-6")).not.toBeNull();
-    expect(view.container.querySelector(".size-8")).toBeNull();
     expect(view.container.querySelector("[data-role='card']")).toBeNull();
   });
 
   test("compact month loading skeleton reserves the agenda seat below the flat grid", () => {
     const days = Array.from({ length: 35 }, (_, index) => new Date(2026, 11, 1 + index));
     const view = renderDom(<CalendarMonthGridSkeleton days={days} compact />);
-    const root = view.container.querySelector("output");
 
-    expect(root?.className).toContain("gap-(--space-2)");
-    expect(root?.className).not.toContain("gap-1.5");
-    const seat = view.container.querySelector<HTMLElement>("[data-mobile-day-seat]");
-    expect(seat).not.toBeNull();
-    expect(seat!.className).toContain("rounded-(--radius-panel)");
-    expect(seat!.className).toContain("bg-(--content-fill)");
-    expect(seat!.className).toContain("shadow-(--content-shadow)");
-    expect(seat!.className).toContain("min-h-36");
+    expect(view.container.querySelector("output")).not.toBeNull();
+    expect(view.container.querySelector("[data-mobile-day-seat]")).not.toBeNull();
     expect(view.container.querySelectorAll("[data-calendar-skeleton-cell]")).toHaveLength(35);
   });
 

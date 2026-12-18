@@ -1,11 +1,11 @@
 import type { EconomicEvent } from "@0xsignal/shared";
 import type { JSX } from "react";
 
-import { format, isSameDay, isSameMonth } from "date-fns";
+import { isSameDay, isSameMonth } from "date-fns";
 
 import { cn } from "cn";
 
-import { dayKey, formatDateLabel, type EventsByDay } from "../lib/date-utils";
+import { dayKey, formatDateLabel, formatWeekdayShort, type EventsByDay } from "../lib/date-utils";
 import { eventDotTone, eventIndicators } from "../lib/event-indicators";
 
 const NO_EVENTS: EconomicEvent[] = [];
@@ -58,7 +58,7 @@ export function MobileWeekStrip({
             className="hit-area flex min-w-0 flex-col items-center gap-0.5 py-1 text-center motion-control focus-inset"
           >
             <span className="type-label font-medium tracking-(--tracking-label) text-muted-foreground uppercase">
-              {format(date, "EEE")}
+              {formatWeekdayShort(date)}
             </span>
             <span
               className={cn(

@@ -139,6 +139,14 @@ describe("the shared calendar board", () => {
     expect(captured.at(-1)?.query.category).toBeUndefined();
   });
 
+  test("uses the unfiltered empty copy when no category filter is active", () => {
+    const { result } = renderBoard();
+
+    expect(result.current.emptyCopy.title).toBe(`No events in ${result.current.monthTitle}`);
+    expect(result.current.emptyCopy.description).toBe("Nothing is scheduled for this month.");
+    expect(result.current.emptyCopy.action).toBeUndefined();
+  });
+
   test("sends the impact filter with the month query and its meta", () => {
     const { result } = renderBoard();
 
