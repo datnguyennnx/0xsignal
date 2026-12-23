@@ -9,6 +9,7 @@ import { dragVelocity, nearestDetent, projectMomentum } from "../../lib/motion/d
 import { createOverlayMotion } from "../../lib/motion/overlay-motion";
 import { useKeyboardInset } from "../overlays/sheet-contract";
 
+import { Dialog, DialogContent, DialogTitle } from "./dialog";
 import {
   MobileSheet,
   Sheet,
@@ -118,6 +119,12 @@ function presentationRoot(presentation: string): HTMLElement {
   return root;
 }
 
+function dialogLayer(node: HTMLElement): { token: string; offset: number } {
+  const match = /var\((--z-(?:scrim|modal))\) \+ (\d+)/.exec(node.style.zIndex);
+  if (match === null) throw new Error(`missing dialog layer: ${node.style.zIndex}`);
+  return { token: match[1] ?? "", offset: Number(match[2]) };
+}
+
 function SheetExample({ side = "right" }: { readonly side?: SheetSide }) {
   return (
     <Sheet open>
@@ -190,6 +197,38 @@ function MobileSheetHarness({
         <button type="button">Action</button>
       </MobileSheet>
     </>
+  );
+}
+
+function SheetDialogHarness({
+  onSheetOpenChange,
+  onDialogOpenChange,
+}: {
+  readonly onSheetOpenChange?: (open: boolean) => void;
+  readonly onDialogOpenChange?: (open: boolean) => void;
+}) {
+  const [dialogOpen, setDialogOpen] = useState(true);
+
+  return (
+    <MobileSheet
+      open
+      title="Sheet title"
+      {...(onSheetOpenChange === undefined ? {} : { onOpenChange: onSheetOpenChange })}
+    >
+      <button type="button">Sheet action</button>
+      <Dialog
+        open={dialogOpen}
+        onOpenChange={(next) => {
+          setDialogOpen(next);
+          onDialogOpenChange?.(next);
+        }}
+      >
+        <DialogContent layout="workspace">
+          <DialogTitle>Nested overlay</DialogTitle>
+          <button type="button">Nested action</button>
+        </DialogContent>
+      </Dialog>
+    </MobileSheet>
   );
 }
 
@@ -453,6 +492,57 @@ describe("MobileSheet", () => {
     expectNoCloseControl(sheet);
     fireEvent.click(document.querySelector<HTMLElement>("[data-overlay-backdrop]")!);
     expect(onOpenChange.mock.calls[0]?.[0]).toBe(false);
+
+    view.unmount();
+  });
+
+  test("a dialog inside the sheet stacks above it with a rendered scrim", async () => {
+    const onSheetOpenChange = mock((_open: boolean) => {});
+    const onDialogOpenChange = mock((_open: boolean) => {});
+    const view = renderDom(
+      <SheetDialogHarness
+        onSheetOpenChange={onSheetOpenChange}
+        onDialogOpenChange={onDialogOpenChange}
+      />,
+    );
+    const sheet = presentationRoot("sheet");
+    const dialog = await waitFor(() =>
+      within(document.body).getByRole("dialog", { name: "Nested overlay" }),
+    );
+    const overlay = document.querySelector<HTMLElement>('[data-slot="dialog-overlay"]');
+
+    expect(dialogLayer(sheet)).toEqual({ token: "--z-modal", offset: 0 });
+    expect(overlay?.className).toContain("scrim");
+    expect(overlay?.hidden).toBe(false);
+    expect(dialogLayer(overlay!)).toEqual({ token: "--z-scrim", offset: 10 });
+    expect(dialogLayer(dialog)).toEqual({ token: "--z-modal", offset: 10 });
+
+    fireEvent.click(overlay!);
+    expect(onDialogOpenChange.mock.calls[0]?.[0]).toBe(false);
+    expect(onSheetOpenChange).not.toHaveBeenCalled();
+    expect(document.querySelector('[data-presentation="sheet"]')).toBe(sheet);
+
+    view.unmount();
+  });
+
+  test("Escape in a dialog inside the sheet closes only the dialog", async () => {
+    const onSheetOpenChange = mock((_open: boolean) => {});
+    const onDialogOpenChange = mock((_open: boolean) => {});
+    const view = renderDom(
+      <SheetDialogHarness
+        onSheetOpenChange={onSheetOpenChange}
+        onDialogOpenChange={onDialogOpenChange}
+      />,
+    );
+    const sheet = presentationRoot("sheet");
+    const dialog = await waitFor(() =>
+      within(document.body).getByRole("dialog", { name: "Nested overlay" }),
+    );
+
+    fireEvent.keyDown(document.activeElement ?? dialog, { key: "Escape" });
+    expect(onDialogOpenChange.mock.calls[0]?.[0]).toBe(false);
+    expect(onSheetOpenChange).not.toHaveBeenCalled();
+    expect(document.querySelector('[data-presentation="sheet"]')).toBe(sheet);
 
     view.unmount();
   });

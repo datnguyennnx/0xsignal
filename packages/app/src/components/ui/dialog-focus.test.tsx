@@ -78,6 +78,85 @@ describe("dialog motion", () => {
   });
 });
 
+function dialogLayer(node: HTMLElement): { token: string; offset: number } {
+  const match = /var\((--z-(?:scrim|modal))\) \+ (\d+)/.exec(node.style.zIndex);
+  if (match === null) throw new Error(`missing dialog layer: ${node.style.zIndex}`);
+  return { token: match[1] ?? "", offset: Number(match[2]) };
+}
+
+function NestedDialogProbe({
+  onOuterOpenChange,
+  onInnerOpenChange,
+}: {
+  onOuterOpenChange: (open: boolean) => void;
+  onInnerOpenChange?: (open: boolean) => void;
+}) {
+  const [innerOpen, setInnerOpen] = useState(true);
+
+  return (
+    <Dialog open onOpenChange={onOuterOpenChange}>
+      <DialogContent layout="workspace">
+        <DialogTitle>Outer dialog</DialogTitle>
+        <Dialog
+          open={innerOpen}
+          onOpenChange={(next) => {
+            setInnerOpen(next);
+            onInnerOpenChange?.(next);
+          }}
+        >
+          <DialogContent layout="workspace">
+            <DialogTitle>Inner dialog</DialogTitle>
+          </DialogContent>
+        </Dialog>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+describe("dialog layering", () => {
+  test("nested dialogs render a scrim above the parent surface and close top-first", () => {
+    let outerCloses = 0;
+    let innerCloses = 0;
+    const view = renderDom(
+      <NestedDialogProbe
+        onOuterOpenChange={() => {
+          outerCloses += 1;
+        }}
+        onInnerOpenChange={() => {
+          innerCloses += 1;
+        }}
+      />,
+    );
+
+    const contents = Array.from(
+      document.querySelectorAll<HTMLElement>('[data-slot="dialog-content"]'),
+    );
+    expect(contents).toHaveLength(2);
+    const outer = contents[0]!;
+    const inner = contents[1]!;
+
+    const overlays = Array.from(
+      document.querySelectorAll<HTMLElement>('[data-slot="dialog-overlay"]'),
+    );
+    const outerOverlay = overlays.find((node) => dialogLayer(node).offset === 0);
+    const innerOverlay = overlays.find((node) => dialogLayer(node).offset === 10);
+
+    expect(outerOverlay?.className).toContain("scrim");
+    expect(innerOverlay?.className).toContain("scrim");
+    expect(innerOverlay?.hidden).toBe(false);
+    expect(dialogLayer(outer)).toEqual({ token: "--z-modal", offset: 0 });
+    expect(dialogLayer(inner)).toEqual({ token: "--z-modal", offset: 10 });
+    expect(dialogLayer(outerOverlay!)).toEqual({ token: "--z-scrim", offset: 0 });
+    expect(dialogLayer(innerOverlay!)).toEqual({ token: "--z-scrim", offset: 10 });
+
+    fireEvent.keyDown(inner, { key: "Escape" });
+    expect(innerCloses).toBe(1);
+    expect(outerCloses).toBe(0);
+
+    view.unmount();
+  });
+});
+
 describe("dialog open focus", () => {
   test("the surface takes the open focus and no field is focused", async () => {
     renderDom(
