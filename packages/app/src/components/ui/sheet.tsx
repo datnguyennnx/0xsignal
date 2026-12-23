@@ -8,6 +8,7 @@ import {
   isOverlayOpen,
   isTopSheetLayer,
   registerSheetLayer,
+  SheetLayerDepthContext,
   useKeyboardInset,
   usePrefersReducedMotion,
   useScrollLock,
@@ -33,9 +34,6 @@ type SheetSide = "top" | "right" | "bottom" | "left";
 type SheetDetent = "compact" | "medium" | "large" | "full";
 
 const OVERLAY_SURFACE = surfaceAttrs({ role: "overlay", solid: true });
-
-/* A sheet's nesting level, so a sheet rendered inside another one sits on top of it. */
-const SheetLayerDepthContext = React.createContext(0);
 
 const SHEET_SIDE_CLASS: Record<SheetSide, string> = {
   top: "inset-x-0 top-0 max-h-[85dvh] rounded-b-[var(--radius-overlay)] motion-safe:data-open:slide-in-from-top-2",

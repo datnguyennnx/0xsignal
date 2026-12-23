@@ -4,6 +4,7 @@ import { cn } from "cn";
 
 import { surfaceAttrs } from "@/components/surface/surface-attrs";
 import { useLightRef } from "@/lib/light/use-light-ref";
+import { SheetLayerDepthContext } from "./dialog-state";
 import { overlayHost, overlayZ } from "./overlay-layer";
 
 type DialogOpenChange = NonNullable<DialogPrimitive.Root.Props["onOpenChange"]>;
@@ -66,17 +67,19 @@ function Dialog({
   ...props
 }: DialogPrimitive.Root.Props) {
   const parent = React.useContext(DialogRuntimeContext);
-  const depth = parent === null ? 0 : parent.depth + 1;
+  const sheetDepth = React.useContext(SheetLayerDepthContext);
+  const isRoot = parent === null;
+  const depth = isRoot ? sheetDepth : parent.depth + 1;
   const origin = React.useRef<OriginPoint | null>(null);
 
   const handleOpenChange = React.useCallback<DialogOpenChange>(
     (next, eventDetails) => {
       // The opening trigger is remembered for the whole cycle: the close must
       // return to the same point, and the trigger may be gone by then.
-      if (next && depth === 0) origin.current = originOf(eventDetails);
+      if (next && isRoot) origin.current = originOf(eventDetails);
       onOpenChange?.(next, eventDetails);
     },
-    [depth, onOpenChange],
+    [isRoot, onOpenChange],
   );
 
   const runtime = React.useMemo<DialogRuntime>(() => ({ depth, origin }), [depth, origin]);
@@ -120,9 +123,7 @@ function DialogOverlay({ className, style, ...props }: DialogPrimitive.Backdrop.
       // Base UI drops a nested backdrop; without it the press lands on the parent popup and never dismisses.
       forceRender={isNested}
       className={cn(
-        "fixed inset-0 isolate data-open:duration-(--dur-fade) data-open:animate-in data-open:fade-in-0 data-closed:duration-(--dur-scrim) data-closed:animate-out data-closed:fade-out-0",
-        // Nested is hit-target only: the parent scrim dims the page, with no blur of its own.
-        !isNested && "scrim",
+        "fixed inset-0 isolate scrim data-open:duration-(--dur-fade) data-open:animate-in data-open:fade-in-0 data-closed:duration-(--dur-scrim) data-closed:animate-out data-closed:fade-out-0",
         className,
       )}
       style={withLayer(style, overlayZ("scrim", depth))}

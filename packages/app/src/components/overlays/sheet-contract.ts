@@ -29,6 +29,9 @@ export const SHEET_IDS = [
 
 export type SheetId = (typeof SHEET_IDS)[number];
 
+/** A sheet's nesting level: a dialog rendered inside one stacks above its popup. */
+export const SheetLayerDepthContext = React.createContext(0);
+
 export const FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
