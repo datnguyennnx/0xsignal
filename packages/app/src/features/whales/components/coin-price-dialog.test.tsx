@@ -7,6 +7,7 @@ import { waitFor, within } from "@testing-library/react";
 
 import { cleanup, fireEvent, renderDom } from "../../../../test/render";
 import { stubModule } from "../../../../test/isolate";
+import { IndicatorButton } from "@/features/chart/components/indicator-button";
 import type { FormFactor } from "@/lib/form-factor";
 import type { WhaleCoinView } from "../lib/coin-models";
 import type { AtRiskLine } from "../lib/liquidation-ladder";
@@ -68,6 +69,11 @@ beforeAll(() => {
           <button type="button" onClick={() => onIntervalChange("4h")}>
             Change interval
           </button>
+          <IndicatorButton
+            activeIndicators={[]}
+            onAddIndicator={() => {}}
+            onRemoveIndicator={() => {}}
+          />
         </div>
       );
     },
@@ -173,6 +179,19 @@ function dialogText(): string {
   return content.textContent ?? "";
 }
 
+function dialogLayer(node: HTMLElement | null): { token: string; offset: number } {
+  const match = /var\((--z-(?:scrim|modal))\) \+ (\d+)/.exec(node?.style.zIndex ?? "");
+  if (match === null) throw new Error(`missing dialog layer: ${node?.style.zIndex ?? "none"}`);
+  return { token: match[1] ?? "", offset: Number(match[2]) };
+}
+
+async function openIndicatorOverlay(): Promise<HTMLElement> {
+  const chart = document.querySelector<HTMLElement>('[data-testid="trading-chart"]');
+  if (chart === null) throw new Error("chart did not render");
+  fireEvent.click(within(chart).getByRole("button", { name: "Indicators" }));
+  return waitFor(() => within(document.body).getByRole("dialog", { name: "Indicator Settings" }));
+}
+
 afterEach(() => {
   formFactor = "expanded";
   cleanup();
@@ -210,6 +229,50 @@ describe("CoinPriceDialog", () => {
     expect(content?.querySelector('[data-slot="dialog-title"]')).toBeNull();
     expect(content?.querySelector('[class*="border-(--border-subtle)"]')).toBeNull();
     expect(content?.textContent ?? "").not.toContain("BTC chart and order history");
+  });
+
+  test("expanded: Indicators opens a scrimmed overlay above the workspace dialog", async () => {
+    await renderDialog();
+    const outer = document.querySelector<HTMLElement>('[data-slot="dialog-content"]');
+    const indicator = await openIndicatorOverlay();
+
+    const overlays = Array.from(
+      document.querySelectorAll<HTMLElement>('[data-slot="dialog-overlay"]'),
+    );
+    const outerOverlay = overlays.find((node) => dialogLayer(node).offset === 0);
+    const indicatorOverlay = overlays.find((node) => dialogLayer(node).offset === 10);
+
+    expect(outerOverlay?.className).toContain("scrim");
+    expect(indicatorOverlay?.className).toContain("scrim");
+    expect(indicatorOverlay?.hidden).toBe(false);
+    expect(dialogLayer(outer)).toEqual({ token: "--z-modal", offset: 0 });
+    expect(dialogLayer(indicator)).toEqual({ token: "--z-modal", offset: 10 });
+    expect(dialogLayer(outerOverlay ?? null)).toEqual({ token: "--z-scrim", offset: 0 });
+    expect(dialogLayer(indicatorOverlay ?? null)).toEqual({ token: "--z-scrim", offset: 10 });
+  });
+
+  test("compact: Indicators opens a scrimmed overlay above the coin sheet", async () => {
+    formFactor = "compact";
+    await renderDialog();
+    const sheet = document.querySelector<HTMLElement>('[data-presentation="sheet"]');
+    const indicator = await openIndicatorOverlay();
+
+    const overlay = document.querySelector<HTMLElement>('[data-slot="dialog-overlay"]');
+    expect(dialogLayer(sheet)).toEqual({ token: "--z-modal", offset: 0 });
+    expect(overlay?.className).toContain("scrim");
+    expect(overlay?.hidden).toBe(false);
+    expect(dialogLayer(overlay)).toEqual({ token: "--z-scrim", offset: 10 });
+    expect(dialogLayer(indicator)).toEqual({ token: "--z-modal", offset: 10 });
+
+    const trigger = document.querySelector<HTMLButtonElement>(
+      '[data-testid="trading-chart"] button[aria-pressed]',
+    );
+    expect(trigger?.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(overlay!);
+    await waitFor(() => {
+      expect(trigger?.getAttribute("aria-pressed")).toBe("false");
+    });
+    expect(document.querySelector('[data-presentation="sheet"]')).toBe(sheet);
   });
 
   test("compact renders the chart and history in one full-height sheet", async () => {
